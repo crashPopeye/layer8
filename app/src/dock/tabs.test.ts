@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { closedStack, othersOf, rightOf } from "./tabs";
+import { closedStack, dropAt, othersOf, rightOf, stripOf } from "./tabs";
 
 const tab = (id: string, task = "task:eng-1") => ({ id, component: id.split(":")[0], tabComponent: "node", params: { task } });
 
@@ -34,4 +34,25 @@ test("close others and close to the right", () => {
   expect(rightOf(ids, "session:9c41")).toEqual(["artifact:eng-1/plan.md", "diff:task:eng-1"]);
   expect(rightOf(ids, "diff:task:eng-1")).toEqual([]);
   expect(rightOf(ids, "theme")).toEqual([]);
+});
+
+const panes = [
+  { id: "1", panels: ["session:9c41", "artifact:eng-1/plan.md"], shown: "artifact:eng-1/plan.md" },
+  { id: "2", panels: ["diff:task:eng-1", "terminal:3f9a"], shown: "diff:task:eng-1" },
+];
+
+test("the strip lists tabs pane by pane, telling the focused tab from those other panes show", () => {
+  expect(stripOf(panes, "diff:task:eng-1")).toEqual([
+    { id: "session:9c41", group: "1", state: "hidden" },
+    { id: "artifact:eng-1/plan.md", group: "1", state: "visible" },
+    { id: "diff:task:eng-1", group: "2", state: "active" },
+    { id: "terminal:3f9a", group: "2", state: "hidden" },
+  ]);
+});
+
+test("a dropped tab goes beside its target, in the target's pane", () => {
+  expect(dropAt(panes, "session:9c41", "artifact:eng-1/plan.md", true)).toEqual({ group: "1", index: 1 });
+  expect(dropAt(panes, "artifact:eng-1/plan.md", "session:9c41", false)).toEqual({ group: "1", index: 0 });
+  expect(dropAt(panes, "session:9c41", "terminal:3f9a", false)).toEqual({ group: "2", index: 1 });
+  expect(dropAt(panes, "session:9c41", "terminal:3f9a", true)).toEqual({ group: "2", index: 2 });
 });
