@@ -14,6 +14,9 @@ export const shortcuts: Shortcut[] = [
   { id: "new-subtask", title: "New sub-task", key: "⌘⇧N" },
   { id: "new-session", title: "New session", key: "⌘T" },
   { id: "settings", title: "Settings", key: "⌘," },
+  { id: "new-terminal", title: "New terminal", key: "⌃`" },
+  { id: "close-tab", title: "Close tab", key: "⌘W" },
+  { id: "reopen-tab", title: "Reopen closed tab", key: "⌘⇧T" },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ id: `tab-${n}`, title: `Go to tab ${n}`, key: `⌘${n}` })),
 ];
 

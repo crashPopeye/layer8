@@ -67,7 +67,7 @@ A task can point at something outside layer8, such as an issue in a tracker: `la
 - **Layout:** drag tabs to split or stack panels, or pop a group out into its own window. The layout is saved to `~/.layer8/ui.json` as it changes. ⌘K switches presets (Default, Focus, Review, Wide diff) and saves your own.
 - **Themes:** the Theme panel edits the shadcn tokens with a live preview, switches dark, light or system, and sets an accent. A theme is a JSON file of token overrides, `{"shared": {...}, "dark": {...}, "light": {...}}`, saved in `~/.layer8/themes/`.
 - **Plugins:** drop an ES module in `~/.layer8/plugins/<name>.js`, and it loads and hot-reloads in the window. It can register panels and ⌘K commands. `layer8 get ui:plugins` prints the SDK and each plugin's status. `examples/plugins/open-prs.js` lists the open PRs across tasks; `examples/plugins/linear.js` lists your Linear issues with your own API key and starts a task from one (copy it into `~/.layer8/plugins/`).
-- **Keys:** ⌘K palette, ⌘N task, ⌘⇧N sub-task, ⌘T session, ⌘1–9 panels.
+- **Keys:** ⌘K palette, ⌘N task, ⌘⇧N sub-task, ⌘T session, ⌃` terminal, ⌘W close tab, ⌘⇧T reopen tab, ⌘1–9 tabs, ⌘, settings (all rebindable there). Every tab header has a `+` menu; right-click a tab to close others, split or pop it out.
 
 ## Develop
 
