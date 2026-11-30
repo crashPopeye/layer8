@@ -31,7 +31,7 @@ type asset struct {
 	Name string
 }
 
-// ServeManifest answers GET /api/update/latest.json, or 204 when the repository has no release.
+// ServeManifest answers GET /api/update/latest.json with the release's changelog as its notes, or 204 when the repository has no release.
 func (p *Proxy) ServeManifest(w http.ResponseWriter, r *http.Request) {
 	manifest, err := p.manifest(r.Context())
 	if err == errNoRelease {
@@ -80,7 +80,10 @@ func (p *Proxy) manifest(ctx context.Context) (map[string]any, error) {
 	if res.StatusCode == http.StatusNotFound {
 		return nil, errNoRelease
 	}
-	var release struct{ Assets []asset }
+	var release struct {
+		Body   string
+		Assets []asset
+	}
 	if err := json.NewDecoder(res.Body).Decode(&release); err != nil {
 		return nil, fmt.Errorf("latest release: %w", err)
 	}
@@ -100,6 +103,9 @@ func (p *Proxy) manifest(ctx context.Context) (map[string]any, error) {
 	var manifest map[string]any
 	if err := json.NewDecoder(body.Body).Decode(&manifest); err != nil {
 		return nil, fmt.Errorf("latest.json: %w", err)
+	}
+	if release.Body != "" {
+		manifest["notes"] = release.Body
 	}
 	platforms, _ := manifest["platforms"].(map[string]any)
 	allowed := map[int64]bool{}

@@ -23,7 +23,7 @@ func fakeGitHub(t *testing.T, released bool, auth string) *httptest.Server {
 			http.NotFound(w, r)
 			return
 		}
-		w.Write([]byte(`{"tag_name":"v0.2.0","assets":[{"id":11,"name":"latest.json"},{"id":12,"name":"layer8.app.tar.gz"},{"id":13,"name":"layer8_0.2.0_universal.dmg"}]}`))
+		w.Write([]byte(`{"tag_name":"v0.2.0","body":"## What's Changed\n* Faster diffs","assets":[{"id":11,"name":"latest.json"},{"id":12,"name":"layer8.app.tar.gz"},{"id":13,"name":"layer8_0.2.0_universal.dmg"}]}`))
 	})
 	mux.HandleFunc("GET /repos/o/r/releases/assets/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Accept") != "application/octet-stream" {
@@ -73,9 +73,13 @@ func TestManifestRewritesAssetsToTheDaemon(t *testing.T) {
 	}
 	var m struct {
 		Version   string
+		Notes     string
 		Platforms map[string]struct{ URL, Signature string }
 	}
 	json.Unmarshal([]byte(body), &m)
+	if m.Notes != "## What's Changed\n* Faster diffs" {
+		t.Errorf("notes = %q, want the release body", m.Notes)
+	}
 	for _, key := range []string{"darwin-aarch64", "darwin-x86_64"} {
 		if got := m.Platforms[key]; got.URL != "http://127.0.0.1:7979/api/update/asset/12" || got.Signature != "sig" {
 			t.Errorf("%s = %+v", key, got)

@@ -5,7 +5,7 @@ import { connect } from "./lib/connect";
 import { registerCommand } from "./lib/palette";
 import { ClientProvider } from "./lib/react";
 import { restoreTheme } from "./lib/theme";
-import { checkForUpdate } from "./lib/updater";
+import { checkForUpdate, watchForUpdates } from "./lib/updater";
 import "./panels";
 import "./index.css";
 
@@ -20,5 +20,5 @@ connect().then((client) => {
       </ClientProvider>
     </StrictMode>,
   );
-  checkForUpdate();
+  watchForUpdates();
 });
