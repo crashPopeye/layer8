@@ -64,7 +64,7 @@ gh auth login
 
 ## Updates
 
-layer8 checks for updates on launch and from ⌘K → **Check for updates**. The daemon reads the latest GitHub release, the app verifies the update's signature, installs it and restarts. No GitHub login is needed. If a token is available it's sent along, which raises GitHub's limit from 60 to 5,000 requests an hour; if an update check fails with a `403` on a shared network, run `gh auth login`.
+layer8 checks for updates on launch, every hour after that, and from ⌘K → **Check for updates**. When a new release is out, an **Update to x.y.z** button appears in the title bar; it opens the release's changelog with **Install and restart**. The daemon reads the latest GitHub release, the app verifies the update's signature, installs it and restarts. No GitHub login is needed. If a token is available it's sent along, which raises GitHub's limit from 60 to 5,000 requests an hour; if an update check fails with a `403` on a shared network, run `gh auth login`.
 
 Running sessions are not interrupted: the daemon moves to the new version once no session is busy.
 
