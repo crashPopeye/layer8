@@ -115,7 +115,7 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   }
 
   for (const p of input.panels) {
-    add({ id: `panel:${p.id}`, group: "Panels", title: `Open ${p.title}`, hint: p.plugin, run: () => deps.openPanel(p.id) });
+    add({ id: `panel:${p.id}`, group: "Panels", title: `Open panel: ${p.title}`, hint: p.plugin, run: () => deps.openPanel(p.id) });
   }
 
   for (const c of input.commands) {

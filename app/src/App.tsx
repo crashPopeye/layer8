@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { ActionDialog } from "@/components/action-form";
-import { Dock, focusPanel, newSession } from "@/dock/Dock";
+import { closeActive, Dock, focusPanel, newSession, newTerminal, reopenTab } from "@/dock/Dock";
 import { newSubtask, newTask } from "@/lib/commands";
 import { match, shortcuts, useKeys } from "@/lib/keymap";
 import { registerCommand } from "@/lib/palette";
@@ -30,6 +30,9 @@ export function App() {
       "new-subtask": newSubtask,
       "new-session": newSession,
       settings: () => setSettingsOpen(true),
+      "new-terminal": newTerminal,
+      "close-tab": closeActive,
+      "reopen-tab": reopenTab,
       ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`tab-${n}`, () => focusPanel(n)])),
     };
     const onKey = (e: KeyboardEvent) => {
