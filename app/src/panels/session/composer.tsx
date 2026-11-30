@@ -362,7 +362,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
         <span className="mx-1 h-4 w-px bg-border" />
         <ModelControl settings={settings} models={caps?.models ?? []} harnesses={target ? [] : harnesses} onChange={change} />
         {taskNode && (
-          <BranchChip task={taskNode} fresh={target ? null : fresh} onFresh={setFresh} onOpen={(where) => run(task, "open", { target: where })} />
+          <BranchChip task={taskNode} fresh={target ? null : fresh} onFresh={setFresh} onOpen={(where) => (where === "layer8" ? run(task, "open-terminal") : run(task, "open", { target: where }))} />
         )}
         <span className="ml-auto flex items-center gap-1">
           <DropdownMenu>

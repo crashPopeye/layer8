@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -138,7 +137,10 @@ func (e *env) register(o sessions.Options) {
 			e.events <- data
 		}
 	}
-	o.Open = func(_ context.Context, args ...string) error { e.opened = append(e.opened, args); return nil }
+	o.OpenTerminal = func(task tree.Addr, dir, _ string, argv ...string) (tree.Addr, error) {
+		e.opened = append(e.opened, append([]string{string(task), dir}, argv...))
+		return "terminal:t1", nil
+	}
 	e.m = sessions.Register(e.tree, e.db, ts, o)
 }
 
@@ -505,7 +507,7 @@ func TestHereAndSessionCreatedSessions(t *testing.T) {
 }
 
 func TestForkSetAndOpenTerminal(t *testing.T) {
-	e := newEnv(t, sessions.Options{Terminal: "iTerm"})
+	e := newEnv(t, sessions.Options{})
 	s, p := e.start(`{"prompt":"hello","model":"sonnet"}`)
 	p.turn(t, 0)
 	e.waitStatus(s, "idle")
@@ -531,15 +533,13 @@ func TestForkSetAndOpenTerminal(t *testing.T) {
 	} else {
 		p2.turn(t, 0)
 		e.waitStatus(s, "idle")
-		e.ok(s, "open-terminal", `{}`)
+		if r := e.ok(s, "open-terminal", `{}`); r.Addr != "terminal:t1" {
+			t.Fatalf("open-terminal = %+v", r)
+		}
 		recv(t, p2.done)
 	}
-	if len(e.opened) != 1 || e.opened[0][1] != "iTerm" {
+	if len(e.opened) != 1 || e.opened[0][0] != string(e.task) || e.opened[0][1] != e.get(e.task).Fields["worktree"] || e.opened[0][len(e.opened[0])-1] != "claude --resume 'h-1'" {
 		t.Fatalf("opened = %v", e.opened)
-	}
-	script, _ := os.ReadFile(e.opened[0][2])
-	if want := "cd '" + e.get(e.task).Fields["worktree"].(string) + "' && exec claude --resume 'h-1'"; !strings.Contains(string(script), want) {
-		t.Fatalf("script = %s", script)
 	}
 }
 

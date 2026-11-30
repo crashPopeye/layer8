@@ -33,7 +33,7 @@ it("shows the branch with ahead, behind and dirty counts, and opens the worktree
 
   openMenu();
   expect(screen.queryByText("New session runs in")).toBeNull();
-  fireEvent.click(screen.getByRole("menuitem", { name: "Open in terminal" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Open in terminal app" }));
   expect(onOpen).toHaveBeenCalledWith("terminal");
 });
 

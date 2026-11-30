@@ -3,7 +3,7 @@ import type { Chrome } from "@/shell/chrome";
 import type { Addr } from "@/lib/types";
 
 /** The kinds of content tab the center workspace opens, each with its own component. */
-export type Kind = "session" | "new" | "artifact" | "diff";
+export type Kind = "session" | "new" | "artifact" | "diff" | "terminal";
 
 /** What a content tab carries: the task it belongs to and, for a diff, the file to scroll to. */
 export interface Params {
@@ -28,6 +28,9 @@ export const newTab = (task: Addr): Content => ({ id: `new:${task}`, kind: "new"
 /** The tab of an artifact. */
 export const artifactTab = (artifact: Addr, task: Addr): Content => ({ id: artifact, kind: "artifact", params: { task } });
 
+/** The tab of a terminal. */
+export const terminalTab = (terminal: Addr, task: Addr): Content => ({ id: terminal, kind: "terminal", params: { task } });
+
 /** The diff tab of a task, scrolled to file when given. */
 export const diffTab = (task: Addr, file?: string): Content => ({
   id: `diff:${task}`,
@@ -38,13 +41,13 @@ export const diffTab = (task: Addr, file?: string): Content => ({
 /** Returns the kind of the content tab with this id, or null for a tool panel. */
 export function kindOf(id: string): Kind | null {
   const kind = id.slice(0, id.indexOf(":"));
-  return ["session", "new", "artifact", "diff"].includes(kind) ? (kind as Kind) : null;
+  return ["session", "new", "artifact", "diff", "terminal"].includes(kind) ? (kind as Kind) : null;
 }
 
-/** Returns the node the window focuses while a tab is active: the session or artifact itself, else its task. */
+/** Returns the node the window focuses while a tab is active: the session, artifact or terminal itself, else its task. */
 export function focusOf(id: string, params: Partial<Params> | undefined): Addr | null {
   const kind = kindOf(id);
-  if (kind === "session" || kind === "artifact") return id;
+  if (kind === "session" || kind === "artifact" || kind === "terminal") return id;
   return kind ? (params?.task ?? null) : null;
 }
 

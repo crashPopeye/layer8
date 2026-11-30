@@ -3,6 +3,8 @@ module github.com/crashPopeye/layer8
 go 1.26.0
 
 require (
+	github.com/coder/websocket v1.8.15
+	github.com/creack/pty v1.1.24
 	github.com/google/uuid v1.6.0
 	go.yaml.in/yaml/v3 v3.0.6
 	modernc.org/sqlite v1.63.0

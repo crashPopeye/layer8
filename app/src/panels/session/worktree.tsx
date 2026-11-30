@@ -32,12 +32,12 @@ export function branchStatus(task: Node): BranchStatus {
 }
 
 const openTargets = [
-  ["terminal", "Open in terminal", SquareTerminal],
+  ["terminal", "Open in terminal app", SquareTerminal],
   ["editor", "Open in editor", Code],
   ["finder", "Reveal in Finder", Folder],
 ] as const;
 
-/** The task's branch chip: ahead/behind/dirty at a glance, a menu to open the worktree, and for a new session where it runs. */
+/** The task's branch chip: ahead/behind/dirty at a glance, a menu to open the worktree (`layer8` for a terminal in the app), and for a new session where it runs. */
 export function BranchChip({
   task,
   onOpen,
@@ -51,6 +51,7 @@ export function BranchChip({
 }) {
   const s = branchStatus(task);
   const canOpen = task.actions.some((a) => a.name === "open");
+  const canTerminal = task.actions.some((a) => a.name === "open-terminal");
   const canFork = fresh !== null && task.actions.some((a) => a.name === "create-subtask");
   if (!s.branch) return null;
   const title = [`${s.branch} on ${s.base}`, `${s.ahead} ahead, ${s.behind} behind`, `${s.dirty} uncommitted`].join(" · ");
@@ -71,6 +72,11 @@ export function BranchChip({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="min-w-56">
+        {canTerminal && (
+          <DropdownMenuItem onSelect={() => onOpen("layer8")}>
+            <SquareTerminal /> New terminal
+          </DropdownMenuItem>
+        )}
         {canOpen &&
           openTargets.map(([target, label, Icon]) => (
             <DropdownMenuItem key={target} onSelect={() => onOpen(target)}>
