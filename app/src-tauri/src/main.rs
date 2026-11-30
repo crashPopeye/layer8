@@ -5,7 +5,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::webview::NewWindowResponse;
 use tauri::menu::{Menu, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent, Wry};
 use tauri_plugin_dialog::DialogExt;
 
 #[derive(Serialize, Deserialize)]
@@ -46,19 +46,50 @@ fn open_url(url: String) -> Result<(), String> {
     if !url.starts_with("https://") {
         return Err(format!("refusing to open {url}"));
     }
+    open_in_browser(&url)
+}
+
+fn open_in_browser(url: &str) -> Result<(), String> {
     Command::new("open")
-        .arg(&url)
+        .arg(url)
         .status()
         .map_err(|e| format!("open: {e}"))
         .map(|_| ())
 }
 
-/// Opens a `window.open` request, such as a popped-out dock panel, as a window sharing the opener's webview configuration.
-fn popout(app: &tauri::AppHandle, features: tauri::webview::NewWindowFeatures) -> NewWindowResponse<tauri::Wry> {
+/// Whether a URL is a web page outside the app's own frontend, which belongs in the default browser.
+fn is_external(url: &Url, dev_url: Option<&Url>) -> bool {
+    matches!(url.scheme(), "http" | "https") && dev_url.map_or(true, |dev| dev.origin() != url.origin())
+}
+
+/// Sends link clicks that leave the app to the default browser instead of navigating the webview.
+fn keep_links_external<'a, M: Manager<Wry>>(
+    builder: WebviewWindowBuilder<'a, Wry, M>,
+    dev_url: Option<Url>,
+) -> WebviewWindowBuilder<'a, Wry, M> {
+    builder.on_navigation(move |url| {
+        if !is_external(url, dev_url.as_ref()) {
+            return true;
+        }
+        let _ = open_in_browser(url.as_str());
+        false
+    })
+}
+
+fn dev_url(app: &AppHandle) -> Option<Url> {
+    cfg!(debug_assertions).then(|| app.config().build.dev_url.clone()).flatten()
+}
+
+/// Opens a `window.open` request in the default browser when it leads outside the app, otherwise, such as a popped-out dock panel, as a window sharing the opener's webview configuration.
+fn popout(app: &tauri::AppHandle, url: Url, features: tauri::webview::NewWindowFeatures) -> NewWindowResponse<tauri::Wry> {
+    if is_external(&url, dev_url(app).as_ref()) {
+        let _ = open_in_browser(url.as_str());
+        return NewWindowResponse::Deny;
+    }
     static COUNT: AtomicUsize = AtomicUsize::new(0);
     let label = format!("popout-{}", COUNT.fetch_add(1, Ordering::Relaxed));
     let blank = WebviewUrl::External("about:blank".parse().expect("about:blank is a URL"));
-    match WebviewWindowBuilder::new(app, label, blank)
+    match keep_links_external(WebviewWindowBuilder::new(app, label, blank), dev_url(app))
         .window_features(features)
         .title("layer8")
         .build()
@@ -131,8 +162,8 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             let config = app.config().app.windows[0].clone();
-            WebviewWindowBuilder::from_config(app, &config)?
-                .on_new_window(move |_, features| popout(&handle, features))
+            keep_links_external(WebviewWindowBuilder::from_config(app, &config)?, dev_url(&handle))
+                .on_new_window(move |url, features| popout(&handle, url, features))
                 .build()?;
             Ok(())
         })
@@ -155,4 +186,21 @@ fn main() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_web_pages_outside_the_app_are_external() {
+        let dev: Url = "http://localhost:5173".parse().unwrap();
+        let ext = |u: &str, dev: Option<&Url>| is_external(&u.parse().unwrap(), dev);
+        assert!(ext("https://github.com/org/repo/pull/1", Some(&dev)));
+        assert!(ext("http://localhost:3000/", Some(&dev)));
+        assert!(!ext("http://localhost:5173/popout.html", Some(&dev)));
+        assert!(!ext("tauri://localhost/popout.html", None));
+        assert!(!ext("about:blank", None));
+        assert!(ext("http://localhost:5173/", None));
+    }
 }
