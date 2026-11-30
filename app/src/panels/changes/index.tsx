@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import { Button } from "@/components/ui/button";
 import { commentsOf, covers, type Comment } from "@/comments/model";
 import { CommentBox, CommentList, SendComments, useCShortcut } from "@/comments/ui";
+import { openDiff } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useAction, useClient, useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
@@ -20,8 +21,8 @@ import {
   type Line,
 } from "./model";
 
-/** The focused task's diff against its base, with Commit, Push and Open PR. */
-export function ChangesPanel() {
+/** The focused task's changed files with their line counts; a click opens the diff tab at that file. */
+export function ChangesList() {
   const task = taskOf(useFocus());
   if (!task) {
     return (
@@ -31,7 +32,57 @@ export function ChangesPanel() {
       </div>
     );
   }
-  return <Changes key={task} addr={task} />;
+  return <FileList key={task} addr={task} />;
+}
+
+function FileList({ addr }: { addr: Addr }) {
+  const { node } = useNode(addr, 0);
+  const { diff, error } = useDiff(addr, "all", node, 0);
+  return (
+    <div className="h-full overflow-auto py-1">
+      <Button variant="ghost" size="xs" className="mx-1.5 mb-1" onClick={() => openDiff(addr)}>
+        <GitCompare />
+        Open diff
+        {diff && (
+          <span className="font-mono text-[11px]">
+            <span className="text-ok">+{diff.added}</span> <span className="text-bad">−{diff.deleted}</span>
+          </span>
+        )}
+      </Button>
+      {error && <p className="px-2 text-bad">{error}</p>}
+      {diff?.files.length === 0 && <p className="px-2 text-muted-foreground">No changes.</p>}
+      {diff?.files.map((f) => (
+        <button
+          key={f.path}
+          className="flex w-full items-center gap-2 px-2 py-0.5 text-left font-mono text-[11px] hover:bg-muted"
+          onClick={() => openDiff(addr, f.path)}
+        >
+          <span className={statusTone[f.status]}>{statusLetter[f.status]}</span>
+          <span className="truncate">{f.path}</span>
+          <span className="ml-auto text-ok">+{f.added}</span>
+          <span className="text-bad">−{f.deleted}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Reads a task's diff in a mode, again whenever its node or reload changes. */
+function useDiff(addr: Addr, mode: DiffMode, node: unknown, reload: number) {
+  const client = useClient();
+  const [diff, setDiff] = useState<Diff | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    client.getJSON<Diff>(diffPath(addr, mode)).then(
+      (d) => live && (setDiff(d), setError(null)),
+      (e: Error) => live && setError(e.message),
+    );
+    return () => {
+      live = false;
+    };
+  }, [client, addr, mode, node, reload]);
+  return { diff, error };
 }
 
 const modes: [DiffMode, string][] = [
@@ -40,14 +91,13 @@ const modes: [DiffMode, string][] = [
   ["committed", "Committed"],
 ];
 
-function Changes({ addr }: { addr: Addr }) {
+/** A task's diff against its base with line comments, Commit, Push and Open PR; scrolled to file whenever at changes. */
+export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: number }) {
   const client = useClient();
   const { node } = useNode(addr, 0);
   const action = useAction(addr);
   const [mode, setMode] = useState<DiffMode>("all");
   const [split, setSplit] = useState(false);
-  const [diff, setDiff] = useState<Diff | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const [message, setMessage] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -68,16 +118,11 @@ function Changes({ addr }: { addr: Addr }) {
   }
   const threads: Threads = { comments, draft, setDraft, saveComment };
 
+  const { diff, error } = useDiff(addr, mode, node, reload);
+  const loaded = !!diff;
   useEffect(() => {
-    let live = true;
-    client.getJSON<Diff>(diffPath(addr, mode)).then(
-      (d) => live && (setDiff(d), setError(null)),
-      (e: Error) => live && setError(e.message),
-    );
-    return () => {
-      live = false;
-    };
-  }, [client, addr, mode, node, reload]);
+    if (file && loaded) document.getElementById(fileId({ path: file } as DiffFile))?.scrollIntoView({ block: "start" });
+  }, [file, at, loaded]);
 
   const can = (name: string) => node?.actions.some((a) => a.name === name) ?? false;
   async function commit() {

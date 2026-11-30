@@ -1,6 +1,5 @@
 import { FileText } from "lucide-react";
 import { expect, it } from "vitest";
-import { arrangement } from "./presets";
 import { panel, panels, placement, registerPanel } from "./registry";
 
 it("registers panels by id, a second registration replacing the first", () => {
@@ -27,12 +26,4 @@ it("unregisters a panel only while it is still the registered one", () => {
   registerPanel({ id: "x", title: "X2", icon: FileText, component, defaultPosition: "right" });
   off();
   expect(panel("x")?.title).toBe("X2");
-});
-
-it("builds the built-in presets from the registered panels only", () => {
-  const component = () => null;
-  const defs = ["tasks", "session", "changes"].map((id) => ({ id, title: id, icon: FileText, component, defaultPosition: "left" as const }));
-  expect(arrangement("Focus", defs)).toEqual([["tasks", "left"], ["session", "center"]]);
-  expect(arrangement("Wide diff", defs)).toEqual([["changes", "center"]]);
-  expect(arrangement("unknown", defs)).toEqual([["tasks", "left"], ["session", "center"], ["changes", "right-bottom"]]);
 });

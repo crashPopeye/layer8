@@ -2,7 +2,7 @@ import { Play } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import { useFocus } from "@/lib/focus";
+import { taskOf, useFocus } from "@/lib/focus";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr, Op } from "@/lib/types";
 
@@ -18,8 +18,8 @@ export interface WorkflowField {
 
 /** Runs a workflow on the focused task, and starts its next step when one is waiting. */
 export function WorkflowControl() {
-  const focus = useFocus();
-  return focus.startsWith("task:") ? <TaskWorkflow addr={focus} /> : null;
+  const task = taskOf(useFocus());
+  return task ? <TaskWorkflow key={task} addr={task} /> : null;
 }
 
 function TaskWorkflow({ addr }: { addr: Addr }) {

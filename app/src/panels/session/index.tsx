@@ -8,7 +8,9 @@ import type { Addr, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Composer } from "./composer";
 import { empty, isQueued, reduceAll, type SessionEvent, type Transcript } from "./model";
-import { pickSession, useShownSession } from "./target";
+import { openSession } from "@/dock/Dock";
+import { walk } from "@/panels/tasks/tree";
+import { useTree } from "@/panels/tasks/use-tree";
 import { ItemView, type Answer } from "./transcript";
 
 const page = 1000;
@@ -55,7 +57,8 @@ export function useTranscript(addr: Addr | null): Transcript {
   return t.addr === addr ? t.t : empty;
 }
 
-const statusDot: Record<string, string> = {
+/** The status dot colour of a session, by status. */
+export const statusDot: Record<string, string> = {
   running: "bg-primary shadow-[0_0_0_3px] shadow-primary/20",
   starting: "bg-primary",
   waiting: "bg-wait",
@@ -111,7 +114,7 @@ function Header({ node, task, onMessage }: { node: Node; task: Addr; onMessage: 
   async function run(action: string) {
     const [r] = await client.doOps([{ target: node.addr, action }]);
     onMessage(r.ok ? null : (r.message ?? `${action} failed`));
-    if (r.ok && action === "fork") pickSession(r.addr, task);
+    if (r.ok && action === "fork") openSession(r.addr, task);
   }
   return (
     <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
@@ -222,22 +225,21 @@ function SessionNode({ addr, task }: { addr: Addr; task: Addr }) {
   return <SessionView node={node} task={task} />;
 }
 
-/** The focused session's live transcript, approvals and composer; a new-session composer when the task has none or ⌘T asked for one. */
-export function SessionPanel() {
-  const { task, session, sessions } = useShownSession();
-  if (!task) return <p className="p-3 text-muted-foreground">Focus a task to see its sessions.</p>;
-
+/** A session tab: the session's live transcript, approvals and composer, or a new-session composer for the task when session is null. */
+export function SessionTab({ session, task }: { session: Addr | null; task: Addr }) {
+  const { tree } = useTree();
+  const sessions = walk(tree).find((i) => i.addr === task)?.sessions ?? [];
   return (
     <div className="flex h-full flex-col">
       {session ? (
-        <SessionNode key={session} addr={session} task={task} />
+        <SessionNode addr={session} task={task} />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 text-muted-foreground">
           <p>New session in {task}</p>
           <p className="text-[12px]">Choose the model and worktree below, then send the first prompt.</p>
         </div>
       )}
-      <Composer key={task} task={task} session={session} sessions={sessions} />
+      <Composer task={task} session={session} sessions={sessions} />
     </div>
   );
 }
