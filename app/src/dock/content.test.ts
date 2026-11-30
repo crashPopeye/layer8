@@ -21,10 +21,14 @@ it("focuses the session or artifact of a tab, else its task, and nothing for a t
   expect(focusOf("terminal:3f9a1c2e", { task: "task:a" })).toBe("terminal:3f9a1c2e");
   expect(focusOf("theme", { slot: "center" } as never)).toBeNull();
   expect(kindOf("plugins")).toBeNull();
+  expect(kindOf("session")).toBeNull();
+  expect(kindOf("artifacts")).toBeNull();
+  expect(focusOf("artifacts", undefined)).toBeNull();
 });
 
-it("treats layouts saved before the content tabs as outdated", () => {
+it("treats layouts saved before the right grid as outdated", () => {
   expect(isCurrent({ grid: {}, panels: { tasks: {} } })).toBe(false);
   expect(isCurrent(null)).toBe(false);
-  expect(isCurrent({ version: 2, dock: {}, chrome: {} })).toBe(true);
+  expect(isCurrent({ version: 2, dock: {}, chrome: {} })).toBe(false);
+  expect(isCurrent({ version: 3, dock: {}, chrome: {}, right: [] })).toBe(true);
 });

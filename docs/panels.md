@@ -3,7 +3,7 @@ title: Panels & customisation
 ---
 # Panels & customisation
 
-The window has three areas. On the left, the **sidebar** lists projects, tasks, sub-tasks and their sessions. In the centre, the **workspace** holds tabs: sessions, artifacts, diffs, terminals and tool panels, which you can split, stack or pop out into their own window. On the right, the **inspector** shows the selected task's artifacts, changes, pull request and files. Click an artifact or a changed file there to open it as a tab next to the chat. Both side areas collapse from the title bar.
+The window has three areas. On the left, the **sidebar** lists projects, tasks, sub-tasks and their sessions. In the centre, the **workspace** holds tabs: sessions, artifacts, diffs, terminals and tool panels, which you can split, stack or pop out into their own window. On the right, a **column of panels** starts with the selected task's Artifacts, Changes, PR and Files. Click an artifact or a changed file there to open it as a tab next to the chat. The right column is part of the same workspace: stack as many groups there as you like, each with its own tab bar and **+**, drag any tab between the right column and the centre, and open plugin panels (Linear, Datadog…) on either side. The sidebar and the right column collapse from the title bar.
 
 ## The workspace
 
@@ -15,7 +15,7 @@ The window has three areas. On the left, the **sidebar** lists projects, tasks, 
 | **Terminal** | a shell in the task's worktree, run by the daemon: it keeps running when you close the tab |
 | **Theme**, **Plugins** | the theme editor, your JS plugins and their status |
 
-The tabs sit in the title bar, browser-style, in one strip even when the workspace is split: the focused tab is highlighted and tabs shown in another pane are outlined. Drag a tab to reorder it, middle-click to close it, ⌘1–9 to jump to it. The **+** at the end of the strip opens a new session, a new terminal, an artifact, or any panel, including plugin panels. Right-click a tab to close it, close the others or those to its right, split it right or down, or pop it out; a popped-out window keeps its own tab bar. The footer shows token usage and rate-limit windows for your agents.
+The centre's tabs sit in the title bar, browser-style, in one strip even when the workspace is split: the focused tab is highlighted and tabs shown in another pane are outlined. Drag a tab to reorder it, middle-click to close it, ⌘1–9 to jump to it. The **+** at the end of the strip opens a new session, a new terminal, an artifact, or any panel, including plugin panels. Right-click a tab to close it, close the others or those to its right, split it right or down, move it to the right column or back to the centre, or pop it out; a popped-out window keeps its own tab bar. Tool and plugin panels open on the right by default, content tabs in the centre; ⌘K also offers each panel in the other column. The footer shows token usage and rate-limit windows for your agents.
 
 ## Settings
 

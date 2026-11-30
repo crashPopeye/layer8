@@ -68,7 +68,7 @@ export function TopBar() {
         variant="ghost"
         size="icon-sm"
         aria-pressed={chrome.inspector}
-        title={chrome.inspector ? "Hide the inspector" : "Show the inspector"}
+        title={chrome.inspector ? "Hide the right panels" : "Show the right panels"}
         onClick={() => setChrome({ inspector: !chrome.inspector })}
       >
         <PanelRight />

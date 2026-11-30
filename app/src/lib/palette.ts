@@ -1,4 +1,5 @@
-import type { PanelDef } from "@/dock/registry";
+import { areaOf } from "@/dock/columns";
+import type { PanelDef, Slot } from "@/dock/registry";
 import { resolveMode, type Mode } from "./theme";
 import type { Addr, Client, Node, Op, Summary } from "./types";
 
@@ -52,7 +53,7 @@ export interface PaletteDeps {
   focus: (addr: Addr, task?: Addr) => void;
   openAction: (addr: Addr, action: string) => void;
   run: (op: Op) => void;
-  openPanel: (id: string) => void;
+  openPanel: (id: string, slot?: Slot) => void;
   savePreset: () => void;
 }
 
@@ -116,6 +117,9 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
 
   for (const p of input.panels) {
     add({ id: `panel:${p.id}`, group: "Panels", title: `Open panel: ${p.title}`, hint: p.plugin, run: () => deps.openPanel(p.id) });
+    const other = areaOf(p.defaultPosition) === "right" ? "center" : "right";
+    const where = other === "right" ? "on the right" : "in the center";
+    add({ id: `panel:${p.id}:${other}`, group: "Panels", title: `Open panel: ${p.title} ${where}`, hint: p.plugin, run: () => deps.openPanel(p.id, other) });
   }
 
   for (const c of input.commands) {

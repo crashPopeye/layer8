@@ -1,8 +1,13 @@
 import {
   DockviewReact,
+  getPanelData,
+  LocalSelectionTransfer,
+  PanelTransfer,
   themeAbyssSpaced,
+  type AddPanelPositionOptions,
   type DockviewApi,
   type DockviewGroupPanel,
+  type IDockviewHeaderActionsProps,
   type IDockviewPanel,
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
@@ -34,11 +39,13 @@ import { latest, walk } from "@/panels/tasks/tree";
 import { currentTree } from "@/panels/tasks/use-tree";
 import { getChrome, onChrome, setChrome } from "@/shell/chrome";
 import { toast } from "@/shell/Toasts";
+import { areaOf, rightColumn, type Area, type GridNode } from "./columns";
 import {
   arrangement,
   artifactTab,
   diffTab,
   focusOf,
+  inspectorTools,
   isCurrent,
   kindOf,
   newTab,
@@ -49,7 +56,7 @@ import {
   type Layout,
   type Params,
 } from "./content";
-import { panel, placement, usePanels, type Slot } from "./registry";
+import { panel, usePanels, type Slot } from "./registry";
 import { closedStack, dropAt, othersOf, rightOf, stripOf, type StripGroup, type TabState } from "./tabs";
 
 let dock: DockviewApi | null = null;
@@ -60,38 +67,93 @@ let panes: StripGroup[] = [];
 let strip: ReturnType<typeof stripOf> = [];
 const stripSubscribers = new Set<() => void>();
 
-const inspectorTabs = ["artifacts", "changes", "pr", "files"];
+let right = new Set<string>();
+const lastActive: Partial<Record<Area, string>> = {};
+const hiddenSizes = new Map<string, { width: number; height: number }>();
+const rightWidth = 380;
 
-function groupsBySlot(api: DockviewApi): Partial<Record<Slot, DockviewGroupPanel>> {
-  const groups: Partial<Record<Slot, DockviewGroupPanel>> = {};
-  for (const p of api.panels) {
-    const slot = p.params?.slot as Slot | undefined;
-    if (slot && !groups[slot] && p.group.api.location.type === "grid") groups[slot] = p.group;
-  }
-  return groups;
+/** Says whether a group is in the main window's center column, whose tabs the title-bar strip lists, as opposed to the right column or a popout. */
+export function isCenter(g: DockviewGroupPanel) {
+  return g.api.location.type === "grid" && !right.has(g.id);
 }
 
-/** Shows a panel: a registered tool panel as a center tab, or the side area that replaced a built-in one. */
+function areaOfGroup(g: DockviewGroupPanel): Area {
+  return right.has(g.id) ? "right" : "center";
+}
+
+function groupsOf(api: DockviewApi, area: Area) {
+  return api.groups.filter((g) => g.api.location.type === "grid" && areaOfGroup(g) === area);
+}
+
+function groupFor(api: DockviewApi, area: Area): DockviewGroupPanel {
+  const groups = groupsOf(api, area);
+  const found = groups.find((g) => g.id === lastActive[area]) ?? groups[0];
+  if (found) return found;
+  const made = api.addGroup({ direction: area === "right" ? "right" : "left" });
+  if (area === "right") {
+    right.add(made.id);
+    requestAnimationFrame(() => made.api.setSize({ width: rightWidth }));
+  }
+  return made;
+}
+
+/** Re-derives the right column from the grid, keeps a center group beside it, and closes the toggle once it is empty. */
+function regroup(api: DockviewApi) {
+  const grid = api.toJSON().grid;
+  right = new Set(rightColumn(grid.root as GridNode, String(grid.orientation) === "HORIZONTAL", right));
+  if (right.size && !groupsOf(api, "center").length) {
+    api.addGroup({ direction: "left" });
+    groupsOf(api, "right")[0].api.setSize({ width: rightWidth });
+  }
+  if (!right.size && getChrome().inspector) setChrome({ inspector: false });
+}
+
+/** Shows or hides the right column to match the toggle, opening the default tools there when it has none. */
+function syncRight(api: DockviewApi) {
+  const show = getChrome().inspector;
+  const groups = groupsOf(api, "right");
+  if (show && !groups.length) return inspectorTools.forEach((id) => openPanel(id, "right"));
+  const toggled = groups.filter((g) => g.api.isVisible !== show);
+  if (!show) toggled.forEach((g) => hiddenSizes.set(g.id, { width: g.width, height: g.height }));
+  toggled.forEach((g) => g.api.setVisible(show));
+  if (!show) return;
+  for (const g of toggled) {
+    const size = hiddenSizes.get(g.id);
+    if (size) g.api.setSize(size);
+    hiddenSizes.delete(g.id);
+  }
+}
+
+/** Shows a registered panel, in its default area or the one slot names; tasks and session stand for the sidebar and the focused task's chat. */
 export function openPanel(id: string, slot?: Slot) {
   if (id === "tasks") return setChrome({ sidebar: true });
-  if (inspectorTabs.includes(id)) return setChrome({ inspector: true, inspectorTab: id });
   if (id === "session") return void (taskOf(getFocus()) && openTask(taskOf(getFocus())!));
   const def = panel(id);
   if (!dock || !def) return;
   const open = dock.getPanel(id);
-  if (open) return open.api.setActive();
-  const at = slot ?? def.defaultPosition;
-  dock.addPanel({ id, component: "panel", title: def.title, params: { slot: at }, position: at === "center" ? undefined : placement(at, groupsBySlot(dock)) });
+  const area = open ? areaOfGroup(open.group) : areaOf(slot ?? def.defaultPosition);
+  if (!open) dock.addPanel({ id, component: "panel", title: def.title, position: { referenceGroup: groupFor(dock, area) } });
+  else open.api.setActive();
+  if (area === "right") setChrome({ inspector: true });
 }
 
-function openContent(c: Content, position?: { referencePanel: string; direction?: "right" }) {
+/** Moves a tab to the other column: into its last active group, or a new one. */
+export function moveTab(id: string, area: Area) {
+  const p = dock?.getPanel(id);
+  if (!dock || !p) return;
+  p.api.moveTo({ group: groupFor(dock, area) });
+  if (area === "right") setChrome({ inspector: true });
+}
+
+function openContent(c: Content, at: Area | AddPanelPositionOptions = "center") {
   if (!dock) return;
   const open = dock.getPanel(c.id);
   if (open) {
     open.api.updateParameters(c.params);
     return open.api.setActive();
   }
-  dock.addPanel({ id: c.id, component: c.kind, tabComponent: "node", title: c.id, params: c.params, position });
+  dock.addPanel({ id: c.id, component: c.kind, tabComponent: "node", title: c.id, params: c.params, position: typeof at === "string" ? { referenceGroup: groupFor(dock, at) } : at });
+  if (at === "right") setChrome({ inspector: true });
 }
 
 function sessionsOf(task: Addr) {
@@ -111,21 +173,21 @@ export function openTask(task: Addr) {
 export function openSession(session: Addr, task: Addr, replacing?: string) {
   setFocus(session, task);
   const old = replacing ? dock?.getPanel(replacing) : undefined;
-  openContent(sessionTab(session, task), old ? { referencePanel: old.id } : undefined);
+  openContent(sessionTab(session, task), old ? { referencePanel: old.id } : "center");
   old?.api.close();
 }
 
-/** Opens a new-session tab for the focused task. */
-export function newSession() {
+/** Opens a new-session tab for the focused task, in the center unless another area is given. */
+export function newSession(area: Area = "center") {
   const task = taskOf(getFocus());
-  if (task) openContent(newTab(task));
+  if (task) openContent(newTab(task), area);
 }
 
-/** Opens an artifact's tab. */
-export function openArtifact(artifact: Addr) {
+/** Opens an artifact's tab, in the center unless another area is given. */
+export function openArtifact(artifact: Addr, area: Area = "center") {
   const task = taskOf(artifact);
   setFocus(artifact);
-  if (task) openContent(artifactTab(artifact, task));
+  if (task) openContent(artifactTab(artifact, task), area);
 }
 
 /** Opens a task's diff tab, scrolled to file when given. */
@@ -158,9 +220,12 @@ function arrange(api: DockviewApi, name: string) {
   const session = focus.startsWith("session:") ? focus : kindOf(active ?? "") === "session" ? active! : task && latest(sessionsOf(task))?.addr;
   const a = arrangement(name, task, session ?? null);
   api.clear();
-  setChrome({ sidebar: a.sidebar, inspector: a.inspector });
-  a.tabs.forEach((c, i) => openContent(c, i ? { referencePanel: a.tabs[0].id, direction: "right" } : undefined));
+  right = new Set();
+  a.tabs.forEach((c, i) => openContent(c, i ? { referencePanel: a.tabs[0].id, direction: "right" } : "center"));
+  inspectorTools.forEach((id) => openPanel(id, "right"));
+  api.getPanel(inspectorTools[0])?.api.setActive();
   if (a.tabs[0]) api.getPanel(a.tabs[0].id)?.api.setActive();
+  setChrome({ sidebar: a.sidebar, inspector: a.inspector });
 }
 
 /** Switches the window to a preset: a saved layout when given, the built-in arrangement called name otherwise. */
@@ -168,6 +233,7 @@ export function applyPreset(name: string, layout?: unknown) {
   if (!dock) return;
   if (!isCurrent(layout)) return arrange(dock, layout ? "Default" : name);
   try {
+    right = new Set(layout.right);
     dock.fromJSON(layout.dock);
     setChrome(layout.chrome);
   } catch (e) {
@@ -213,14 +279,11 @@ export function focusPanel(n: number) {
   if (strip[n - 1]) dock?.getPanel(strip[n - 1].id)?.api.setActive();
 }
 
-/** Says whether the title-bar strip lists a pane's tabs in place of its own tab bar: the main window's center panes. */
-const inStrip = (g: DockviewGroupPanel) => g.api.location.type === "grid";
-
 /** Re-reads the workspace panes into the strip, and hides the tab bars of the panes the strip stands in for. */
 function refreshStrip(api: DockviewApi) {
-  for (const g of api.groups) if (g.header.hidden !== inStrip(g)) g.header.hidden = inStrip(g);
+  for (const g of api.groups) if (g.header.hidden !== isCenter(g)) g.header.hidden = isCenter(g);
   panes = api.groups
-    .filter(inStrip)
+    .filter(isCenter)
     .map((g) => ({ id: g.id, panels: g.panels.map((p) => p.id), shown: g.activePanel?.id }));
   strip = stripOf(panes, api.activePanel?.id);
   stripSubscribers.forEach((s) => s());
@@ -241,7 +304,7 @@ function persist(api: DockviewApi, client: Client) {
   const save = () => {
     clearTimeout(timer);
     pendingSave = null;
-    const layout: Layout = { version: 2, dock: api.toJSON(), chrome: getChrome() };
+    const layout: Layout = { version: 3, dock: api.toJSON(), chrome: getChrome(), right: [...right] };
     return client.doOps([{ target: "ui:layout", action: "save-layout", args: { layout } }]);
   };
   const schedule = () => {
@@ -283,8 +346,13 @@ function PanelHost({ api }: IDockviewPanelProps) {
   );
 }
 
-/** The + menu at the end of the strip: a new session, terminal or artifact, or any registered panel, opened in the active pane. */
-function AddMenu() {
+/** The + menu of the strip or of a right-column group: a new session, terminal or artifact, or any registered panel, opened in the center or in that group. */
+function AddMenu({ group }: { group?: DockviewGroupPanel }) {
+  const area = group ? areaOfGroup(group) : "center";
+  const inGroup = (run: () => void) => () => {
+    if (group) lastActive[area] = group.id;
+    run();
+  };
   const task = taskOf(useFocus());
   const node = useNode(task ?? "", 0).node;
   const artifacts = (node?.fields?.artifactFiles ?? []) as Summary[];
@@ -297,7 +365,7 @@ function AddMenu() {
         <Plus className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuItem disabled={!task} onSelect={newSession}>
+        <DropdownMenuItem disabled={!task} onSelect={inGroup(() => newSession(area))}>
           <MessageSquarePlus /> New session <kbd className="ml-auto pl-4 text-muted-foreground">{keys["new-session"]}</kbd>
         </DropdownMenuItem>
         <DropdownMenuItem disabled={!canTerminal} onSelect={newTerminal}>
@@ -309,7 +377,7 @@ function AddMenu() {
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             {artifacts.map((a) => (
-              <DropdownMenuItem key={a.addr} onSelect={() => openArtifact(a.addr)}>
+              <DropdownMenuItem key={a.addr} onSelect={inGroup(() => openArtifact(a.addr, area))}>
                 {a.title}
               </DropdownMenuItem>
             ))}
@@ -317,7 +385,7 @@ function AddMenu() {
         </DropdownMenuSub>
         {panels.length > 0 && <DropdownMenuSeparator />}
         {panels.map((p) => (
-          <DropdownMenuItem key={p.id} onSelect={() => openPanel(p.id, "center")}>
+          <DropdownMenuItem key={p.id} onSelect={inGroup(() => openPanel(p.id, area))}>
             <p.icon /> {p.title}
           </DropdownMenuItem>
         ))}
@@ -326,10 +394,11 @@ function AddMenu() {
   );
 }
 
-/** The tab menu: close the tab, the others or those to its right (in the strip, or in its popout), move it to a new pane beside or below, or pop it out. */
+/** The tab menu: close the tab, the others or those to its right (in the strip, or in its own group), move it to a new pane beside or below or to the other column, or pop it out. */
 function TabMenuItems({ panel }: { panel: IDockviewPanel }) {
   const popout = panel.api.location.type === "popout";
-  const ids = popout ? panel.group.panels.map((p) => p.id) : strip.map((t) => t.id);
+  const other: Area = areaOfGroup(panel.group) === "right" ? "center" : "right";
+  const ids = isCenter(panel.group) ? strip.map((t) => t.id) : panel.group.panels.map((p) => p.id);
   const alone = panel.group.panels.length < 2;
   return (
     <>
@@ -346,6 +415,9 @@ function TabMenuItems({ panel }: { panel: IDockviewPanel }) {
       </ContextMenuItem>
       <ContextMenuItem disabled={alone} onSelect={() => panel.api.moveTo({ group: panel.group, position: "bottom" })}>
         Split down
+      </ContextMenuItem>
+      <ContextMenuItem disabled={popout} onSelect={() => moveTab(panel.id, other)}>
+        {other === "right" ? "Move to the right" : "Move to the center"}
       </ContextMenuItem>
       <ContextMenuItem disabled={popout} onSelect={() => dock?.addPopoutGroup(panel, { popoutUrl: "/popout.html" })}>
         Pop out
@@ -412,7 +484,7 @@ function Tab({ panel, state, className, ...rest }: { panel: IDockviewPanel; stat
   );
 }
 
-/** The tab dockview draws in a popped-out window's own header. */
+/** The tab dockview draws in the header of a right-column group or a popped-out window. */
 function HeaderTab({ api, containerApi }: IDockviewPanelHeaderProps) {
   const panel = containerApi.getPanel(api.id);
   return panel ? <Tab panel={panel} /> : null;
@@ -429,10 +501,14 @@ function StripTab({ id, state }: { id: string; state: TabState }) {
       state={state}
       draggable
       onClick={() => panel.api.setActive()}
-      onDragStart={(e) => e.dataTransfer.setData(dragged, id)}
-      onDragOver={(e) => e.dataTransfer.types.includes(dragged) && e.preventDefault()}
+      onDragStart={(e) => {
+        e.dataTransfer.setData(dragged, id);
+        LocalSelectionTransfer.getInstance<PanelTransfer>().setData([new PanelTransfer(dock!.id, panel.group.id, id)], PanelTransfer.prototype);
+      }}
+      onDragEnd={() => LocalSelectionTransfer.getInstance<PanelTransfer>().clearData(PanelTransfer.prototype)}
+      onDragOver={(e) => (e.dataTransfer.types.includes(dragged) || getPanelData()?.panelId) && e.preventDefault()}
       onDrop={(e) => {
-        const from = dock?.getPanel(e.dataTransfer.getData(dragged));
+        const from = dock?.getPanel(e.dataTransfer.getData(dragged) || (getPanelData()?.panelId ?? ""));
         const r = e.currentTarget.getBoundingClientRect();
         if (!from || from.id === id) return;
         const to = dropAt(panes, from.id, id, e.clientX > r.left + r.width / 2);
@@ -447,7 +523,7 @@ function StripTab({ id, state }: { id: string; state: TabState }) {
   );
 }
 
-/** The title-bar tab strip: every workspace tab, pane by pane, scrolling sideways, then the + menu; its empty room drags the window. */
+/** The title-bar tab strip: every center-column tab, pane by pane, scrolling sideways, then the + menu; its empty room drags the window. */
 export function Strip() {
   const tabs = useSyncExternalStore(onStrip, () => strip);
   const ref = useRef<HTMLDivElement>(null);
@@ -467,11 +543,17 @@ export function Strip() {
   );
 }
 
+/** The + of a right-column group's header. */
+function GroupAdd({ group }: IDockviewHeaderActionsProps) {
+  useSyncExternalStore(onStrip, () => strip);
+  return right.has(group.id) ? <AddMenu group={group} /> : null;
+}
+
 function Watermark() {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground">
       <p>Pick a task or session on the left to open it here.</p>
-      <p className="text-[12px]">Artifacts and changes open from the inspector on the right; ⌘K does everything else.</p>
+      <p className="text-[12px]">Artifacts and changes open from the panels on the right; ⌘K does everything else.</p>
     </div>
   );
 }
@@ -495,7 +577,7 @@ const components = {
 
 const tabComponents = { node: HeaderTab };
 
-/** The center workspace: content tabs restored from ui:layout, or the Default preset, saved there as they change. */
+/** The workspace: the center column of content tabs and the right column of panels, restored from ui:layout, or the Default preset, saved there as they change. */
 export function Dock() {
   const c = useClient();
   return (
@@ -505,9 +587,15 @@ export function Dock() {
       tabComponents={tabComponents}
       defaultTabComponent={HeaderTab}
       watermarkComponent={Watermark}
+      rightHeaderActionsComponent={GroupAdd}
       onReady={async ({ api }) => {
         dock = api;
         client = c;
+        api.onDidActiveGroupChange((g) => {
+          if (g?.api.location.type === "grid") lastActive[areaOfGroup(g)] = g.id;
+        });
+        api.onDidLayoutChange(() => regroup(api));
+        onChrome(() => syncRight(api));
         const refresh = () => refreshStrip(api);
         [api.onDidAddPanel, api.onDidRemovePanel, api.onDidMovePanel, api.onDidActivePanelChange, api.onDidAddGroup, api.onDidRemoveGroup, api.onDidLayoutChange].forEach(
           (on) => on(refresh),
