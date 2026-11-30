@@ -1,15 +1,13 @@
 import { useSyncExternalStore } from "react";
 
-/** The side areas around the center workspace: whether each is open, its width, and the inspector's tab. */
+/** The areas around the center workspace: whether the sidebar is open and its width, and whether the right column shows. */
 export interface Chrome {
   sidebar: boolean;
   sidebarWidth: number;
   inspector: boolean;
-  inspectorWidth: number;
-  inspectorTab: string;
 }
 
-let chrome: Chrome = { sidebar: true, sidebarWidth: 260, inspector: true, inspectorWidth: 380, inspectorTab: "artifacts" };
+let chrome: Chrome = { sidebar: true, sidebarWidth: 260, inspector: true };
 const subscribers = new Set<() => void>();
 
 /** Returns the side areas' state. */

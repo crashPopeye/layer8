@@ -45,11 +45,11 @@ it("holds the tab strip with its + menu, and the focused task's link instead of 
   expect(screen.queryByText("Rate limits")).toBeNull();
 });
 
-it("toggles the sidebar and the inspector", () => {
+it("toggles the sidebar and the right panels", () => {
   show();
   fireEvent.click(screen.getByTitle("Hide the sidebar"));
   expect(getChrome().sidebar).toBe(false);
-  fireEvent.click(screen.getByTitle("Hide the inspector"));
+  fireEvent.click(screen.getByTitle("Hide the right panels"));
   expect(getChrome().inspector).toBe(false);
   fireEvent.click(screen.getByTitle("Show the sidebar"));
   expect(getChrome().sidebar).toBe(true);

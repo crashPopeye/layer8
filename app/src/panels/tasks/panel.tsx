@@ -204,7 +204,7 @@ function Sessions({ tree }: { tree: TreeItem[] }) {
       <div className="flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
         <span className="flex-1 truncate">Sessions in {item.title}</span>
         {item.status !== "archived" && (
-          <Button variant="ghost" size="icon-xs" title="New session (⌘T)" onClick={newSession}>
+          <Button variant="ghost" size="icon-xs" title="New session (⌘T)" onClick={() => newSession()}>
             <Plus />
           </Button>
         )}

@@ -98,7 +98,7 @@ export function createSandbox(name: string, client: Client): Sandbox {
       registerPanel(p) {
         const icon = typeof p.icon === "string" ? icons[p.icon as keyof typeof icons] : p.icon;
         cleanups.push(
-          registerPanel({ ...p, icon: icon ?? Puzzle, defaultPosition: p.defaultPosition ?? "center", plugin: name }),
+          registerPanel({ ...p, icon: icon ?? Puzzle, defaultPosition: p.defaultPosition ?? "right", plugin: name }),
         );
         box.panels.push(p.id);
       },

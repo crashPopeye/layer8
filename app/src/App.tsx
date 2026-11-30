@@ -8,7 +8,7 @@ import { useClient } from "@/lib/react";
 import { useThemeSync } from "@/lib/theme";
 import { applyUi } from "@/lib/ui";
 import { usePluginHost } from "@/plugins/host";
-import { Inspector, Sidebar } from "@/shell/Areas";
+import { Sidebar } from "@/shell/Areas";
 import { Footer } from "@/shell/Footer";
 import { Palette, togglePalette } from "@/shell/Palette";
 import { SettingsDialog, setSettingsOpen } from "@/shell/Settings";
@@ -16,7 +16,7 @@ import { Toasts } from "@/shell/Toasts";
 import { TopBar } from "@/shell/TopBar";
 import { UpdatePrompt } from "@/shell/UpdatePrompt";
 
-/** The main window: title bar, tasks sidebar, center workspace of tabs, inspector, status bar, ⌘K palette and notifications. */
+/** The main window: title bar, tasks sidebar, workspace of center tabs and right panels, status bar, ⌘K palette and notifications. */
 export function App() {
   const client = useClient();
   useThemeSync();
@@ -56,7 +56,6 @@ export function App() {
         <main className="min-w-0 flex-1">
           <Dock />
         </main>
-        <Inspector />
       </div>
       <Footer />
       <ActionDialog />

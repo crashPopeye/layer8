@@ -60,7 +60,7 @@ it("groups nodes, actions, workflows, layouts, themes, panels and commands", () 
   expect(by("Workflows")).toEqual(["Run plan"]);
   expect(by("Layout")).toEqual(["Layout: Default", "Layout: Mine", "Save layout as preset…", "Delete a layout preset…"]);
   expect(by("Theme")).toEqual(["Theme: layer8", "Theme: ocean", "Toggle light / dark", "Mode: dark", "Mode: light", "Mode: system"]);
-  expect(by("Panels")).toEqual(["Open panel: Open PRs"]);
+  expect(by("Panels")).toEqual(["Open panel: Open PRs", "Open panel: Open PRs in the center"]);
   expect(by("Commands")).toEqual(["Show open PRs"]);
 });
 
