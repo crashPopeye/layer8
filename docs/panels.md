@@ -3,37 +3,44 @@ title: Panels & customisation
 ---
 # Panels & customisation
 
-The window is a dock of panels that all follow the task you select. You can drag panels into any layout, pop a group out into its own window, switch between saved layouts with ⌘K, restyle the app with themes, and add your own panels as JavaScript plugins.
+The window has three areas. On the left, the **sidebar** lists projects, tasks, sub-tasks and their sessions. In the centre, the **workspace** holds tabs: sessions, artifacts, diffs, terminals and tool panels, which you can split, stack or pop out into their own window. On the right, the **inspector** shows the selected task's artifacts, changes, pull request and files. Click an artifact or a changed file there to open it as a tab next to the chat. Both side areas collapse from the title bar.
 
-## The panels
+## The workspace
 
-| Panel | Shows | Default place |
-|---|---|---|
-| **Tasks** | projects, tasks, sub-tasks and their sessions; **Add project**, **New task** | left |
-| **Session** | the selected session's transcript, approvals and message input; **Send now** delivers a queued message mid-turn | centre |
-| **Artifacts** | the task tree's artifacts, rendered, with comments | right |
-| **PR** | the task's pull request: state, checks, review threads | right |
-| **Files** | the task's worktree | right |
-| **Changes** | the diff against the base branch, line comments, **Commit**, **Push**, **Open PR** | bottom right |
-| **Theme** | the theme editor | right |
-| **Plugins** | your JS plugins and their status | right |
+| Tab | Shows |
+|---|---|
+| **Session** | a session's transcript, approvals and message input; **Send now** delivers a queued message mid-turn |
+| **Artifact** | an artifact, rendered, with comments |
+| **Diff** | the diff against the base branch, line comments, **Commit**, **Push**, **Open PR** |
+| **Terminal** | a shell in the task's worktree, run by the daemon: it keeps running when you close the tab |
+| **Theme**, **Plugins** | the theme editor, your JS plugins and their status |
 
-Open any panel with ⌘1–9 or from ⌘K. The footer shows token usage and rate-limit windows for your agents.
+Every tab group has a **+** menu: new session, new terminal, open an artifact, or open any panel, including plugin panels. Right-click a tab to close it, close the others or those to its right, split it right or down, or pop it out. The footer shows token usage and rate-limit windows for your agents.
+
+## Settings
+
+⌘, or the gear in the title bar opens **Settings**: the theme, the harness, model, effort and permission mode new sessions start with, and every keyboard shortcut.
 
 ## Keys
 
+All of these can be rebound in **Settings**.
+
 | Key | Does |
 |---|---|
-| ⌘K | command palette: panels, presets, actions, **Check for updates** |
+| ⌘K | command palette: open panel, presets, actions, **Check for updates** |
 | ⌘N | new task |
 | ⌘⇧N | new sub-task of the selected task |
 | ⌘T | new session in the selected task |
-| ⌘1–9 | open panel 1–9 |
+| ⌃` | new terminal in the selected task |
+| ⌘W | close the active tab |
+| ⌘⇧T | reopen the last closed tab |
+| ⌘1–9 | go to tab 1–9 |
+| ⌘, | settings |
 | A / D | allow / deny the pending tool call |
 
 ## Layouts and presets
 
-Drag a panel's tab to split or stack it, or pop a group out into its own window. The layout is saved to `~/.layer8/ui.json` as it changes.
+Drag a tab to split or stack it, or pop a group out into its own window. The layout is saved to `~/.layer8/ui.json` as it changes.
 
 ⌘K switches between presets: **Default**, **Focus**, **Review** and **Wide diff**, plus any you save. From the CLI:
 
@@ -44,7 +51,7 @@ layer8 do ui:layout save-preset name=Triage
 
 ## Themes
 
-The **Theme** panel edits the colour tokens with a live preview, switches dark, light or system, and sets an accent colour. A theme is a JSON file of token overrides saved in `~/.layer8/themes/`:
+**Settings → Appearance** (or the **Theme** panel) edits the colour tokens with a live preview, switches dark, light or system, and sets an accent colour. A theme is a JSON file of token overrides saved in `~/.layer8/themes/`:
 
 ```json
 {"shared": {"primary": "#38bdf8"}, "dark": {"background": "#0a0f16", "foreground": "#e6edf5"}, "light": {"background": "#f8fbff"}}

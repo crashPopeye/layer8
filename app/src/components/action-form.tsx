@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { setFocus } from "@/lib/focus";
+import { show } from "@/dock/Dock";
 import { useClient } from "@/lib/react";
 import { argsFrom, fieldsOf, type Values } from "@/lib/schema";
 import type { Action, Addr } from "@/lib/types";
@@ -131,7 +131,7 @@ function ActionRequest({ req }: { req: Request }) {
   async function run(args: Record<string, unknown>) {
     const [r] = await client.doOps([{ target, action: req.action, args }]);
     if (!r.ok) return r.message ?? `${req.action} failed`;
-    if (r.addr !== target) setFocus(r.addr);
+    if (r.addr !== target) show(r.addr);
     closeAction();
     return null;
   }

@@ -1,13 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { closeTab, crumbs, getFocus, getTabs, setFocus, taskOf } from "./focus";
+import { getFocus, setFocus, taskOf } from "./focus";
 import { mockClient } from "./mock";
 import { applyUi } from "./ui";
-
-it("splits addresses into breadcrumb segments", () => {
-  expect(crumbs("app")).toEqual([]);
-  expect(crumbs("project:api-gateway")).toEqual(["api-gateway"]);
-  expect(crumbs("task:eng-482/pr2-middleware")).toEqual(["eng-482", "pr2-middleware"]);
-});
 
 it("moves focus on a ui focus command", () => {
   const client = mockClient();
@@ -27,35 +21,13 @@ it("focuses a session together with its task", async () => {
   expect(taskOf(session.addr)).toBe("task:t");
 });
 
-afterEach(() => {
-  getTabs().forEach((t) => closeTab(t.key));
-  setFocus("app");
-});
+afterEach(() => setFocus("app"));
 
-it("opens one tab per task, remembering where it was left", () => {
-  setFocus("project:api");
-  expect(getTabs()).toEqual([]);
-  setFocus("task:eng-1");
+it("knows the task of a task, an artifact and a focused session", () => {
   setFocus("session:9c41", "task:eng-1");
-  setFocus("artifact:eng-2/plan.md");
-  setFocus("session:orphan");
-  expect(getTabs()).toEqual([
-    { key: "task:eng-1", addr: "session:9c41" },
-    { key: "task:eng-2", addr: "artifact:eng-2/plan.md" },
-    { key: "session:orphan", addr: "session:orphan" },
-  ]);
-});
-
-it("closing the focused tab focuses its neighbour, then the app", () => {
-  setFocus("task:a");
-  setFocus("task:b");
-  setFocus("task:c");
-  setFocus("task:b");
-  closeTab("task:b");
-  expect(getFocus()).toBe("task:c");
-  closeTab("task:a");
-  expect(getFocus()).toBe("task:c");
-  closeTab("task:c");
-  expect(getFocus()).toBe("app");
-  expect(getTabs()).toEqual([]);
+  expect(taskOf("task:eng-1/pr2")).toBe("task:eng-1/pr2");
+  expect(taskOf("artifact:eng-2/plan.md")).toBe("task:eng-2");
+  expect(taskOf("session:9c41")).toBe("task:eng-1");
+  expect(taskOf("session:unknown")).toBeNull();
+  expect(taskOf("project:api")).toBeNull();
 });

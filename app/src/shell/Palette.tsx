@@ -1,9 +1,9 @@
 import { Command } from "cmdk";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { openAction } from "@/components/action-form";
-import { flushLayout, openPanel } from "@/dock/Dock";
+import { flushLayout, openPanel, show } from "@/dock/Dock";
 import { usePanels } from "@/dock/registry";
-import { setFocus, useFocus } from "@/lib/focus";
+import { useFocus } from "@/lib/focus";
 import { buildPalette, commands, paletteNodes, type Item } from "@/lib/palette";
 import { useClient } from "@/lib/react";
 import { usePrefersDark } from "@/lib/theme";
@@ -47,7 +47,7 @@ export function Palette() {
         buildPalette(
           { ...nodes, prefersDark, panels, commands: commands() },
           {
-            focus: setFocus,
+            focus: show,
             openAction,
             openPanel,
             run: (op) =>

@@ -79,8 +79,8 @@ function Segmented({ label, value, options, onPick }: { label: string; value: st
   );
 }
 
-/** One pill summarising harness, model, effort and permission mode, opening a popover to change them; harnesses is empty when the harness is fixed. */
-export function ModelControl({
+/** The harness, model, version, effort and permission pickers; harnesses is empty when the harness is fixed. */
+export function SettingsPicker({
   settings,
   models,
   harnesses,
@@ -101,6 +101,25 @@ export function ModelControl({
     onChange({ model: same ? same.value : v });
   };
   return (
+    <>
+      {harnesses.length > 1 && (
+        <Segmented label="Harness" value={settings.harness} options={harnesses.map((h) => [h, h])} onPick={(v) => onChange({ harness: v, model: "", effort: "" })} />
+      )}
+      <Segmented label="Model" value={current} options={[["", "default"], ...options]} onPick={pickFamily} />
+      {versions(models, settings.model).length > 0 && (
+        <Segmented label="Version" value={settings.model} options={versions(models, settings.model)} onPick={(v) => onChange({ model: v })} />
+      )}
+      {efforts.length > 0 && (
+        <Segmented label="Effort" value={settings.effort} options={[["", "default"], ...efforts.map((e): Option => [e, e])]} onPick={(v) => onChange({ effort: v })} />
+      )}
+      <Segmented label="Permissions" value={settings.permissionMode} options={permissionModes} onPick={(v) => onChange({ permissionMode: v })} />
+    </>
+  );
+}
+
+/** One pill summarising harness, model, effort and permission mode, opening a popover to change them; harnesses is empty when the harness is fixed. */
+export function ModelControl(props: { settings: Settings; models: Model[]; harnesses: string[]; onChange: (patch: Partial<Settings>) => void }) {
+  return (
     <Popover>
       <PopoverTrigger asChild>
         <button
@@ -108,22 +127,12 @@ export function ModelControl({
           title="Model settings"
           className="flex h-7 max-w-56 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent data-[state=open]:text-foreground"
         >
-          <span className="truncate">{settingsLabel(settings, models)}</span>
+          <span className="truncate">{settingsLabel(props.settings, props.models)}</span>
           <ChevronDown className="size-3 shrink-0 opacity-60" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-80 space-y-3">
-        {harnesses.length > 1 && (
-          <Segmented label="Harness" value={settings.harness} options={harnesses.map((h) => [h, h])} onPick={(v) => onChange({ harness: v, model: "", effort: "" })} />
-        )}
-        <Segmented label="Model" value={current} options={[["", "default"], ...options]} onPick={pickFamily} />
-        {versions(models, settings.model).length > 0 && (
-          <Segmented label="Version" value={settings.model} options={versions(models, settings.model)} onPick={(v) => onChange({ model: v })} />
-        )}
-        {efforts.length > 0 && (
-          <Segmented label="Effort" value={settings.effort} options={[["", "default"], ...efforts.map((e): Option => [e, e])]} onPick={(v) => onChange({ effort: v })} />
-        )}
-        <Segmented label="Permissions" value={settings.permissionMode} options={permissionModes} onPick={(v) => onChange({ permissionMode: v })} />
+        <SettingsPicker {...props} />
       </PopoverContent>
     </Popover>
   );

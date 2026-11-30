@@ -1,5 +1,6 @@
 import { FileCode, FileImage, FileText, Globe, MessageSquarePlus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
+import { openArtifact } from "@/dock/Dock";
 import { Button } from "@/components/ui/button";
 import { commentsOf, marksOf } from "@/comments/model";
 import { CommentBox, CommentList, SendComments, useCShortcut } from "@/comments/ui";
@@ -86,47 +87,45 @@ function ArtifactView({ addr, task }: { addr: Addr; task: Addr }) {
   );
 }
 
-/** The focused task tree's artifacts with their open comment counts: a list above a viewer. */
-export function ArtifactsPanel() {
+/** An artifact tab: the artifact's viewer above its comments. */
+export function ArtifactTab({ addr, task }: { addr: Addr; task: Addr }) {
+  return (
+    <div className="flex h-full flex-col">
+      <ArtifactView addr={addr} task={task} />
+    </div>
+  );
+}
+
+/** The focused task tree's artifacts with their open comment counts; a click opens one as a tab. */
+export function ArtifactList() {
   const focus = useFocus();
   const task = taskOf(focus);
   const { node } = useNode(task ?? "app", 0);
-  const [picked, setPicked] = useState<Addr | null>(null);
   if (!task) return <p className="p-3 text-muted-foreground">Focus a task to see its artifacts.</p>;
 
   const files = (node?.addr === task ? (node.fields?.artifactFiles ?? []) : []) as Summary[];
-  const wanted = focus.startsWith("artifact:") ? focus : picked;
-  const current = files.find((f) => f.addr === wanted) ?? files[0];
   const counts = new Map<Addr, number>();
   for (const c of commentsOf(node)) {
     if (c.artifact && c.status !== "resolved") counts.set(c.artifact, (counts.get(c.artifact) ?? 0) + 1);
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="max-h-[30%] shrink-0 overflow-auto border-b p-1.5">
-        {files.map((f) => {
-          const Icon = iconOf(f.title);
-          return (
-            <button
-              key={f.addr}
-              onClick={() => setPicked(f.addr)}
-              className={cn(
-                "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted",
-                f === current && "bg-muted font-semibold",
-              )}
-            >
-              <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="truncate">{f.title}</span>
-              {counts.get(f.addr) && (
-                <span className="ml-auto rounded-full bg-primary/15 px-1.5 text-[11px] text-primary">{counts.get(f.addr)}</span>
-              )}
-            </button>
-          );
-        })}
-        {node && files.length === 0 && <p className="p-1.5 text-muted-foreground">No artifacts yet.</p>}
-      </div>
-      {current && <ArtifactView key={current.addr} addr={current.addr} task={task} />}
+    <div className="h-full overflow-auto p-1.5">
+      {files.map((f) => {
+        const Icon = iconOf(f.title);
+        return (
+          <button
+            key={f.addr}
+            onClick={() => openArtifact(f.addr)}
+            className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted", f.addr === focus && "bg-muted font-semibold")}
+          >
+            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate">{f.title}</span>
+            {counts.get(f.addr) && <span className="ml-auto rounded-full bg-primary/15 px-1.5 text-[11px] text-primary">{counts.get(f.addr)}</span>}
+          </button>
+        );
+      })}
+      {node && files.length === 0 && <p className="p-1.5 text-muted-foreground">No artifacts yet.</p>}
     </div>
   );
 }

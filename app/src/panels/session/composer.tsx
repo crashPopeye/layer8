@@ -9,6 +9,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { UiSettings } from "@/lib/keymap";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr, Client, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -17,7 +18,8 @@ import { useTree } from "@/panels/tasks/use-tree";
 import { apply, rank, trigger, type MenuItem } from "./menu";
 import type { Image } from "./model";
 import { ModelControl, type Model, type Settings } from "./settings";
-import { pickSession } from "./target";
+import { newTab } from "@/dock/content";
+import { openSession } from "@/dock/Dock";
 import { BranchChip } from "./worktree";
 
 interface Capabilities {
@@ -27,7 +29,8 @@ interface Capabilities {
 
 const capsCache = new Map<string, Promise<Capabilities>>();
 
-function capabilities(client: Client, task: Addr, harness: string): Promise<Capabilities> {
+/** What a harness offers in the task's worktree, fetched once per task and harness. */
+export function capabilities(client: Client, task: Addr, harness: string): Promise<Capabilities> {
   const key = `${task}\0${harness}`;
   if (!capsCache.has(key)) {
     const p = client.getJSON<Capabilities>(`/api/capabilities?task=${encodeURIComponent(task)}&harness=${harness}`);
@@ -83,7 +86,9 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
   const [caret, setCaret] = useState(0);
   const [images, setImages] = useState<(Image & { name: string })[]>([]);
   const [files, setFiles] = useState<string[]>([]);
-  const [draft, setDraft] = useState<Settings>({ harness: "claude", model: "", effort: "", permissionMode: "" });
+  const defaults = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.defaults;
+  const [edits, setEdits] = useState<Partial<Settings>>({});
+  const draft: Settings = { harness: "claude", model: "", effort: "", permissionMode: "", ...defaults, ...edits };
   const [fresh, setFresh] = useState(false);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [worktree, setWorktree] = useState<string[] | null>(null);
@@ -196,7 +201,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
         ? await run(home.addr, "start-session", attached ? { ...opts, title: body.split("\n")[0].slice(0, 60) || "Session" } : { ...opts, prompt: body })
         : home;
       ok = started.ok && (!attached || (await run(started.addr, "say", say)).ok);
-      if (started.ok) pickSession(started.addr, home.addr);
+      if (started.ok) openSession(started.addr, home.addr, session ? undefined : newTab(task).id);
     }
     setBusy(false);
     if (!ok) return;
@@ -255,7 +260,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
 
   function change(patch: Partial<Settings>) {
     if (live) run(live.addr, "set", patch);
-    else setDraft({ ...draft, ...patch });
+    else setEdits({ ...edits, ...patch });
   }
 
 
@@ -361,7 +366,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
         <span className="mx-1 h-4 w-px bg-border" />
         <ModelControl settings={settings} models={caps?.models ?? []} harnesses={target ? [] : harnesses} onChange={change} />
         {taskNode && (
-          <BranchChip task={taskNode} fresh={target ? null : fresh} onFresh={setFresh} onOpen={(where) => run(task, "open", { target: where })} />
+          <BranchChip task={taskNode} fresh={target ? null : fresh} onFresh={setFresh} onOpen={(where) => (where === "layer8" ? run(task, "open-terminal") : run(task, "open", { target: where }))} />
         )}
         <span className="ml-auto flex items-center gap-1">
           <DropdownMenu>

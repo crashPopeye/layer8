@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Gauge } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { setFocus } from "@/lib/focus";
+import { show } from "@/dock/Dock";
+import { useFocus } from "@/lib/focus";
 import { useNode } from "@/lib/react";
 import type { Node } from "@/lib/types";
-import { useShownSession } from "@/panels/session/target";
 import { cn } from "@/lib/utils";
 import {
   contextGauge,
@@ -19,7 +19,8 @@ import {
 
 /** The footer's usage indicator: the focused session's context and each harness's rate-limit windows, with details on click. */
 export function UsageMonitor() {
-  const { session } = useShownSession();
+  const focus = useFocus();
+  const session = focus.startsWith("session:") ? focus : null;
   return session ? <SessionUsage key={session} addr={session} /> : <UsageButton session={null} />;
 }
 
@@ -122,7 +123,7 @@ function Today({ today }: { today: ReturnType<typeof tokensByTask> }) {
                 key={s.session}
                 className="flex w-full justify-between gap-2 rounded px-1 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                 title={`${formatTokens(s.input)} in · ${formatTokens(s.output)} out · ${formatTokens(s.cacheRead)} cache read · ${formatTokens(s.cacheWrite)} cache write`}
-                onClick={() => setFocus(s.session, s.task)}
+                onClick={() => show(s.session, s.task)}
               >
                 <span className="truncate">
                   {s.title} · {s.harness}

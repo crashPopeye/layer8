@@ -76,4 +76,6 @@ export interface Client {
   subscribe(listener: (e: L8Event) => void): () => void;
   /** Fetches raw content from a daemon path such as `/api/artifact?addr=…`. */
   raw(path: string): Promise<Blob>;
+  /** Opens a WebSocket to a daemon path such as `/api/terminals/{id}/ws`; the mock has none. */
+  socket?(path: string): WebSocket;
 }

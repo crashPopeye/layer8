@@ -1,5 +1,5 @@
-// Package ui provides the ui:layout, ui:theme and ui:plugins nodes: the window's dock layout and presets,
-// its theme, and the JS plugins it loads.
+// Package ui provides the ui:layout, ui:theme, ui:plugins and ui:settings nodes: the window's dock layout
+// and presets, its theme, the JS plugins it loads, and the user's defaults and key bindings.
 package ui
 
 import (
@@ -34,25 +34,26 @@ type Service struct {
 }
 
 type state struct {
-	Layout  json.RawMessage            `json:"layout,omitempty"`
-	Presets map[string]json.RawMessage `json:"presets,omitempty"`
-	Theme   string                     `json:"theme,omitempty"`
-	Mode    string                     `json:"mode,omitempty"`
-	Accent  string                     `json:"accent,omitempty"`
+	Layout   json.RawMessage            `json:"layout,omitempty"`
+	Presets  map[string]json.RawMessage `json:"presets,omitempty"`
+	Theme    string                     `json:"theme,omitempty"`
+	Mode     string                     `json:"mode,omitempty"`
+	Accent   string                     `json:"accent,omitempty"`
+	Settings Settings                   `json:"settings,omitzero"`
 }
 
 var (
 	namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$`)
-	addrs       = []tree.Addr{"ui:layout", "ui:theme", "ui:plugins"}
+	addrs       = []tree.Addr{"ui:layout", "ui:theme", "ui:plugins", "ui:settings"}
 )
 
 // BuiltinPresets are the layouts the window knows how to build without a saved layout.
 var BuiltinPresets = []string{"Default", "Focus", "Review", "Wide diff"}
 
-// Register adds the ui kind and lists its three nodes as children of app.
+// Register adds the ui kind and lists its nodes as children of app.
 func Register(t *tree.Tree, o Options) *Service {
 	s := &Service{tree: t, o: o, reports: map[string]report{}}
-	actions := slices.Concat(s.layoutActions(), s.themeActions(), s.pluginActions())
+	actions := slices.Concat(s.layoutActions(), s.themeActions(), s.pluginActions(), s.settingsActions())
 	t.Register(tree.Kind{Name: "ui", Get: s.get, Actions: actions})
 	t.AddChildren("app", func(context.Context, tree.Addr) ([]tree.Summary, error) {
 		out := make([]tree.Summary, len(addrs))
@@ -77,6 +78,8 @@ func (s *Service) get(_ context.Context, a tree.Addr) (tree.Node, error) {
 		fields, err = s.themeFields(st)
 	case "plugins":
 		fields, err = s.pluginFields()
+	case "settings":
+		fields = map[string]any{"defaults": st.Settings.Defaults, "keys": st.Settings.Keys}
 	default:
 		return tree.Node{}, fmt.Errorf("%w: %s", tree.ErrNotFound, a)
 	}
@@ -144,9 +147,9 @@ func (s *Service) layoutActions() []tree.Action {
 	return []tree.Action{
 		{Name: "open-panel", Help: "Show a panel in the window: activate it when open, add it otherwise", When: when, Run: s.window("open-panel"),
 			Args: json.RawMessage(`{"type":"object","required":["panel"],"properties":{
-				"panel":{"type":"string","description":"Panel id: tasks, session, artifacts, changes, pr, files, theme, plugins, or one a plugin registered"},
-				"position":{"enum":["left","center","right","right-bottom"],"description":"Where to add it when it is not open, defaults to the panel's own position"}}}`)},
-		{Name: "focus", Help: "Make every panel follow this node", When: when, Run: s.window("focus"),
+				"panel":{"type":"string","description":"Panel id: theme, plugins or one a plugin registered (a center tab); tasks (the sidebar); artifacts, changes, pr or files (an inspector tab); session (the focused task's session tab)"},
+				"position":{"enum":["left","center","right","right-bottom"],"description":"Where to split the center workspace when a tab is not open, defaults to the panel's own position"}}}`)},
+		{Name: "focus", Help: "Go to this node: open the tab of a task, session or artifact, focus anything else", When: when, Run: s.window("focus"),
 			Args: json.RawMessage(`{"type":"object","required":["addr"],"properties":{"addr":{"type":"string"}}}`)},
 		{Name: "preset", Help: "Switch the window to a layout preset", When: when, Run: s.preset,
 			Args: json.RawMessage(`{"type":"object","required":["name"],"properties":{"name":{"type":"string","description":"One of the presets field"}}}`)},

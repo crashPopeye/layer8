@@ -9,9 +9,9 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { newSession, openSession, show } from "@/dock/Dock";
 import { setFocus, taskOf, useFocus } from "@/lib/focus";
 import { useClient, useNode } from "@/lib/react";
-import { newSession, pickSession } from "@/panels/session/target";
 import { pickFolder } from "@/lib/tauri";
 import type { Action, Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -42,7 +42,7 @@ function NodeActions({ addr }: { addr: Addr }) {
   }, [client, addr]);
   return (
     <>
-      <ContextMenuItem onSelect={() => setFocus(addr)}>Focus</ContextMenuItem>
+      <ContextMenuItem onSelect={() => show(addr)}>Open</ContextMenuItem>
       <ContextMenuSeparator />
       {actions === null && <ContextMenuItem disabled>Loading…</ContextMenuItem>}
       {actions?.length === 0 && <ContextMenuItem disabled>No actions</ContextMenuItem>}
@@ -60,18 +60,19 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   const project = item.kind === "project";
   const status = liveStatus(item);
   const Chevron = open ? ChevronDown : ChevronRight;
+  const selected = focus === item.addr || (focus.startsWith("session:") && taskOf(focus) === item.addr);
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div
           role="treeitem"
-          aria-selected={focus === item.addr}
-          onClick={() => setFocus(item.addr)}
+          aria-selected={selected}
+          onClick={() => show(item.addr)}
           style={{ paddingLeft: 4 + Math.max(0, depth - 1) * 14 }}
           className={cn(
             "group flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted",
             project && "mt-2 text-[11px] text-muted-foreground",
-            focus === item.addr && "bg-muted text-foreground",
+            selected && "bg-muted text-foreground",
             item.status === "archived" && "opacity-60",
           )}
         >
@@ -122,7 +123,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   );
 }
 
-/** Projects, tasks and sub-tasks with their status; click to focus, right-click for every action the node offers. */
+/** Projects, tasks and sub-tasks with their status; click to open, right-click for every action the node offers. */
 export function TasksPanel() {
   const client = useClient();
   const { tree, error } = useTree();
@@ -181,7 +182,7 @@ function SessionRow({ addr, task }: { addr: Addr; task: Addr }) {
   const cost = Number(f.costUsd ?? 0);
   return (
     <button
-      onClick={() => pickSession(addr, task)}
+      onClick={() => openSession(addr, task)}
       className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted", focus === addr && "bg-muted")}
     >
       <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", dots[String(f.status ?? "")])} />

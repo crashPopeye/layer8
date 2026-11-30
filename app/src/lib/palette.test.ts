@@ -60,7 +60,7 @@ it("groups nodes, actions, workflows, layouts, themes, panels and commands", () 
   expect(by("Workflows")).toEqual(["Run plan"]);
   expect(by("Layout")).toEqual(["Layout: Default", "Layout: Mine", "Save layout as preset…", "Delete a layout preset…"]);
   expect(by("Theme")).toEqual(["Theme: layer8", "Theme: ocean", "Toggle light / dark", "Mode: dark", "Mode: light", "Mode: system"]);
-  expect(by("Panels")).toEqual(["Open Open PRs"]);
+  expect(by("Panels")).toEqual(["Open panel: Open PRs"]);
   expect(by("Commands")).toEqual(["Show open PRs"]);
 });
 
@@ -78,7 +78,7 @@ it("runs each item through the right dependency", () => {
   expect(deps.run).toHaveBeenLastCalledWith({ target: "ui:layout", action: "preset", args: { name: "Mine" } });
   pick("Mode: system");
   expect(deps.run).toHaveBeenLastCalledWith({ target: "ui:theme", action: "set", args: { mode: "system" } });
-  pick("Open Open PRs");
+  pick("Open panel: Open PRs");
   expect(deps.openPanel).toHaveBeenCalledWith("open-prs");
   pick("Save layout as preset…");
   expect(deps.savePreset).toHaveBeenCalled();

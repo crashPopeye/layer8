@@ -60,3 +60,8 @@ export function useTree(): State {
   const store = storeFor(useClient());
   return useSyncExternalStore(store.subscribe, () => store.state);
 }
+
+/** Returns the tree as last read, without subscribing to it. */
+export function currentTree(client: Client): TreeItem[] {
+  return storeFor(client).state.tree;
+}
