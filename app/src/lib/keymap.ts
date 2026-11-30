@@ -33,8 +33,8 @@ export function combo(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "al
 export const hasModifier = (key: string) => /[⌘⌃⌥]/.test(key);
 
 /** The key of every shortcut: its override when there is one, its built-in key otherwise. */
-export function resolve(overrides: Record<string, string> = {}): Record<string, string> {
-  return Object.fromEntries(shortcuts.map((s) => [s.id, overrides[s.id] || s.key]));
+export function resolve(overrides?: Record<string, string> | null): Record<string, string> {
+  return Object.fromEntries(shortcuts.map((s) => [s.id, overrides?.[s.id] || s.key]));
 }
 
 /** The id of the shortcut the event presses, if any. */
@@ -45,8 +45,8 @@ export function match(keys: Record<string, string>, e: KeyboardEvent): string | 
 
 /** The fields of the ui:settings node. */
 export interface UiSettings {
-  defaults?: Record<string, string>;
-  keys?: Record<string, string>;
+  defaults?: Record<string, string> | null;
+  keys?: Record<string, string> | null;
 }
 
 /** The key of every shortcut, following the bindings saved in ui:settings. */
