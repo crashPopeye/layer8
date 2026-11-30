@@ -1,19 +1,19 @@
 import { useEffect } from "react";
 import { ActionDialog } from "@/components/action-form";
-import { Dock, focusPanel } from "@/dock/Dock";
+import { Dock, focusPanel, newSession } from "@/dock/Dock";
 import { newSubtask, newTask } from "@/lib/commands";
 import { useClient } from "@/lib/react";
 import { useThemeSync } from "@/lib/theme";
 import { applyUi } from "@/lib/ui";
-import { newSession } from "@/panels/session/target";
 import { usePluginHost } from "@/plugins/host";
+import { Inspector, Sidebar } from "@/shell/Areas";
 import { Footer } from "@/shell/Footer";
 import { Palette, togglePalette } from "@/shell/Palette";
 import { Toasts } from "@/shell/Toasts";
 import { TopBar } from "@/shell/TopBar";
 import { UpdatePrompt } from "@/shell/UpdatePrompt";
 
-/** The main window: title bar, dock of panels, status bar, ⌘K palette and notifications. */
+/** The main window: title bar, tasks sidebar, center workspace of tabs, inspector, status bar, ⌘K palette and notifications. */
 export function App() {
   const client = useClient();
   useThemeSync();
@@ -37,9 +37,13 @@ export function App() {
   return (
     <div className="flex h-full flex-col">
       <TopBar />
-      <main className="min-h-0 flex-1">
-        <Dock />
-      </main>
+      <div className="flex min-h-0 flex-1">
+        <Sidebar />
+        <main className="min-w-0 flex-1">
+          <Dock />
+        </main>
+        <Inspector />
+      </div>
       <Footer />
       <ActionDialog />
       <Palette />

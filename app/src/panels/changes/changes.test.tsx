@@ -1,10 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Comment } from "@/comments/model";
-import { setFocus } from "@/lib/focus";
 import { ClientProvider } from "@/lib/react";
 import type { Client, Node, Op } from "@/lib/types";
-import { ChangesPanel } from ".";
+import { Changes } from ".";
 import type { Diff } from "./model";
 
 afterEach(cleanup);
@@ -72,10 +71,9 @@ function fakeClient(ops: Op[]): Client {
 
 it("shows diff comments under their line and adds one from a line number", async () => {
   const ops: Op[] = [];
-  setFocus("task:feat");
   render(
     <ClientProvider client={fakeClient(ops)}>
-      <ChangesPanel />
+      <Changes addr="task:feat" />
     </ClientProvider>,
   );
   expect(await screen.findByText("Name it Serve")).toBeTruthy();

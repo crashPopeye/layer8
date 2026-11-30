@@ -31,8 +31,8 @@ export default function setup(sdk) {
 | `watch(addr, depth, onNode)` | Calls `onNode(node)` now and whenever the node changes; returns the function that stops watching |
 | `useNode(addr, depth = 1)` | React hook: the node, or `null` while it loads or when it fails, re-rendered on change |
 | `do(ops)` | Runs actions: `ops` is `[{target, action, args?}]`, returns `Promise<[{ok, addr, message?, data?}]>`. Recorded as actor `plugin:<name>` |
-| `focus(addr, task?)` / `useFocus()` | Makes every panel follow a node (pass a session's task with it) / React hook returning the focused address |
-| `registerPanel({id, title, icon?, component, defaultPosition?})` | Adds a dock panel. `icon` is a lucide name or component; `defaultPosition` is `left`, `center`, `right` (default) or `right-bottom` |
+| `focus(addr, task?)` / `useFocus()` | Goes to a node: opens the tab of a task, session or artifact, focuses anything else (pass a session's task with it) / React hook returning the focused address |
+| `registerPanel({id, title, icon?, component, defaultPosition?})` | Adds a panel the center workspace opens as a tab. `icon` is a lucide name or component; `defaultPosition` is `center` (default), or `left`, `right`, `right-bottom` to split the workspace that way |
 | `registerCommand({id, title, group?, run})` | Adds a ⌘K command |
 | `openPanel(id)` | Shows a panel |
 | `openUrl(url)` | Opens an https link in the default browser |

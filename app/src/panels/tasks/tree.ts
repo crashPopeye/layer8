@@ -66,3 +66,8 @@ export function rows(items: TreeItem[], collapsed: Set<Addr>, archived: boolean,
       ...(collapsed.has(item.addr) ? [] : rows(item.children, collapsed, archived, depth + 1)),
     ]);
 }
+
+/** The session a task opens by default: its newest live one, else its newest. */
+export function latest(sessions: Summary[]): Summary | undefined {
+  return sessions.filter((s) => s.status !== "done").at(-1) ?? sessions.at(-1);
+}

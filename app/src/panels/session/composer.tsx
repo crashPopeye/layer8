@@ -17,7 +17,8 @@ import { useTree } from "@/panels/tasks/use-tree";
 import { apply, rank, trigger, type MenuItem } from "./menu";
 import type { Image } from "./model";
 import { ModelControl, type Model, type Settings } from "./settings";
-import { pickSession } from "./target";
+import { newTab } from "@/dock/content";
+import { openSession } from "@/dock/Dock";
 import { BranchChip } from "./worktree";
 
 interface Capabilities {
@@ -196,7 +197,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
         ? await run(home.addr, "start-session", attached ? { ...opts, title: body.split("\n")[0].slice(0, 60) || "Session" } : { ...opts, prompt: body })
         : home;
       ok = started.ok && (!attached || (await run(started.addr, "say", say)).ok);
-      if (started.ok) pickSession(started.addr, home.addr);
+      if (started.ok) openSession(started.addr, home.addr, session ? undefined : newTab(task).id);
     }
     setBusy(false);
     if (!ok) return;

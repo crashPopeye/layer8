@@ -3,9 +3,9 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
-import { openPanel } from "@/dock/Dock";
+import { openPanel, show } from "@/dock/Dock";
 import { registerPanel, type Slot } from "@/dock/registry";
-import { setFocus, useFocus } from "@/lib/focus";
+import { useFocus } from "@/lib/focus";
 import { registerCommand } from "@/lib/palette";
 import { useNode } from "@/lib/react";
 import { openUrl } from "@/lib/tauri";
@@ -93,12 +93,12 @@ export function createSandbox(name: string, client: Client): Sandbox {
       },
       useNode: (addr, depth = 1) => useNode(addr, depth).node,
       do: (ops) => client.doOps(ops, `plugin:${name}`),
-      focus: setFocus,
+      focus: show,
       useFocus,
       registerPanel(p) {
         const icon = typeof p.icon === "string" ? icons[p.icon as keyof typeof icons] : p.icon;
         cleanups.push(
-          registerPanel({ ...p, icon: icon ?? Puzzle, defaultPosition: p.defaultPosition ?? "right", plugin: name }),
+          registerPanel({ ...p, icon: icon ?? Puzzle, defaultPosition: p.defaultPosition ?? "center", plugin: name }),
         );
         box.panels.push(p.id);
       },
