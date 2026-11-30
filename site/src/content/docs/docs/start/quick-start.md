@@ -1,7 +1,7 @@
 ---
-title: Getting started
+title: Quick start
+description: From an empty window to an open pull request in six steps.
 ---
-# Getting started
 
 This walkthrough takes one small change from an empty window to an open pull request: add a project, create a task, run the `quick-fix` workflow step by step, review the diff, and open the PR. It uses a repository called `billing-api` and a task called `fix-invoice-rounding`; use any git repository of yours. Steps 1 to 5 need no GitHub login.
 
@@ -35,7 +35,7 @@ Select the task. In the task header, leave **Autopilot** (the ▶ toggle) off, o
 
 **You should see** a Claude session open in the **Session** panel with the `implement` skill. It reads the code in the worktree, makes the change, runs the tests and commits. The header shows `quick-fix · implement`.
 
-If the session stops on a tool call, it's waiting for you: click **Allow** or **Deny** in the Session panel. See [approvals](concepts.md#approvals).
+If the session stops on a tool call, it's waiting for you: click **Allow** or **Deny** in the Session panel. See [approvals](../concepts/index.md#approvals).
 
 ## 4. Review the diff and comment
 
@@ -71,9 +71,7 @@ If the checks fail or reviewers leave comments, run the `pr-care` workflow on th
 
 | To | Read |
 |---|---|
-| understand tasks, sub-tasks, sessions and artifacts | [Concepts](concepts.md) |
-| run bigger work (research → plan → stacked PRs) | [Workflows & skills](workflows.md) |
-| rearrange the window, theme it, add panels | [Panels & customisation](panels.md) |
-| script all of this | [CLI](cli.md) |
-
-[← Install](install.md) · [Concepts →](concepts.md)
+| understand tasks, sub-tasks, sessions and artifacts | [Concepts](../concepts/index.md) |
+| run bigger work (research → plan → stacked PRs) | [Workflows & skills](../guides/workflows.md) |
+| rearrange the window, theme it, add panels | [Panels & customisation](../guides/panels.md) |
+| script all of this | [CLI](../reference/cli.md) |

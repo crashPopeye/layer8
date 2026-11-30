@@ -1,0 +1,78 @@
+---
+/** A one-line shell command with a copy button. */
+interface Props {
+	code: string;
+}
+
+const { code } = Astro.props;
+---
+
+<div class="copy-code">
+	<pre><code>{code}</code></pre>
+	<button type="button" data-copy aria-label="Copy command">
+		<svg class="copy" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"
+			><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg
+		>
+		<svg class="done" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"
+			><path d="M5 12l5 5L20 7"></path></svg
+		>
+	</button>
+</div>
+
+<style>
+	.copy-code {
+		position: relative;
+		display: flex;
+		align-items: center;
+		border-radius: 0.6rem;
+		border: 1px solid var(--border);
+		background: var(--bg);
+		transition: border-color 0.2s;
+	}
+
+	.copy-code:hover {
+		border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+	}
+
+	pre {
+		flex: 1;
+		min-width: 0;
+		margin: 0;
+		padding: 0.8rem 1rem;
+		white-space: pre-wrap;
+		word-break: break-all;
+		font-size: 0.8125rem;
+	}
+
+	pre::before {
+		content: '$ ';
+		color: var(--muted);
+	}
+
+	button {
+		display: grid;
+		place-items: center;
+		width: 2.4rem;
+		align-self: stretch;
+		background: none;
+		border: 0;
+		border-left: 1px solid var(--border);
+		color: var(--muted);
+		cursor: pointer;
+		transition: color 0.2s;
+	}
+
+	button:hover {
+		color: var(--primary);
+	}
+
+	.done,
+	[data-copied] .copy {
+		display: none;
+	}
+
+	[data-copied] .done {
+		display: block;
+		color: var(--ok);
+	}
+</style>

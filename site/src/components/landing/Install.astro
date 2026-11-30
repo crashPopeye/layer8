@@ -1,0 +1,107 @@
+---
+/** The three install steps from the README, each with a command to copy. */
+import CopyCode from './CopyCode.astro';
+
+const base = import.meta.env.BASE_URL;
+---
+
+<section id="install" class="install">
+	<div class="wrap">
+		<p class="eyebrow reveal">Install</p>
+		<h2 class="section-title reveal">Running in a minute.</h2>
+		<p class="section-lead reveal">
+			Needs macOS, <code>git</code>, and <code>claude</code> and/or <code>codex</code> on your login shell's <code>PATH</code>.
+			GitHub (<code>gh auth login</code>) is only needed to open pull requests.
+		</p>
+
+		<ol class="steps">
+			<li class="card reveal">
+				<span class="n mono">01</span>
+				<h3>Download the DMG</h3>
+				<p>
+					<a data-download href="https://github.com/crashPopeye/layer8/releases/latest"><span data-dmg-name>layer8_&lt;version&gt;_universal.dmg</span></a> from the latest release, or:
+				</p>
+				<CopyCode code="gh release download --repo crashPopeye/layer8 --pattern '*.dmg'" />
+			</li>
+			<li class="card reveal" style="--d:1">
+				<span class="n mono">02</span>
+				<h3>Drag layer8 into Applications</h3>
+				<p>Open the DMG and drop <b>layer8</b> on <b>Applications</b>.</p>
+				<CopyCode code="open layer8_*_universal.dmg" />
+			</li>
+			<li class="card reveal" style="--d:2">
+				<span class="n mono">03</span>
+				<h3>Clear the quarantine flag, once</h3>
+				<p>Releases are ad-hoc signed, so Gatekeeper blocks the first launch. Then open it.</p>
+				<CopyCode code="xattr -dr com.apple.quarantine /Applications/layer8.app" />
+			</li>
+		</ol>
+		<p class="more reveal">
+			Want the CLI, or to know what needs GitHub? <a href={`${base}docs/start/install/`}>Read the install guide →</a>
+		</p>
+	</div>
+</section>
+
+<style>
+	.install {
+		padding: clamp(4rem, 10vh, 7rem) 0;
+		background: linear-gradient(to bottom, transparent, var(--card) 30%, var(--card) 70%, transparent);
+	}
+
+	.section-lead code {
+		color: var(--fg);
+		font-size: 0.9em;
+	}
+
+	.steps {
+		list-style: none;
+		padding: 0;
+		margin: 3rem 0 0;
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 1rem;
+	}
+
+	.steps li {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+		padding: 1.5rem;
+		background: var(--raised);
+	}
+
+	.steps li > :global(:last-child) {
+		margin-top: auto;
+	}
+
+	.n {
+		color: var(--primary);
+	}
+
+	h3 {
+		margin: 0;
+		font-size: 1.15rem;
+		letter-spacing: -0.02em;
+	}
+
+	p {
+		margin: 0 0 0.6rem;
+		color: var(--muted);
+		font-size: 0.95rem;
+	}
+
+	a {
+		color: var(--primary);
+		text-underline-offset: 0.2em;
+	}
+
+	.more {
+		margin-top: 2rem;
+	}
+
+	@media (max-width: 900px) {
+		.steps {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

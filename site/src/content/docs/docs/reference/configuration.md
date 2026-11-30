@@ -1,7 +1,7 @@
 ---
 title: Configuration
+description: Every setting with its default, and the ~/.layer8 layout.
 ---
-# Configuration
 
 layer8 reads its settings from `~/.layer8/config.json` when the daemon starts. The file is optional: every key has a default, and you only write the ones you change. Restart the daemon after editing it. The daemon outlives the window, so restart it with launchd:
 
@@ -25,8 +25,8 @@ launchctl kickstart -k gui/$(id -u)/dev.layer8.daemon
 | `maxSessions` | `6` | how many agent sessions run at once; more are queued |
 | `apps.terminal` | `"Terminal"` | the macOS app a task opens in (`open target=terminal`), and where a session continues with `open-terminal` |
 | `apps.editor` | `"Visual Studio Code"` | the macOS app a task opens in with `open target=editor` |
-| `githubToken` | `""` | GitHub token for PRs, checks and CI logs. Empty uses `gh auth token`. See [What needs GitHub](install.md#what-needs-github) |
-| `autoApproveDo` | `false` | let sessions call the layer8 `do` tool without asking you. See [approvals](concepts.md#approvals) |
+| `githubToken` | `""` | GitHub token for PRs, checks and CI logs. Empty uses `gh auth token`. See [What needs GitHub](../start/install.md#what-needs-github) |
+| `autoApproveDo` | `false` | let sessions call the layer8 `do` tool without asking you. See [approvals](../concepts/index.md#approvals) |
 | `updateRepo` | `"crashPopeye/layer8"` | the GitHub repository whose latest release the app updates from |
 
 ### Advanced
@@ -47,7 +47,7 @@ Set `LAYER8_HOME` to use another folder (the daemon's development mode uses `./.
 | `layer8.db` | SQLite: projects, tasks, sessions, transcripts, workflow runs, comments, and `actions_log` (every action and who did it) |
 | `tasks/<task>/` | each task tree's shared artifacts (ticket, research, plan, PR description) |
 | `worktrees/<project>/<task>/` | one git worktree per task and sub-task |
-| `workflows/*.yaml` | your workflows. See [Workflows & skills](workflows.md#write-your-own-workflow) |
+| `workflows/*.yaml` | your workflows. See [Workflows & skills](../guides/workflows.md#write-your-own-workflow) |
 | `plugins/*.js` | your panel plugins |
 | `themes/*.json` | your themes |
 | `ui.json` | window layout and saved presets |
@@ -55,5 +55,3 @@ Set `LAYER8_HOME` to use another folder (the daemon's development mode uses `./.
 | `logs/daemon.log` | the daemon's log |
 
 A `layer8.db` left by a pre-1.0 layer8 is moved to `layer8.db.legacy` on first start.
-
-[← Panels & customisation](panels.md) · [CLI →](cli.md)

@@ -1,7 +1,7 @@
 ---
 title: Install
+description: Prerequisites, the DMG, Gatekeeper, the CLI, what needs GitHub, updates and uninstall.
 ---
-# Install
 
 Download the DMG from the [latest release](https://github.com/crashPopeye/layer8/releases/latest), drag layer8 into Applications, and clear the quarantine flag once. layer8 runs on macOS (one universal build for Apple Silicon and Intel) and needs `git` plus at least one agent CLI. A GitHub login is only needed to open pull requests.
 
@@ -41,11 +41,11 @@ sudo ln -sf /Applications/layer8.app/Contents/MacOS/layer8d /usr/local/bin/layer
 layer8 get
 ```
 
-`layer8 get` prints the app node: your projects and the available workflows. See [CLI](cli.md).
+`layer8 get` prints the app node: your projects and the available workflows. See [CLI](../reference/cli.md).
 
 ## What needs GitHub
 
-layer8 works without any GitHub account. A token (from `gh auth login`, or `githubToken` in [`config.json`](configuration.md)) is only used for the GitHub API:
+layer8 works without any GitHub account. A token (from `gh auth login`, or `githubToken` in [`config.json`](../reference/configuration.md)) is only used for the GitHub API:
 
 | Feature | Needs `gh auth login` (or `githubToken`) | Why |
 |---|---|---|
@@ -70,7 +70,7 @@ Running sessions are not interrupted: the daemon moves to the new version once n
 
 ## Files
 
-Everything lives in `~/.layer8` (set `LAYER8_HOME` to move it). [Configuration](configuration.md#the-layer8-folder) lists every file.
+Everything lives in `~/.layer8` (set `LAYER8_HOME` to move it). [Configuration](../reference/configuration.md#the-layer8-folder) lists every file.
 
 | Path | What |
 |---|---|
@@ -90,5 +90,3 @@ rm -rf /Applications/layer8.app
 ```
 
 To drop all data too, `rm -rf ~/.layer8`, then run `git worktree prune` in each project's repository. Task branches stay in your repositories.
-
-[← Overview](index.md) · [Getting started →](getting-started.md)
