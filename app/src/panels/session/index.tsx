@@ -1,4 +1,4 @@
-import { Ellipsis, Plug } from "lucide-react";
+import { Archive, Ellipsis, Plug } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, menuLabel } from "@/components/ui/dropdown-menu";
@@ -225,21 +225,44 @@ function SessionNode({ addr, task }: { addr: Addr; task: Addr }) {
   return <SessionView node={node} task={task} />;
 }
 
-/** A session tab: the session's live transcript, approvals and composer, or a new-session composer for the task when session is null. */
+/** Stands in for the composer on an archived task, whose worktree is gone: its sessions can be read, not resumed. */
+function Archived({ task }: { task: Addr }) {
+  const client = useClient();
+  const [message, setMessage] = useState<string | null>(null);
+  async function reopen() {
+    const [r] = await client.doOps([{ target: task, action: "reopen" }]);
+    setMessage(r.ok ? null : (r.message ?? "reopen failed"));
+  }
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-t px-3 py-2 text-[12px] text-muted-foreground">
+      <Archive className="size-3.5" />
+      <span className="flex-1">{message ?? "This task is archived. Its sessions are read-only."}</span>
+      <Button variant="outline" size="xs" onClick={reopen}>
+        Reopen task
+      </Button>
+    </div>
+  );
+}
+
+/** A session tab: the session's live transcript, approvals and composer, or a new-session composer for the task when session is null; read-only when the task is archived. */
 export function SessionTab({ session, task }: { session: Addr | null; task: Addr }) {
   const { tree } = useTree();
-  const sessions = walk(tree).find((i) => i.addr === task)?.sessions ?? [];
+  const item = walk(tree).find((i) => i.addr === task);
+  const sessions = item?.sessions ?? [];
+  const archived = item?.status === "archived";
   return (
     <div className="flex h-full flex-col">
       {session ? (
         <SessionNode addr={session} task={task} />
+      ) : archived ? (
+        <p className="flex-1 p-3 text-muted-foreground">This archived task has no sessions.</p>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 text-muted-foreground">
           <p>New session in {task}</p>
           <p className="text-[12px]">Choose the model and worktree below, then send the first prompt.</p>
         </div>
       )}
-      <Composer task={task} session={session} sessions={sessions} />
+      {archived ? <Archived task={task} /> : <Composer task={task} session={session} sessions={sessions} />}
     </div>
   );
 }

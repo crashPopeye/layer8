@@ -1,0 +1,86 @@
+---
+title: Panels & customisation
+---
+# Panels & customisation
+
+The window has three areas. On the left, the **sidebar** lists projects, tasks, sub-tasks and their sessions. In the centre, the **workspace** holds tabs: sessions, artifacts, diffs, terminals and tool panels, which you can split, stack or pop out into their own window. On the right, the **inspector** shows the selected task's artifacts, changes, pull request and files. Click an artifact or a changed file there to open it as a tab next to the chat. Both side areas collapse from the title bar.
+
+## The workspace
+
+| Tab | Shows |
+|---|---|
+| **Session** | a session's transcript, approvals and message input; **Send now** delivers a queued message mid-turn |
+| **Artifact** | an artifact, rendered, with comments |
+| **Diff** | the diff against the base branch, line comments, **Commit**, **Push**, **Open PR** |
+| **Terminal** | a shell in the task's worktree, run by the daemon: it keeps running when you close the tab |
+| **Theme**, **Plugins** | the theme editor, your JS plugins and their status |
+
+Every tab group has a **+** menu: new session, new terminal, open an artifact, or open any panel, including plugin panels. Right-click a tab to close it, close the others or those to its right, split it right or down, or pop it out. The footer shows token usage and rate-limit windows for your agents.
+
+## Settings
+
+⌘, or the gear in the title bar opens **Settings**: the theme, the harness, model, effort and permission mode new sessions start with, and every keyboard shortcut.
+
+## Keys
+
+All of these can be rebound in **Settings**.
+
+| Key | Does |
+|---|---|
+| ⌘K | command palette: open panel, presets, actions, **Check for updates** |
+| ⌘N | new task |
+| ⌘⇧N | new sub-task of the selected task |
+| ⌘T | new session in the selected task |
+| ⌃` | new terminal in the selected task |
+| ⌘W | close the active tab |
+| ⌘⇧T | reopen the last closed tab |
+| ⌘1–9 | go to tab 1–9 |
+| ⌘, | settings |
+| A / D | allow / deny the pending tool call |
+
+## Layouts and presets
+
+Drag a tab to split or stack it, or pop a group out into its own window. The layout is saved to `~/.layer8/ui.json` as it changes.
+
+⌘K switches between presets: **Default**, **Focus**, **Review** and **Wide diff**, plus any you save. From the CLI:
+
+```sh
+layer8 do ui:layout preset name=Review
+layer8 do ui:layout save-preset name=Triage
+```
+
+## Themes
+
+**Settings → Appearance** (or the **Theme** panel) edits the colour tokens with a live preview, switches dark, light or system, and sets an accent colour. A theme is a JSON file of token overrides saved in `~/.layer8/themes/`:
+
+```json
+{"shared": {"primary": "#38bdf8"}, "dark": {"background": "#0a0f16", "foreground": "#e6edf5"}, "light": {"background": "#f8fbff"}}
+```
+
+## Plugins
+
+A plugin is an ES module in `~/.layer8/plugins/<name>.js`. It loads into the window and reloads when you save it, and it can register panels and ⌘K commands. `layer8 get ui:plugins` prints the plugin SDK and each plugin's status.
+
+`examples/plugins/open-prs.js` in the repository is a complete example: a panel listing the open PRs across all tasks. Copy it to try it:
+
+```sh
+curl -o ~/.layer8/plugins/open-prs.js https://raw.githubusercontent.com/crashPopeye/layer8/main/examples/plugins/open-prs.js
+```
+
+Or ask an agent: the `make-panel` skill writes the plugin from a plain-language request.
+
+## Links and Linear
+
+A task can point at something outside layer8, such as an issue in your tracker. The link shows as a pill in the top bar; an empty `url` clears it.
+
+```sh
+layer8 do task:fix-invoice-rounding set-link url=https://linear.app/acme/issue/ENG-482 label=ENG-482
+```
+
+Tracker integrations ship as plugins, not in the core. `examples/plugins/linear.js` lists your open Linear issues with your own API key and starts a task from one:
+
+```sh
+curl -o ~/.layer8/plugins/linear.js https://raw.githubusercontent.com/crashPopeye/layer8/main/examples/plugins/linear.js
+```
+
+[← Workflows & skills](workflows.md) · [Configuration →](configuration.md)
