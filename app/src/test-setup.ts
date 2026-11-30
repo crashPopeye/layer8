@@ -1,3 +1,5 @@
+import { vi } from "vitest";
+
 Blob.prototype.text ??= function (this: Blob) {
   return new Promise<string>((resolve) => {
     const reader = new FileReader();
@@ -5,3 +7,7 @@ Blob.prototype.text ??= function (this: Blob) {
     reader.readAsText(this);
   });
 };
+
+vi.mock("mermaid", () => ({
+  default: { initialize: () => {}, render: async (id: string) => ({ svg: `<svg id="${id}"></svg>` }) },
+}));
