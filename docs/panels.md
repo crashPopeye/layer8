@@ -15,7 +15,7 @@ The window has three areas. On the left, the **sidebar** lists projects, tasks, 
 | **Terminal** | a shell in the task's worktree, run by the daemon: it keeps running when you close the tab |
 | **Theme**, **Plugins** | the theme editor, your JS plugins and their status |
 
-Every tab group has a **+** menu: new session, new terminal, open an artifact, or open any panel, including plugin panels. Right-click a tab to close it, close the others or those to its right, split it right or down, or pop it out. The footer shows token usage and rate-limit windows for your agents.
+The tabs sit in the title bar, browser-style, in one strip even when the workspace is split: the focused tab is highlighted and tabs shown in another pane are outlined. Drag a tab to reorder it, middle-click to close it, ⌘1–9 to jump to it. The **+** at the end of the strip opens a new session, a new terminal, an artifact, or any panel, including plugin panels. Right-click a tab to close it, close the others or those to its right, split it right or down, or pop it out; a popped-out window keeps its own tab bar. The footer shows token usage and rate-limit windows for your agents.
 
 ## Settings
 
