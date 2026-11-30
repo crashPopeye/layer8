@@ -1,0 +1,149 @@
+import { useEffect, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { taskOf, useFocus } from "@/lib/focus";
+import { combo, hasModifier, shortcuts, useKeys, type UiSettings } from "@/lib/keymap";
+import { useClient, useNode } from "@/lib/react";
+import { cn } from "@/lib/utils";
+import { capabilities } from "@/panels/session/composer";
+import { SettingsPicker, type Model, type Settings } from "@/panels/session/settings";
+import { walk } from "@/panels/tasks/tree";
+import { useTree } from "@/panels/tasks/use-tree";
+import { ThemePanel } from "@/panels/theme";
+import { toast } from "./Toasts";
+
+let open = false;
+const subscribers = new Set<() => void>();
+
+/** Opens or closes the settings dialog. */
+export function setSettingsOpen(next: boolean) {
+  open = next;
+  subscribers.forEach((s) => s());
+}
+
+const sections = ["Appearance", "Defaults", "Keyboard shortcuts"] as const;
+
+function useRun() {
+  const client = useClient();
+  return (action: string, args: unknown) =>
+    client.doOps([{ target: "ui:settings", action, args }]).then(([r]) => !r.ok && toast("error", r.message ?? `${action} failed`));
+}
+
+/** The harness, model, effort and permission mode new sessions start with, offered by the focused or first task. */
+function Defaults() {
+  const client = useClient();
+  const run = useRun();
+  const focused = taskOf(useFocus());
+  const { tree } = useTree();
+  const task = focused ?? walk(tree).find((i) => i.kind === "task")?.addr ?? null;
+  const taskNode = useNode(task ?? "app", 0).node;
+  const saved = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.defaults;
+  const settings: Settings = { harness: "claude", model: "", effort: "", permissionMode: "", ...saved };
+  const [models, setModels] = useState<Model[]>([]);
+  useEffect(() => {
+    if (!task) return;
+    let alive = true;
+    capabilities(client, task, settings.harness).then((c) => alive && setModels(c.models ?? []), () => alive && setModels([]));
+    return () => {
+      alive = false;
+    };
+  }, [client, task, settings.harness]);
+  const harnesses = ((taskNode?.actions.find((a) => a.name === "start-session")?.args as any)?.properties?.harness?.enum ?? ["claude"]) as string[];
+  return (
+    <div className="grid content-start gap-3">
+      <p className="text-[12px] text-muted-foreground">New sessions start with these; a session can still change them in its composer.</p>
+      <SettingsPicker settings={settings} models={models} harnesses={harnesses} onChange={(patch) => run("set-defaults", patch)} />
+    </div>
+  );
+}
+
+/** Every window shortcut with its key: click a key to record a new one, reset to go back to the built-in one. */
+function Shortcuts() {
+  const run = useRun();
+  const keys = useKeys();
+  const [recording, setRecording] = useState<string | null>(null);
+  const [hint, setHint] = useState<string | null>(null);
+
+  const record = (id: string) => (e: KeyboardEvent) => {
+    if (recording !== id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === "Escape") return setRecording(null);
+    const key = combo(e.nativeEvent);
+    if (!key) return;
+    if (!hasModifier(key)) return setHint("Add ⌘, ⌃ or ⌥ so the key does not clash with typing.");
+    setRecording(null);
+    setHint(null);
+    run("bind", { command: id, key });
+  };
+
+  return (
+    <div className="grid content-start gap-1 text-[12px]">
+      {shortcuts.map((s) => {
+        const clash = shortcuts.find((o) => o.id !== s.id && keys[o.id] === keys[s.id]);
+        return (
+          <div key={s.id} className="grid grid-cols-[minmax(0,1fr)_auto_56px] items-center gap-2">
+            <span className="truncate">
+              {s.title}
+              {clash && <span className="text-bad"> · same key as {clash.title}</span>}
+            </span>
+            <button
+              type="button"
+              className={cn("min-w-20 rounded border border-b-2 px-2 py-0.5 font-mono", recording === s.id && "border-primary text-primary")}
+              onClick={() => setRecording(recording === s.id ? null : s.id)}
+              onKeyDown={record(s.id)}
+              onBlur={() => recording === s.id && setRecording(null)}
+            >
+              {recording === s.id ? "press a key…" : keys[s.id]}
+            </button>
+            {keys[s.id] !== s.key ? (
+              <Button size="xs" variant="ghost" onClick={() => run("bind", { command: s.id, key: "" })}>
+                reset
+              </Button>
+            ) : (
+              <span />
+            )}
+          </div>
+        );
+      })}
+      {hint && <p className="text-muted-foreground">{hint}</p>}
+    </div>
+  );
+}
+
+/** The settings dialog: appearance, defaults for new sessions and keyboard shortcuts. */
+export function SettingsDialog() {
+  const isOpen = useSyncExternalStore(
+    (s) => {
+      subscribers.add(s);
+      return () => subscribers.delete(s);
+    },
+    () => open,
+  );
+  const [section, setSection] = useState<(typeof sections)[number]>("Appearance");
+  return (
+    <Dialog open={isOpen} onOpenChange={setSettingsOpen}>
+      <DialogContent className="h-[70vh] max-w-3xl grid-cols-[150px_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] p-0">
+        <DialogTitle className="col-span-2 border-b px-5 py-3 text-[14px] font-medium">Settings</DialogTitle>
+        <DialogDescription className="sr-only">Appearance, defaults for new sessions and keyboard shortcuts.</DialogDescription>
+        <nav className="grid content-start gap-0.5 border-r p-2 text-[12px]">
+          {sections.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={cn("rounded-md px-2 py-1.5 text-left text-muted-foreground hover:bg-muted", s === section && "bg-muted text-foreground")}
+              onClick={() => setSection(s)}
+            >
+              {s}
+            </button>
+          ))}
+        </nav>
+        <div className="min-h-0 overflow-auto p-4">
+          {section === "Appearance" && <ThemePanel />}
+          {section === "Defaults" && <Defaults />}
+          {section === "Keyboard shortcuts" && <Shortcuts />}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

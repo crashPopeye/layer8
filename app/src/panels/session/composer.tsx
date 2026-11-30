@@ -9,6 +9,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { UiSettings } from "@/lib/keymap";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr, Client, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,8 @@ interface Capabilities {
 
 const capsCache = new Map<string, Promise<Capabilities>>();
 
-function capabilities(client: Client, task: Addr, harness: string): Promise<Capabilities> {
+/** What a harness offers in the task's worktree, fetched once per task and harness. */
+export function capabilities(client: Client, task: Addr, harness: string): Promise<Capabilities> {
   const key = `${task}\0${harness}`;
   if (!capsCache.has(key)) {
     const p = client.getJSON<Capabilities>(`/api/capabilities?task=${encodeURIComponent(task)}&harness=${harness}`);
@@ -84,7 +86,9 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
   const [caret, setCaret] = useState(0);
   const [images, setImages] = useState<(Image & { name: string })[]>([]);
   const [files, setFiles] = useState<string[]>([]);
-  const [draft, setDraft] = useState<Settings>({ harness: "claude", model: "", effort: "", permissionMode: "" });
+  const defaults = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.defaults;
+  const [edits, setEdits] = useState<Partial<Settings>>({});
+  const draft: Settings = { harness: "claude", model: "", effort: "", permissionMode: "", ...defaults, ...edits };
   const [fresh, setFresh] = useState(false);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [worktree, setWorktree] = useState<string[] | null>(null);
@@ -256,7 +260,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
 
   function change(patch: Partial<Settings>) {
     if (live) run(live.addr, "set", patch);
-    else setDraft({ ...draft, ...patch });
+    else setEdits({ ...edits, ...patch });
   }
 
 

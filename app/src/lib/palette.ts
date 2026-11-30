@@ -8,6 +8,7 @@ export interface Command {
   title: string;
   group?: string;
   plugin?: string;
+  key?: string;
   run: () => void;
 }
 
@@ -118,7 +119,7 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   }
 
   for (const c of input.commands) {
-    add({ id: `cmd:${c.id}`, group: c.group ?? "Commands", title: c.title, hint: c.plugin, run: c.run });
+    add({ id: `cmd:${c.id}`, group: c.group ?? "Commands", title: c.title, hint: c.key ?? c.plugin, run: c.run });
   }
   return items;
 }

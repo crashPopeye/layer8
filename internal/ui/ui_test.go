@@ -103,7 +103,7 @@ func TestAppListsTheUINodes(t *testing.T) {
 	for _, c := range n.Children {
 		got = append(got, c.Addr)
 	}
-	if !slices.Equal(got, []tree.Addr{"ui:layout", "ui:theme", "ui:plugins"}) {
+	if !slices.Equal(got, []tree.Addr{"ui:layout", "ui:theme", "ui:plugins", "ui:settings"}) {
 		t.Fatalf("app children = %v", got)
 	}
 	if _, err := e.tree.Get(t.Context(), tree.Actor{Kind: "user"}, "ui:nope", 0); err == nil {
@@ -268,5 +268,26 @@ func TestServePlugin(t *testing.T) {
 		if w := get(bad); w.Code == 200 {
 			t.Errorf("%s served %q", bad, w.Body)
 		}
+	}
+}
+
+func TestSettings(t *testing.T) {
+	e := newEnv(t)
+	e.ok("ui:settings", "set-defaults", `{"harness":"claude","model":"opus","effort":"high"}`)
+	e.ok("ui:settings", "set-defaults", `{"effort":"","permissionMode":"plan"}`)
+	e.fails("ui:settings", "set-defaults", `{"colour":"red"}`, "not a known argument")
+	e.ok("ui:settings", "bind", `{"command":"new-task","key":"⌘⇧M"}`)
+	e.ok("ui:settings", "bind", `{"command":"palette","key":"⌘P"}`)
+	e.ok("ui:settings", "bind", `{"command":"palette","key":""}`)
+	e.fails("ui:settings", "bind", `{"command":"","key":"⌘P"}`, "command is required")
+
+	b, _ := json.Marshal(e.fields("ui:settings"))
+	want := `{"defaults":{"harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"}}`
+	if string(b) != want {
+		t.Fatalf("settings = %s, want %s", b, want)
+	}
+	data, _ := os.ReadFile(filepath.Join(e.home, "ui.json"))
+	if !strings.Contains(string(data), `"new-task": "⌘⇧M"`) {
+		t.Fatalf("ui.json = %s", data)
 	}
 }

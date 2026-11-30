@@ -1,5 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { PanelLeft, PanelRight, Search } from "lucide-react";
+import { PanelLeft, PanelRight, Search, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useNode } from "@/lib/react";
@@ -8,6 +8,7 @@ import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { setChrome, useChrome } from "./chrome";
 import { togglePalette } from "./Palette";
+import { setSettingsOpen } from "./Settings";
 import { WorkflowControl } from "./Workflow";
 
 /** The task's `link` field, set with the task's set-link action. */
@@ -40,7 +41,7 @@ function TaskTitle({ addr }: { addr: Addr }) {
   );
 }
 
-/** The window's title bar: area toggles, the focused task with its link, workflow control and ⌘K; empty room drags the window. */
+/** The window's title bar: area toggles, the focused task with its link, workflow control, ⌘K and settings; empty room drags the window. */
 export function TopBar() {
   const task = taskOf(useFocus());
   const chrome = useChrome();
@@ -64,6 +65,9 @@ export function TopBar() {
       <Button variant="outline" size="sm" className="h-7 text-muted-foreground" title="Command palette" onClick={togglePalette}>
         <Search />
         <kbd className="font-mono text-[11px]">⌘K</kbd>
+      </Button>
+      <Button variant="ghost" size="icon-sm" title="Settings" onClick={() => setSettingsOpen(true)}>
+        <Settings />
       </Button>
       <Button
         variant="ghost"
