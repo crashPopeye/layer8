@@ -1,4 +1,8 @@
-# layer8
+<p align="center"><img src="docs/assets/layer8-icon.svg" width="128" alt="layer8"></p>
+
+<h1 align="center">layer8</h1>
+
+<p align="center"><i>The missing layer between your agents and you.</i></p>
 
 A macOS desktop app for running coding agents on real work. Add a git repository, create a task, and layer8 gives it its own branch and worktree. Claude Code or Codex sessions run inside the task, share one artifacts folder across the whole task tree, and workflows chain skills (research → plan → implement → open the PR) that drive the app themselves. Big work splits into stacked sub-tasks, one pull request each, and a session is two clicks from a reviewed diff and an open PR.
 
