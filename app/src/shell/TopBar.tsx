@@ -1,11 +1,12 @@
 import { isTauri } from "@tauri-apps/api/core";
-import { PanelLeft, PanelRight, Search, Settings } from "lucide-react";
+import { ArrowUpCircle, PanelLeft, PanelRight, Search, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Strip } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useNode } from "@/lib/react";
 import { openUrl } from "@/lib/tauri";
 import type { Addr } from "@/lib/types";
+import { showUpdate, useUpdate } from "@/lib/updater";
 import { cn } from "@/lib/utils";
 import { setChrome, useChrome } from "./chrome";
 import { togglePalette } from "./Palette";
@@ -35,7 +36,19 @@ function TaskLink({ addr }: { addr: Addr }) {
   );
 }
 
-/** The window's title bar: area toggles, the tab strip, the focused task's link, workflow control, ⌘K and settings; empty room drags the window. */
+/** A pill announcing an available update; it opens the changelog and install dialog. */
+function UpdateAvailable() {
+  const { update } = useUpdate();
+  if (!update) return null;
+  return (
+    <Button size="sm" className="h-7" title={`See what's new in layer8 ${update.version}`} onClick={showUpdate}>
+      <ArrowUpCircle />
+      Update to {update.version}
+    </Button>
+  );
+}
+
+/** The window's title bar: area toggles, the tab strip, the focused task's link, workflow control, an available update, ⌘K and settings; empty room drags the window. */
 export function TopBar() {
   const task = taskOf(useFocus());
   const chrome = useChrome();
@@ -57,6 +70,7 @@ export function TopBar() {
       <div data-tauri-drag-region className="min-w-6 flex-1 self-stretch" />
       {task && <TaskLink key={task} addr={task} />}
       <WorkflowControl />
+      <UpdateAvailable />
       <Button variant="outline" size="sm" className="h-7 text-muted-foreground" title="Command palette" onClick={togglePalette}>
         <Search />
         <kbd className="font-mono text-[11px]">⌘K</kbd>

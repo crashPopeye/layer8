@@ -22,3 +22,8 @@ it("matches events against built-in keys and overrides", () => {
   expect(match(keys, press("N", { metaKey: true, shiftKey: true }))).toBe("new-subtask");
   expect(match(keys, press("k"))).toBeUndefined();
 });
+
+it("falls back to built-in keys when the daemon sends no bindings", () => {
+  expect(resolve(null).palette).toBe("⌘K");
+  expect(resolve(undefined).palette).toBe("⌘K");
+});
