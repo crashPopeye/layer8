@@ -1,5 +1,5 @@
-// Package ui provides the ui:layout, ui:theme and ui:plugins nodes: the window's dock layout and presets,
-// its theme, and the JS plugins it loads.
+// Package ui provides the ui:layout, ui:theme, ui:plugins and ui:settings nodes: the window's dock layout
+// and presets, its theme, the JS plugins it loads, and the user's defaults and key bindings.
 package ui
 
 import (
@@ -34,25 +34,26 @@ type Service struct {
 }
 
 type state struct {
-	Layout  json.RawMessage            `json:"layout,omitempty"`
-	Presets map[string]json.RawMessage `json:"presets,omitempty"`
-	Theme   string                     `json:"theme,omitempty"`
-	Mode    string                     `json:"mode,omitempty"`
-	Accent  string                     `json:"accent,omitempty"`
+	Layout   json.RawMessage            `json:"layout,omitempty"`
+	Presets  map[string]json.RawMessage `json:"presets,omitempty"`
+	Theme    string                     `json:"theme,omitempty"`
+	Mode     string                     `json:"mode,omitempty"`
+	Accent   string                     `json:"accent,omitempty"`
+	Settings Settings                   `json:"settings,omitzero"`
 }
 
 var (
 	namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$`)
-	addrs       = []tree.Addr{"ui:layout", "ui:theme", "ui:plugins"}
+	addrs       = []tree.Addr{"ui:layout", "ui:theme", "ui:plugins", "ui:settings"}
 )
 
 // BuiltinPresets are the layouts the window knows how to build without a saved layout.
 var BuiltinPresets = []string{"Default", "Focus", "Review", "Wide diff"}
 
-// Register adds the ui kind and lists its three nodes as children of app.
+// Register adds the ui kind and lists its nodes as children of app.
 func Register(t *tree.Tree, o Options) *Service {
 	s := &Service{tree: t, o: o, reports: map[string]report{}}
-	actions := slices.Concat(s.layoutActions(), s.themeActions(), s.pluginActions())
+	actions := slices.Concat(s.layoutActions(), s.themeActions(), s.pluginActions(), s.settingsActions())
 	t.Register(tree.Kind{Name: "ui", Get: s.get, Actions: actions})
 	t.AddChildren("app", func(context.Context, tree.Addr) ([]tree.Summary, error) {
 		out := make([]tree.Summary, len(addrs))
@@ -77,6 +78,8 @@ func (s *Service) get(_ context.Context, a tree.Addr) (tree.Node, error) {
 		fields, err = s.themeFields(st)
 	case "plugins":
 		fields, err = s.pluginFields()
+	case "settings":
+		fields = map[string]any{"defaults": st.Settings.Defaults, "keys": st.Settings.Keys}
 	default:
 		return tree.Node{}, fmt.Errorf("%w: %s", tree.ErrNotFound, a)
 	}

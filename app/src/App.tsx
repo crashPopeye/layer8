@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { ActionDialog } from "@/components/action-form";
 import { Dock, focusPanel, newSession } from "@/dock/Dock";
 import { newSubtask, newTask } from "@/lib/commands";
+import { match, shortcuts, useKeys } from "@/lib/keymap";
+import { registerCommand } from "@/lib/palette";
 import { useClient } from "@/lib/react";
 import { useThemeSync } from "@/lib/theme";
 import { applyUi } from "@/lib/ui";
@@ -9,6 +11,7 @@ import { usePluginHost } from "@/plugins/host";
 import { Inspector, Sidebar } from "@/shell/Areas";
 import { Footer } from "@/shell/Footer";
 import { Palette, togglePalette } from "@/shell/Palette";
+import { SettingsDialog, setSettingsOpen } from "@/shell/Settings";
 import { Toasts } from "@/shell/Toasts";
 import { TopBar } from "@/shell/TopBar";
 import { UpdatePrompt } from "@/shell/UpdatePrompt";
@@ -18,22 +21,30 @@ export function App() {
   const client = useClient();
   useThemeSync();
   usePluginHost();
+  const keys = useKeys();
   useEffect(() => client.subscribe((e) => e.type === "ui" && applyUi(e.data, client)), [client]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey) return;
-      const key = e.key.toLowerCase();
-      if (key === "k") togglePalette();
-      else if (key === "n" && e.shiftKey) newSubtask();
-      else if (key === "n") newTask(client);
-      else if (key === "t") newSession();
-      else if (/^[1-9]$/.test(key)) focusPanel(Number(key));
-      else return;
-      e.preventDefault();
+    const run: Record<string, () => void> = {
+      palette: togglePalette,
+      "new-task": () => newTask(client),
+      "new-subtask": newSubtask,
+      "new-session": newSession,
+      settings: () => setSettingsOpen(true),
+      ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`tab-${n}`, () => focusPanel(n)])),
     };
+    const onKey = (e: KeyboardEvent) => {
+      const id = match(keys, e);
+      if (!id) return;
+      e.preventDefault();
+      run[id]();
+    };
+    const off = shortcuts.filter((s) => s.id !== "palette").map((s) => registerCommand({ id: s.id, title: s.title, group: "Window", key: keys[s.id], run: run[s.id] }));
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [client]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      off.forEach((o) => o());
+    };
+  }, [client, keys]);
   return (
     <div className="flex h-full flex-col">
       <TopBar />
@@ -47,6 +58,7 @@ export function App() {
       <Footer />
       <ActionDialog />
       <Palette />
+      <SettingsDialog />
       <Toasts />
       <UpdatePrompt />
     </div>
