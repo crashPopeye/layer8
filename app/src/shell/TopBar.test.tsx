@@ -11,7 +11,8 @@ const titles: Record<string, string> = { "task:a": "Rate limits" };
 const client: Client = {
   mode: "mock",
   label: "test",
-  getNode: async (addr) => ({ addr, kind: addr.split(":")[0], title: titles[addr] ?? addr, children: [], actions: [] }) as Node,
+  getNode: async (addr) =>
+    ({ addr, kind: addr.split(":")[0], title: titles[addr] ?? addr, fields: addr === "task:a" ? { link: { url: "https://linear.app/x/ENG-482", label: "ENG-482" } } : {}, children: [], actions: [] }) as Node,
   getJSON: async () => {
     throw new Error("unused");
   },
@@ -35,19 +36,20 @@ function show() {
   );
 }
 
-it("shows the focused session's task, without tabs or breadcrumb", async () => {
+it("holds the tab strip with its + menu, and the focused task's link instead of its title", async () => {
   act(() => setFocus("session:s1", "task:a"));
   show();
-  expect(await screen.findByText("Rate limits")).toBeTruthy();
-  expect(screen.queryAllByRole("tab")).toEqual([]);
-  expect(screen.queryByText("layer8")).toBeNull();
+  expect(screen.getByRole("tablist", { name: "Tabs" })).toBeTruthy();
+  expect(screen.getByTitle("Open a tab")).toBeTruthy();
+  expect(await screen.findByText("ENG-482")).toBeTruthy();
+  expect(screen.queryByText("Rate limits")).toBeNull();
 });
 
-it("toggles the sidebar and the inspector", () => {
+it("toggles the sidebar and the right panels", () => {
   show();
   fireEvent.click(screen.getByTitle("Hide the sidebar"));
   expect(getChrome().sidebar).toBe(false);
-  fireEvent.click(screen.getByTitle("Hide the inspector"));
+  fireEvent.click(screen.getByTitle("Hide the right panels"));
   expect(getChrome().inspector).toBe(false);
   fireEvent.click(screen.getByTitle("Show the sidebar"));
   expect(getChrome().sidebar).toBe(true);

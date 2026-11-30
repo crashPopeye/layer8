@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { ArrowUpCircle, PanelLeft, PanelRight, Search, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Strip } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useNode } from "@/lib/react";
 import { openUrl } from "@/lib/tauri";
@@ -18,27 +19,20 @@ interface Link {
   label: string;
 }
 
-/** The focused task's title, and the link of the task or of its root task as a pill that opens it. */
-function TaskTitle({ addr }: { addr: Addr }) {
-  const node = useNode(addr, 0).node;
-  const own = node?.fields?.link as Link | null | undefined;
+/** The link of the focused task or of its root task, as a pill that opens it. */
+function TaskLink({ addr }: { addr: Addr }) {
+  const own = useNode(addr, 0).node?.fields?.link as Link | null | undefined;
   const root = useNode(addr.split("/")[0], 0).node?.fields?.link as Link | null | undefined;
   const link = own ?? root;
+  if (!link) return null;
   return (
-    <>
-      <span className="min-w-0 truncate font-semibold" title={addr}>
-        {node?.title ?? addr}
-      </span>
-      {link && (
-        <button
-          className="max-w-48 shrink-0 truncate rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-          title={`Open ${link.url}`}
-          onClick={() => openUrl(link.url)}
-        >
-          {link.label}
-        </button>
-      )}
-    </>
+    <button
+      className="max-w-48 shrink-0 truncate rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+      title={`Open ${link.url}`}
+      onClick={() => openUrl(link.url)}
+    >
+      {link.label}
+    </button>
   );
 }
 
@@ -54,7 +48,7 @@ function UpdateAvailable() {
   );
 }
 
-/** The window's title bar: area toggles, the focused task with its link, workflow control, an available update, ⌘K and settings; empty room drags the window. */
+/** The window's title bar: area toggles, the tab strip, the focused task's link, workflow control, an available update, ⌘K and settings; empty room drags the window. */
 export function TopBar() {
   const task = taskOf(useFocus());
   const chrome = useChrome();
@@ -72,8 +66,9 @@ export function TopBar() {
       >
         <PanelLeft />
       </Button>
-      {task && <TaskTitle key={task} addr={task} />}
-      <div data-tauri-drag-region className="flex-1 self-stretch" />
+      <Strip />
+      <div data-tauri-drag-region className="min-w-6 flex-1 self-stretch" />
+      {task && <TaskLink key={task} addr={task} />}
       <WorkflowControl />
       <UpdateAvailable />
       <Button variant="outline" size="sm" className="h-7 text-muted-foreground" title="Command palette" onClick={togglePalette}>
@@ -87,7 +82,7 @@ export function TopBar() {
         variant="ghost"
         size="icon-sm"
         aria-pressed={chrome.inspector}
-        title={chrome.inspector ? "Hide the inspector" : "Show the inspector"}
+        title={chrome.inspector ? "Hide the right panels" : "Show the right panels"}
         onClick={() => setChrome({ inspector: !chrome.inspector })}
       >
         <PanelRight />

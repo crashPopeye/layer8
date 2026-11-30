@@ -2,6 +2,9 @@ import type { SerializedDockview } from "dockview-react";
 import type { Chrome } from "@/shell/chrome";
 import type { Addr } from "@/lib/types";
 
+/** The tool panels of the right column in the Default layout. */
+export const inspectorTools = ["artifacts", "changes", "pr", "files"];
+
 /** The kinds of content tab the center workspace opens, each with its own component. */
 export type Kind = "session" | "new" | "artifact" | "diff" | "terminal";
 
@@ -40,7 +43,7 @@ export const diffTab = (task: Addr, file?: string): Content => ({
 
 /** Returns the kind of the content tab with this id, or null for a tool panel. */
 export function kindOf(id: string): Kind | null {
-  const kind = id.slice(0, id.indexOf(":"));
+  const kind = id.includes(":") ? id.slice(0, id.indexOf(":")) : "";
   return ["session", "new", "artifact", "diff", "terminal"].includes(kind) ? (kind as Kind) : null;
 }
 
@@ -64,7 +67,7 @@ const builtins: Record<string, Preset> = {
   "Wide diff": { tabs: ["diff"], sidebar: false, inspector: false },
 };
 
-/** Returns what a built-in preset shows for a task: its tabs side by side, and whether the sidebar and inspector are open. Default for an unknown name. */
+/** Returns what a built-in preset shows for a task: its tabs side by side, and whether the sidebar and the right column are open. Default for an unknown name. */
 export function arrangement(name: string, task: Addr | null, session: Addr | null) {
   const p = builtins[name] ?? builtins.Default;
   const chat = task && (session ? sessionTab(session, task) : newTab(task));
@@ -72,14 +75,15 @@ export function arrangement(name: string, task: Addr | null, session: Addr | nul
   return { tabs, sidebar: p.sidebar, inspector: p.inspector };
 }
 
-/** The window layout kept in ui:layout: the center dock and the side areas. */
+/** The window layout kept in ui:layout: the dock, the side areas, and which dock groups make up the right column. */
 export interface Layout {
-  version: 2;
+  version: 3;
   dock: SerializedDockview;
   chrome: Chrome;
+  right: string[];
 }
 
 /** Says whether a saved layout is of the current shape; older ones fall back to the Default preset. */
 export function isCurrent(layout: unknown): layout is Layout {
-  return (layout as Layout | null)?.version === 2;
+  return (layout as Layout | null)?.version === 3;
 }

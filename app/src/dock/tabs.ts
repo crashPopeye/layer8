@@ -26,3 +26,27 @@ export function rightOf(ids: string[], id: string) {
   const at = ids.indexOf(id);
   return at < 0 ? [] : ids.slice(at + 1);
 }
+
+/** A workspace pane as the title-bar strip sees it: its tabs in order and the one it shows. */
+export interface StripGroup {
+  id: string;
+  panels: string[];
+  shown?: string;
+}
+
+/** How a strip tab reads: the focused tab, a tab another pane shows, or one behind another tab. */
+export type TabState = "active" | "visible" | "hidden";
+
+/** Returns every tab of the panes, pane by pane in tab order, with its state given the focused tab. */
+export function stripOf(groups: StripGroup[], active?: string) {
+  return groups.flatMap((g) =>
+    g.panels.map((id) => ({ id, group: g.id, state: (id === active ? "active" : id === g.shown ? "visible" : "hidden") as TabState })),
+  );
+}
+
+/** Returns where a tab dropped on over (after it when after) goes: over's pane and the index to move it to there. */
+export function dropAt(groups: StripGroup[], dragged: string, over: string, after: boolean) {
+  const g = groups.find((g) => g.panels.includes(over))!;
+  const rest = g.panels.filter((id) => id !== dragged);
+  return { group: g.id, index: rest.indexOf(over) + (after ? 1 : 0) };
+}
