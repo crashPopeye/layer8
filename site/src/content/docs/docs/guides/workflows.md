@@ -1,7 +1,7 @@
 ---
 title: Workflows & skills
+description: The built-in workflows and skills, autopilot, and writing your own workflow.
 ---
-# Workflows & skills
 
 A **skill** is a set of instructions an agent follows for one kind of job: research the code, write a plan, implement it, open the PR. A **workflow** chains skills: each step starts a fresh session on the task with one skill, and the next step starts when the previous one calls `advance`. layer8 ships 4 workflows and 13 skills, and you can write your own workflows in YAML.
 
@@ -103,5 +103,3 @@ A step's skill must call `advance` when its work is done, or the workflow waits;
 ```json
 {"ops":[{"target":"here","action":"advance"}]}
 ```
-
-[← Concepts](concepts.md) · [Panels & customisation →](panels.md)

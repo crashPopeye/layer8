@@ -1,7 +1,7 @@
 ---
 title: Panels & customisation
+description: Panels, layouts, themes, plugins, ⌘K and links to issues.
 ---
-# Panels & customisation
 
 The window has three areas. On the left, the **sidebar** lists projects, tasks, sub-tasks and their sessions. In the centre, the **workspace** holds tabs: sessions, artifacts, diffs, terminals and tool panels, which you can split, stack or pop out into their own window. On the right, a **column of panels** starts with the selected task's Artifacts, Changes, PR and Files. Click an artifact or a changed file there to open it as a tab next to the chat. The right column is part of the same workspace: stack as many groups there as you like, each with its own tab bar and **+**, drag any tab between the right column and the centre, and open plugin panels (Linear, Datadog…) on either side. The sidebar and the right column collapse from the title bar.
 
@@ -82,5 +82,3 @@ Tracker integrations ship as plugins, not in the core. `examples/plugins/linear.
 ```sh
 curl -o ~/.layer8/plugins/linear.js https://raw.githubusercontent.com/crashPopeye/layer8/main/examples/plugins/linear.js
 ```
-
-[← Workflows & skills](workflows.md) · [Configuration →](configuration.md)

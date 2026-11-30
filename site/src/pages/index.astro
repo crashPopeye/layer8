@@ -1,0 +1,47 @@
+---
+import '../styles/landing.css';
+import Header from '../components/landing/Header.astro';
+import Hero from '../components/landing/Hero.astro';
+import LayerStory from '../components/landing/LayerStory.astro';
+import HowItWorks from '../components/landing/HowItWorks.astro';
+import Features from '../components/landing/Features.astro';
+import Install from '../components/landing/Install.astro';
+import Footer from '../components/landing/Footer.astro';
+
+const base = import.meta.env.BASE_URL;
+const description =
+	'layer8 is a macOS app for running coding agents on real work: one task, one branch and worktree, shared artifacts, workflows from research to an open pull request.';
+---
+
+<!doctype html>
+<html lang="en" data-theme="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>layer8 — the missing layer between your agents and you</title>
+		<meta name="description" content={description} />
+		<meta property="og:title" content="layer8" />
+		<meta property="og:description" content={description} />
+		<link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+		<link rel="icon" href={`${base}favicon-32.png`} sizes="32x32" />
+		<link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />
+		<script is:inline>
+			document.documentElement.dataset.theme = localStorage.getItem('starlight-theme') === 'light' ? 'light' : 'dark';
+		</script>
+	</head>
+	<body>
+		<Header />
+		<main>
+			<Hero />
+			<LayerStory />
+			<HowItWorks />
+			<Features />
+			<Install />
+		</main>
+		<Footer />
+		<script>
+			import { start } from '../scripts/landing';
+			start();
+		</script>
+	</body>
+</html>

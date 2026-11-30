@@ -1,7 +1,7 @@
 ---
 title: Contributing
+description: Architecture, repo layout, building from source and releasing.
 ---
-# Contributing
 
 layer8 is a Go daemon (`layer8d`) plus a Tauri v2 window (React, shadcn, dockview) and a Claude Code plugin of skills. You can run the daemon and the UI from source with `make dev` and `npm run dev`; macOS builds and releases are made locally with `make app` and `make release`. Pull requests are welcome; CI must pass before merge.
 
@@ -59,7 +59,7 @@ A package adds a kind with `tree.Register`, or extends another package's kind wi
 | `internal/daemon` | wiring, serve, launchd agent `dev.layer8.daemon`, restart onto a new binary when idle |
 | `app/` | the Tauri window: `src/` React UI and panels, `src-tauri/` Rust shell |
 | `e2e/` | the cut-over check against a real daemon and the real `claude` |
-| `docs/` | this site, served by GitHub Pages from `main:/docs` |
+| `site/` | this site: Astro + Starlight, the landing page and these docs, deployed to GitHub Pages |
 
 ## Develop
 
@@ -83,6 +83,17 @@ Without a reachable daemon it falls back to an in-memory mock. `npm run tauri de
 To work on the skills, point `pluginDir` in `.dev-home/config.json` at the repo's `plugin/` folder so sessions load your edits.
 
 CI runs on pull requests, on Linux: `gofmt`, `go vet`, `go test`, the app typecheck and tests. Everything macOS is built locally.
+
+### The website
+
+The landing page and these docs live in `site/`. Docs pages are Markdown in `site/src/content/docs/docs/`; link between them with relative `.md` paths, so they also work on GitHub. The Plugin SDK page is generated from `internal/ui/sdk.md` at build time.
+
+```sh
+cd site && npm i && npm run dev
+open http://localhost:4321/layer8/
+```
+
+`npm run build` writes the static site to `site/dist/`. Every push to `main` that touches `site/` or `internal/ui/sdk.md` deploys it to GitHub Pages through `.github/workflows/pages.yml`.
 
 ## Build and release
 
@@ -111,5 +122,3 @@ sequenceDiagram
   D->>G: GET asset
   D-->>A: bundle → signature checked → installed
 ```
-
-[← CLI](cli.md) · [Overview](index.md)

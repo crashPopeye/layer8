@@ -1,0 +1,80 @@
+---
+/** The closing call to action and the footer links. */
+import Mark from './Mark.astro';
+
+const base = import.meta.env.BASE_URL;
+const repo = 'https://github.com/crashPopeye/layer8';
+---
+
+<footer>
+	<div class="wrap">
+		<div class="cta reveal">
+			<Mark size={56} />
+			<h2 class="section-title">Hand work up. Hand decisions down.</h2>
+			<div class="actions">
+				<a class="btn btn-primary" data-download href={`${repo}/releases/latest`}>Download for macOS</a>
+				<a class="btn btn-ghost" href={`${base}docs/start/quick-start/`}>Quick start →</a>
+			</div>
+		</div>
+		<div class="base">
+			<span class="brand"><Mark size={18} /> layer8</span>
+			<nav>
+				<a href={repo}>GitHub</a>
+				<a href={`${base}docs/`}>Docs</a>
+				<a href={`${repo}/releases`}>Releases</a>
+				<a href={`${repo}/blob/main/LICENSE`}>Apache-2.0</a>
+			</nav>
+		</div>
+	</div>
+</footer>
+
+<style>
+	.cta {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+		padding: clamp(4rem, 12vh, 8rem) 0;
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 0.75rem;
+	}
+
+	.base {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1rem;
+		align-items: center;
+		justify-content: space-between;
+		padding: 1.75rem 0 2.5rem;
+		border-top: 1px solid var(--border);
+		font-size: 0.875rem;
+	}
+
+	.brand {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-weight: 600;
+	}
+
+	nav {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1.5rem;
+	}
+
+	nav a {
+		color: var(--muted);
+		text-decoration: none;
+		transition: color 0.2s;
+	}
+
+	nav a:hover {
+		color: var(--primary);
+	}
+</style>

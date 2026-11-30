@@ -1,7 +1,7 @@
 ---
 title: CLI
+description: layer8 get and layer8 do.
 ---
-# CLI
 
 The `layer8` command reads and acts on the same node tree as the window, through the running daemon. It has two verbs: `layer8 get <address>` prints a node with its children and the actions valid on it now, and `layer8 do <address> <action> key=value…` applies one. Everything the window does, you can script.
 
@@ -39,7 +39,7 @@ layer8 get task:fix-invoice-rounding --json
 
 The output ends with the node's actions and their arguments, so `layer8 get` is also the help for `layer8 do`.
 
-The [Getting started](getting-started.md) walkthrough, from the terminal:
+The [Getting started](../start/quick-start.md) walkthrough, from the terminal:
 
 ```sh
 cd ~/code/billing-api
@@ -88,5 +88,3 @@ Every HTTP call needs `Authorization: Bearer $(cat ~/.layer8/token)`:
 ```sh
 curl -s -H "Authorization: Bearer $(cat ~/.layer8/token)" "http://127.0.0.1:7979/api/node?addr=app&depth=1"
 ```
-
-[← Configuration](configuration.md) · [Contributing →](contributing.md)
