@@ -8,9 +8,10 @@ import {
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
 } from "dockview-react";
-import { ExternalLink, FileText, GitCompare, MessageSquare, MessageSquarePlus, Puzzle } from "lucide-react";
+import { ExternalLink, FileText, GitCompare, MessageSquare, MessageSquarePlus, Puzzle, SquareTerminal } from "lucide-react";
 import { useEffect, type FunctionComponent } from "react";
 import { ErrorBoundary } from "@/components/error-card";
+import { TerminalView } from "@/components/terminal";
 import { getFocus, setFocus, taskOf } from "@/lib/focus";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr, Client } from "@/lib/types";
@@ -31,6 +32,7 @@ import {
   kindOf,
   newTab,
   sessionTab,
+  terminalTab,
   type Content,
   type Kind,
   type Layout,
@@ -116,14 +118,21 @@ export function openDiff(task: Addr, file?: string) {
   openContent(diffTab(task, file));
 }
 
-/** Goes to a node: opens the tab of a task, session or artifact, focuses anything else. */
+/** Opens a terminal's tab. */
+export function openTerminal(terminal: Addr, task: Addr) {
+  setFocus(terminal, task);
+  openContent(terminalTab(terminal, task));
+}
+
+/** Goes to a node: opens the tab of a task, session, terminal or artifact, focuses anything else. */
 export function show(addr: Addr, task?: Addr) {
   if (addr.startsWith("task:")) return openTask(addr);
   if (addr.startsWith("artifact:")) return openArtifact(addr);
-  if (!addr.startsWith("session:")) return setFocus(addr);
-  if (task) return openSession(addr, task);
+  const open = addr.startsWith("session:") ? openSession : addr.startsWith("terminal:") ? openTerminal : null;
+  if (!open) return setFocus(addr);
+  if (task) return open(addr, task);
   setFocus(addr);
-  client?.getNode(addr, 0).then((n) => typeof n.fields?.task === "string" && openSession(addr, n.fields.task), () => {});
+  client?.getNode(addr, 0).then((n) => typeof n.fields?.task === "string" && open(addr, n.fields.task), () => {});
 }
 
 function arrange(api: DockviewApi, name: string) {
@@ -221,15 +230,15 @@ function PopoutAction({ containerApi, group, api }: IDockviewHeaderActionsProps)
   );
 }
 
-const icons: Record<Kind, typeof FileText> = { session: MessageSquare, new: MessageSquarePlus, artifact: FileText, diff: GitCompare };
+const icons: Record<Kind, typeof FileText> = { session: MessageSquare, new: MessageSquarePlus, artifact: FileText, diff: GitCompare, terminal: SquareTerminal };
 
-/** The tab of a session, artifact or diff: kind icon, status dot for a session, node title, and its task as tooltip. */
+/** The tab of a session, artifact, terminal or diff: kind icon, status dot for a session, node title, and its task as tooltip. */
 function NodeTab(props: IDockviewPanelHeaderProps<Params>) {
   const { api, params } = props;
   const kind = kindOf(api.id) ?? "artifact";
-  const own = useNode(kind === "session" || kind === "artifact" ? api.id : params.task, 0).node;
+  const own = useNode(kind === "diff" || kind === "new" ? params.task : api.id, 0).node;
   const task = useNode(params.task, 0).node;
-  const title = { session: own?.title, artifact: own?.title, new: "New session", diff: task && `Changes · ${task.title}` }[kind];
+  const title = { session: own?.title, artifact: own?.title, terminal: own?.title, new: "New session", diff: task && `Changes · ${task.title}` }[kind];
   useEffect(() => {
     if (title && title !== api.title) api.setTitle(title);
   }, [api, title]);
@@ -265,6 +274,7 @@ const components = {
   session: guarded("Session", ({ api, params }) => <SessionTab key={api.id} session={api.id} task={params.task} />),
   new: guarded("New session", ({ params }) => <SessionTab key={params.task} session={null} task={params.task} />),
   artifact: guarded("Artifact", ({ api, params }) => <ArtifactTab key={api.id} addr={api.id} task={params.task} />),
+  terminal: guarded("Terminal", ({ api }) => <TerminalView key={api.id} addr={api.id} onClosed={() => api.close()} />),
   diff: guarded("Changes", ({ params }) => <Changes key={params.task} addr={params.task} file={params.file} at={params.at} />),
 };
 

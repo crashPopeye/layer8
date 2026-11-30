@@ -18,6 +18,7 @@ it("focuses the session or artifact of a tab, else its task, and nothing for a t
   expect(focusOf("artifact:a/plan.md", { task: "task:a" })).toBe("artifact:a/plan.md");
   expect(focusOf("diff:task:a", { task: "task:a", file: "x.go" })).toBe("task:a");
   expect(focusOf("new:task:a", { task: "task:a" })).toBe("task:a");
+  expect(focusOf("terminal:3f9a1c2e", { task: "task:a" })).toBe("terminal:3f9a1c2e");
   expect(focusOf("theme", { slot: "center" } as never)).toBeNull();
   expect(kindOf("plugins")).toBeNull();
 });

@@ -11,9 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +20,7 @@ import (
 
 	"github.com/crashPopeye/layer8/internal/harness"
 	"github.com/crashPopeye/layer8/internal/tasks"
+	"github.com/crashPopeye/layer8/internal/terminals"
 	"github.com/crashPopeye/layer8/internal/tree"
 )
 
@@ -40,12 +38,10 @@ type Options struct {
 	MCPURL, Token string
 	// AutoApproveDo lets sessions call the layer8 do tool without an approval.
 	AutoApproveDo bool
-	// Terminal is the macOS application open-terminal uses.
-	Terminal string
+	// OpenTerminal runs argv in a terminal inside the app and returns its address.
+	OpenTerminal func(task tree.Addr, dir, title string, argv ...string) (tree.Addr, error)
 	// Publish streams a live event; nil drops them.
 	Publish func(name string, data any)
-	// Open runs macOS open with args; nil runs /usr/bin/open.
-	Open func(ctx context.Context, args ...string) error
 }
 
 // Manager owns the session kind and the agent processes behind it.
@@ -84,14 +80,6 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 	if o.Publish == nil {
 		o.Publish = func(string, any) {}
 	}
-	if o.Open == nil {
-		o.Open = func(ctx context.Context, args ...string) error {
-			if out, err := exec.CommandContext(ctx, "open", args...).CombinedOutput(); err != nil {
-				return fmt.Errorf("open: %v %s", err, out)
-			}
-			return nil
-		}
-	}
 	m := &Manager{db: db, tree: t, tasks: ts, o: o, runs: map[string]*run{}, probes: map[string]*probe{}, limits: map[[2]string]limit{}}
 	db.Exec(`UPDATE sessions SET status = 'idle' WHERE status IN ('queued', 'starting', 'running', 'waiting')`)
 	db.Exec(`UPDATE approvals SET status = 'expired' WHERE status = 'pending'`)
@@ -118,7 +106,7 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 			{Name: "set", Help: "Change model, effort or permission mode from the next turn", Run: m.set,
 				Args: json.RawMessage(`{"type":"object","properties":{"model":{"type":"string"},"effort":{"type":"string"},"permissionMode":{"type":"string"}}}`)},
 			{Name: "fork", Help: "Copy this conversation into a new session", When: resumable, Run: m.fork},
-			{Name: "open-terminal", Help: "Continue this conversation in the terminal", Run: m.openTerminal,
+			{Name: "open-terminal", Help: "Continue this conversation in a terminal inside layer8", Run: m.openTerminal,
 				When: func(n tree.Node) bool {
 					return resumable(n) && resumeCommand[n.Fields["harness"].(string)] != "" && statusIn("idle", "done", "failed")(n)
 				}},
@@ -408,15 +396,12 @@ func (m *Manager) openTerminal(ctx context.Context, n tree.Node, _ json.RawMessa
 		m.closeRun(r, "idle")
 	}
 	m.mu.Unlock()
-	script := filepath.Join(os.TempDir(), "layer8-"+n.Addr.Path()+".command")
-	body := fmt.Sprintf("#!/bin/zsh -l\ncd %s && exec %s %s\n", quote(t.Worktree), resumeCommand[n.Fields["harness"].(string)], quote(n.Fields["harnessSessionId"].(string)))
-	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
+	resume := resumeCommand[n.Fields["harness"].(string)] + " " + quote(n.Fields["harnessSessionId"].(string))
+	a, err := m.o.OpenTerminal(t.Addr(), t.Worktree, n.Title, terminals.Shell(resume)...)
+	if err != nil {
 		return tree.Result{}, err
 	}
-	if err := m.o.Open(ctx, "-a", cmp.Or(m.o.Terminal, "Terminal"), script); err != nil {
-		return tree.Result{}, err
-	}
-	return tree.Result{Message: "opened " + string(n.Addr) + " in the terminal"}, nil
+	return tree.Result{Addr: a, Message: "opened " + string(n.Addr) + " in " + string(a)}, nil
 }
 
 // resumeCommand is the shell command that continues a harness's conversation by id.

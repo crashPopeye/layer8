@@ -27,6 +27,7 @@ import (
 	"github.com/crashPopeye/layer8/internal/sessions"
 	"github.com/crashPopeye/layer8/internal/store"
 	"github.com/crashPopeye/layer8/internal/tasks"
+	"github.com/crashPopeye/layer8/internal/terminals"
 	"github.com/crashPopeye/layer8/internal/tree"
 	"github.com/crashPopeye/layer8/internal/ui"
 	"github.com/crashPopeye/layer8/internal/update"
@@ -47,6 +48,7 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	projects.Register(t, db, version)
 	ts := tasks.Register(t, db, tasks.Options{Home: cfg.Home, Apps: cfg.Apps})
 	go ts.Watch(ctx, 2*time.Second)
+	terms := terminals.Register(t, terminals.Options{Publish: hub.Publish})
 	var plugins []string
 	if cfg.PluginDir != "" {
 		plugins = []string{cfg.PluginDir}
@@ -54,7 +56,7 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	ss := sessions.Register(t, db, ts, sessions.Options{
 		Harnesses: map[string]harness.Harness{"claude": claude.Harness{PluginDirs: plugins}, "codex": codex.Harness{}},
 		Max:       cfg.MaxSessions, MCPURL: cfg.URL() + "/mcp", Token: token, AutoApproveDo: cfg.AutoApproveDo,
-		Terminal: cfg.Apps.Terminal, Publish: hub.Publish,
+		OpenTerminal: terms.Open, Publish: hub.Publish,
 	})
 	diff.Register(t)
 	comments.Register(t, db)
@@ -75,6 +77,7 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 			"GET /api/files":                 http.HandlerFunc(ts.ServeFiles),
 			"GET /api/diff":                  diff.Handler(t),
 			"GET /api/sessions/{id8}/events": http.HandlerFunc(ss.ServeEvents),
+			"GET /api/terminals/{id}/ws":     http.HandlerFunc(terms.ServeWS),
 			"GET /api/capabilities":          http.HandlerFunc(ss.ServeCapabilities),
 			"GET /api/plugins/{file}":        http.HandlerFunc(uis.ServePlugin),
 			"GET /api/update/latest.json":    http.HandlerFunc(up.ServeManifest),

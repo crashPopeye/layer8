@@ -42,6 +42,7 @@ export function httpClient({ url, token }: DaemonInfo): Client {
       if (!res.ok) throw new Error((await res.text()).trim() || `${res.status} ${res.statusText}`);
       return res.blob();
     },
+    socket: (path) => new WebSocket(`${base.replace(/^http/, "ws")}${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`),
     subscribe(listener) {
       listeners.add(listener);
       if (!source) open();
