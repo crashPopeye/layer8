@@ -177,7 +177,7 @@
   padding: 0;
   margin: 6px 0;
 }
-.transcript > * {
+.transcript > div > * {
   content-visibility: auto;
   contain-intrinsic-size: auto 40px;
 }

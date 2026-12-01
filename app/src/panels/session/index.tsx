@@ -153,6 +153,7 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
   const [message, setMessage] = useState<string | null>(null);
   const [shown, setShown] = useState(window0);
   const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const status = String(node.fields?.status ?? "");
   const approvals = (node.fields?.approvals ?? []) as { id: number }[];
@@ -185,10 +186,19 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [answer, approvals]);
 
-  useLayoutEffect(() => {
+  const pin = useCallback(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [t]);
+  }, []);
+
+  useLayoutEffect(pin, [t, pin]);
+
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(pin);
+    observer.observe(scroller.current!);
+    observer.observe(content.current!);
+    return () => observer.disconnect();
+  }, [pin]);
 
   const items = t.items.slice(-shown);
   return (
@@ -202,16 +212,18 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        {t.items.length > shown && (
-          <Button variant="ghost" size="xs" className="mx-auto flex" onClick={() => setShown(shown + window0)}>
-            Show {Math.min(window0, t.items.length - shown)} earlier
-          </Button>
-        )}
-        {items.map((it) => (
-          <ItemView key={it.key} item={it} queued={isQueued(it, status)} sendNow={sendNow} answer={answer} pending={pending} />
-        ))}
-        {t.items.length === 0 && <p className="text-muted-foreground">No messages yet.</p>}
-        {node.fields?.error ? <p className="my-2 text-bad">{String(node.fields.error)}</p> : null}
+        <div ref={content}>
+          {t.items.length > shown && (
+            <Button variant="ghost" size="xs" className="mx-auto flex" onClick={() => setShown(shown + window0)}>
+              Show {Math.min(window0, t.items.length - shown)} earlier
+            </Button>
+          )}
+          {items.map((it) => (
+            <ItemView key={it.key} item={it} queued={isQueued(it, status)} sendNow={sendNow} answer={answer} pending={pending} />
+          ))}
+          {t.items.length === 0 && <p className="text-muted-foreground">No messages yet.</p>}
+          {node.fields?.error ? <p className="my-2 text-bad">{String(node.fields.error)}</p> : null}
+        </div>
       </div>
       {message && <p className="border-t px-3 py-1 text-[12px] text-bad">{message}</p>}
     </>
