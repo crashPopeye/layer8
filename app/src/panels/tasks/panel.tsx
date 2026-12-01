@@ -15,7 +15,7 @@ import { useClient, useNode } from "@/lib/react";
 import { pickFolder } from "@/lib/tauri";
 import type { Action, Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { liveStatus, rows, walk, type TreeItem } from "./tree";
+import { liveStatus, menuActions, rows, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
 
 const dots: Record<string, string> = {
@@ -36,7 +36,7 @@ function NodeActions({ addr }: { addr: Addr }) {
   const [actions, setActions] = useState<Action[] | null>(null);
   useEffect(() => {
     client.getNode(addr, 0).then(
-      (n) => setActions(n.actions),
+      (n) => setActions(menuActions(addr, n.actions)),
       () => setActions([]),
     );
   }, [client, addr]);

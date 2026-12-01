@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { demoSeed, mockClient } from "@/lib/mock";
-import { loadTree, rows } from "./tree";
+import { loadTree, menuActions, rows } from "./tree";
 
 it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", async () => {
   const client = mockClient([
@@ -69,4 +69,12 @@ it("lists only projects among the app's children", async () => {
   };
   const tree = await loadTree(async () => app);
   expect(tree.map((i) => i.addr)).toEqual(["project:api"]);
+});
+
+it("keeps only the allow-listed actions in a task's menu, in their order", () => {
+  const actions = ["create-subtask", "done", "set-link", "add-comment", "advance", "commit", "archive", "stop-workflow"].map(
+    (name) => ({ name, help: "" }),
+  );
+  expect(menuActions("task:eng-482", actions).map((a) => a.name)).toEqual(["done", "archive"]);
+  expect(menuActions("project:web-app", actions)).toEqual(actions);
 });
