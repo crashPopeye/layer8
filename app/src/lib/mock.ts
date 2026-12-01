@@ -14,7 +14,7 @@ const actions: Record<string, Action> = {
     help: "Create a task with its own branch, worktree and artifacts folder",
     args: schema(["title"], {
       title: { type: "string" },
-      slug: { type: "string", description: "Short id for the address, branch and folders, derived from the title by default" },
+      slug: { type: "string", description: "Short id for the address, branch and folders, by default a few title words and four random characters" },
       base: { type: "string", description: "Branch to start from, defaults to the project's default branch" },
       branch: { type: "string", description: "Branch name, defaults to the slug" },
     }),
@@ -127,6 +127,12 @@ const slugify = (s: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 48) || "task";
+
+const randomSlug = (title: string) => {
+  const prefix = slugify(title).split("-").slice(0, 3).join("-").slice(0, 24).replace(/-$/, "");
+  const suffix = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
+  return `${prefix}-${suffix}`;
+};
 
 const addrOf = (slug: string): Addr => `task:${slug.replaceAll("--", "/")}`;
 const slugOf = (addr: Addr) => addr.slice("task:".length).replaceAll("/", "--");
@@ -265,7 +271,8 @@ export function mockClient(seed: Op[] = []): Client {
         return ok(`added project ${name}`, `project:${name}`);
       }
       case "create-task": {
-        const slug = slugify(args.slug || args.title);
+        let slug = args.slug ? slugify(args.slug) : randomSlug(args.title ?? "");
+        while (!args.slug && tasks.has(slug)) slug = randomSlug(args.title ?? "");
         return create({
           slug,
           title: args.title,
@@ -293,9 +300,10 @@ export function mockClient(seed: Op[] = []): Client {
         t!.status = action === "done" ? "done" : "active";
         return ok(`${n.addr} is ${t!.status}`);
       case "archive": {
-        const subtree = [...tasks.values()].filter((s) => s.slug === t!.slug || s.slug.startsWith(t!.slug + "--"));
+        const subtree = [...tasks.values()].filter((s) => s.status !== "archived" && (s.slug === t!.slug || s.slug.startsWith(t!.slug + "--")));
+        const archived = subtree.map((s) => ({ addr: addrOf(s.slug), status: s.status }));
         subtree.forEach((s) => (s.status = "archived"));
-        return ok(`archived ${subtree.length} task(s); branches and artifacts kept`);
+        return { ...ok(`archived ${subtree.length} task(s); branches and artifacts kept`), data: { archived } };
       }
       case "open":
         return ok(`opened ${n.fields!.worktree} in ${args.target}`);

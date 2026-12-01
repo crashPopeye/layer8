@@ -1,7 +1,7 @@
 import { areaOf } from "@/dock/columns";
 import type { PanelDef, Slot } from "@/dock/registry";
 import { resolveMode, type Mode } from "./theme";
-import type { Addr, Client, Node, Op, Summary } from "./types";
+import type { Action, Addr, Client, Node, Op, Summary } from "./types";
 
 /** A ⌘K command: built in, or registered by a plugin. */
 export interface Command {
@@ -52,6 +52,7 @@ export interface PaletteInput {
 export interface PaletteDeps {
   focus: (addr: Addr, task?: Addr) => void;
   openAction: (addr: Addr, action: string) => void;
+  act: (addr: Addr, action: Action) => void;
   run: (op: Op) => void;
   openPanel: (id: string, slot?: Slot) => void;
   savePreset: () => void;
@@ -80,7 +81,7 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
 
   for (const n of [...input.chain, ...(input.app ? [input.app] : [])]) {
     for (const a of n.actions) {
-      add({ id: `do:${n.addr}:${a.name}`, group: "Actions", title: a.name, hint: `${n.title} · ${a.help}`, run: () => deps.openAction(n.addr, a.name) });
+      add({ id: `do:${n.addr}:${a.name}`, group: "Actions", title: a.name, hint: `${n.title} · ${a.help}`, run: () => deps.act(n.addr, a) });
     }
   }
 

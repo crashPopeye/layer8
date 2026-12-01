@@ -118,7 +118,7 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 		Name: "create-task", Help: "Create a task with its own branch, worktree and artifacts folder", Run: s.createTask,
 		Args: json.RawMessage(`{"type":"object","required":["title"],"properties":{
 			"title":{"type":"string"},
-			"slug":{"type":"string","description":"Short id for the address, branch and folders, derived from the title by default"},
+			"slug":{"type":"string","description":"Short id for the address, branch and folders; by default a few title words and four random characters"},
 			"base":{"type":"string","description":"Branch to start from, defaults to the project's default branch"},
 			"branch":{"type":"string","description":"Branch name, defaults to the slug"}}}`),
 	})

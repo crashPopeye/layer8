@@ -1,14 +1,15 @@
 import { openAction } from "@/components/action-form";
+import { newDraft } from "@/dock/Dock";
 import { crumbTrail } from "./crumbs";
 import { getFocus, taskOf } from "./focus";
 import type { Client } from "./types";
 
-/** Opens the new-task form on the focused node's project, offering the other projects too. */
+/** Opens a new-task draft in the focused node's project, else in the first project. */
 export async function newTask(client: Client) {
   const projects = (await client.getNode("app", 1)).children.map((c) => c.addr);
   const [top] = await crumbTrail(client.getNode, getFocus()).catch(() => []);
-  const mine = projects.find((p) => p === top?.addr);
-  if (projects.length) openAction(mine ? [mine, ...projects.filter((p) => p !== mine)] : projects, "create-task");
+  const project = projects.find((p) => p === top?.addr) ?? projects[0];
+  if (project) newDraft(project);
 }
 
 /** Opens the new-sub-task form on the focused task. */

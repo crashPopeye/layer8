@@ -6,6 +6,7 @@ import { usePanels } from "@/dock/registry";
 import { useFocus } from "@/lib/focus";
 import { buildPalette, commands, paletteNodes, type Item } from "@/lib/palette";
 import { useClient } from "@/lib/react";
+import { runAction } from "@/lib/run-action";
 import { usePrefersDark } from "@/lib/theme";
 import { toast } from "./Toasts";
 
@@ -49,6 +50,7 @@ export function Palette() {
           {
             focus: show,
             openAction,
+            act: (addr, a) => runAction(client, addr, a),
             openPanel,
             run: (op) =>
               client.doOps([op]).then(([r]) => !r.ok && toast("error", r.message ?? `${op.action} failed`)),

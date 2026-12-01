@@ -42,7 +42,7 @@ const input: PaletteInput = {
 };
 
 function build() {
-  const deps = { focus: vi.fn(), openAction: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn() };
+  const deps = { focus: vi.fn(), openAction: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn() };
   const items = buildPalette(input, deps);
   const pick = (title: string, group?: string) => {
     const item = items.find((i) => i.title === title && (!group || i.group === group));
@@ -71,7 +71,7 @@ it("runs each item through the right dependency", () => {
   pick("api");
   expect(deps.focus).toHaveBeenLastCalledWith("project:api", undefined);
   pick("create-task");
-  expect(deps.openAction).toHaveBeenCalledWith("project:api", "create-task");
+  expect(deps.act).toHaveBeenCalledWith("project:api", expect.objectContaining({ name: "create-task" }));
   pick("Run plan");
   expect(deps.run).toHaveBeenLastCalledWith({ target: "task:eng-1", action: "run-workflow", args: { workflow: "plan" } });
   pick("Layout: Mine");
@@ -89,7 +89,7 @@ it("runs each item through the right dependency", () => {
 it("offers no workflows, layouts or themes when their nodes are missing", () => {
   const items = buildPalette(
     { app: null, chain: [], layout: null, theme: null, prefersDark: false, panels: [], commands: [] },
-    { focus: vi.fn(), openAction: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn() },
+    { focus: vi.fn(), openAction: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn() },
   );
   expect(items).toEqual([]);
 });
@@ -98,7 +98,7 @@ it("toggles to the scheme opposite the one showing, resolving system mode", () =
   const toggle = (mode: string, prefersDark: boolean) => {
     const run = vi.fn();
     const theme = { ...input.theme!, fields: { mode } };
-    buildPalette({ ...input, theme, prefersDark }, { focus: vi.fn(), openAction: vi.fn(), run, openPanel: vi.fn(), savePreset: vi.fn() })
+    buildPalette({ ...input, theme, prefersDark }, { focus: vi.fn(), openAction: vi.fn(), act: vi.fn(), run, openPanel: vi.fn(), savePreset: vi.fn() })
       .find((i) => i.id === "mode:toggle")!
       .run();
     return run.mock.calls[0][0].args.mode;

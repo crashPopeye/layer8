@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { arrangement, focusOf, isCurrent, kindOf } from "./content";
+import { arrangement, draftTab, focusOf, isCurrent, kindOf } from "./content";
 
 it("builds the built-in presets around the focused task's session", () => {
   expect(arrangement("Default", "task:a", "session:s1")).toEqual({
@@ -31,4 +31,11 @@ it("treats layouts saved before the right grid as outdated", () => {
   expect(isCurrent(null)).toBe(false);
   expect(isCurrent({ version: 2, dock: {}, chrome: {} })).toBe(false);
   expect(isCurrent({ version: 3, dock: {}, chrome: {}, right: [] })).toBe(true);
+});
+
+it("keys a draft tab on its project and focuses the project", () => {
+  const tab = draftTab("project:api");
+  expect(tab).toEqual({ id: "draft:project:api", kind: "draft", params: { task: "project:api" } });
+  expect(kindOf(tab.id)).toBe("draft");
+  expect(focusOf(tab.id, tab.params)).toBe("project:api");
 });

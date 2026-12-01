@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils";
 import { ArtifactTab } from "@/panels/artifacts";
 import { Changes } from "@/panels/changes";
 import { SessionTab, statusDot } from "@/panels/session";
+import { DraftTask } from "@/panels/session/draft";
 import { latest, walk } from "@/panels/tasks/tree";
 import { currentTree } from "@/panels/tasks/use-tree";
 import { getChrome, onChrome, setChrome } from "@/shell/chrome";
@@ -44,6 +45,7 @@ import {
   arrangement,
   artifactTab,
   diffTab,
+  draftTab,
   focusOf,
   inspectorTools,
   isCurrent,
@@ -181,6 +183,12 @@ export function openSession(session: Addr, task: Addr, replacing?: string) {
 export function newSession(area: Area = "center") {
   const task = taskOf(getFocus());
   if (task) openContent(newTab(task), area);
+}
+
+/** Opens the draft tab of a new task in a project. */
+export function newDraft(project: Addr) {
+  setFocus(project);
+  openContent(draftTab(project));
 }
 
 /** Opens an artifact's tab, in the center unless another area is given. */
@@ -426,16 +434,16 @@ function TabMenuItems({ panel }: { panel: IDockviewPanel }) {
   );
 }
 
-const icons: Record<Kind, typeof FileText> = { session: MessageSquare, new: MessageSquarePlus, artifact: FileText, diff: GitCompare, terminal: SquareTerminal };
+const icons: Record<Kind, typeof FileText> = { session: MessageSquare, new: MessageSquarePlus, draft: MessageSquarePlus, artifact: FileText, diff: GitCompare, terminal: SquareTerminal };
 
 /** A tab's kind icon, status dot for a session and title: its node's title, which it also gives the panel, or a tool panel's own. */
 function TabLabel({ panel }: { panel: IDockviewPanel }) {
   const kind = kindOf(panel.id);
   const task = (panel.params as Params | undefined)?.task ?? "";
-  const own = useNode(kind && kind !== "diff" && kind !== "new" ? panel.id : task, 0).node;
+  const own = useNode(kind && kind !== "diff" && kind !== "new" && kind !== "draft" ? panel.id : task, 0).node;
   const taskNode = useNode(task, 0).node;
   const tool = usePanels().find((p) => p.id === panel.id);
-  const title = kind ? { session: own?.title, artifact: own?.title, terminal: own?.title, new: "New session", diff: taskNode && `Changes · ${taskNode.title}` }[kind] : panel.title;
+  const title = kind ? { session: own?.title, artifact: own?.title, terminal: own?.title, new: "New session", draft: "New task", diff: taskNode && `Changes · ${taskNode.title}` }[kind] : panel.title;
   useEffect(() => {
     if (title && title !== panel.api.title) panel.api.setTitle(title);
   }, [panel, title]);
@@ -570,6 +578,7 @@ const components = {
   panel: PanelHost,
   session: guarded("Session", ({ api, params }) => <SessionTab key={api.id} session={api.id} task={params.task} />),
   new: guarded("New session", ({ params }) => <SessionTab key={params.task} session={null} task={params.task} />),
+  draft: guarded("New task", ({ params }) => <DraftTask key={params.task} project={params.task} />),
   artifact: guarded("Artifact", ({ api, params }) => <ArtifactTab key={api.id} addr={api.id} task={params.task} />),
   terminal: guarded("Terminal", ({ api }) => <TerminalView key={api.id} addr={api.id} onClosed={() => api.close()} />),
   diff: guarded("Changes", ({ params }) => <Changes key={params.task} addr={params.task} file={params.file} at={params.at} />),
