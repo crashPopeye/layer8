@@ -14,9 +14,9 @@ export function ErrorCard({ title, error }: { title: string; error: string }) {
   );
 }
 
-/** Renders children, or an error card once they throw while rendering. */
+/** Renders children, or an error card (or the given fallback) once they throw while rendering. */
 export class ErrorBoundary extends Component<
-  { title: string; onError?: (error: Error) => void; children: ReactNode },
+  { title: string; onError?: (error: Error) => void; fallback?: (error: Error) => ReactNode; children: ReactNode },
   { error: Error | null }
 > {
   state = { error: null as Error | null };
@@ -30,6 +30,8 @@ export class ErrorBoundary extends Component<
   }
 
   render() {
-    return this.state.error ? <ErrorCard title={this.props.title} error={String(this.state.error)} /> : this.props.children;
+    const { error } = this.state;
+    if (!error) return this.props.children;
+    return this.props.fallback ? this.props.fallback(error) : <ErrorCard title={this.props.title} error={String(error)} />;
   }
 }

@@ -10,6 +10,7 @@ import { SettingsPicker, type Model, type Settings } from "@/panels/session/sett
 import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
 import { ThemePanel } from "@/panels/theme";
+import { StatusBarSettings } from "./statusbar/StatusBarSettings";
 import { toast } from "./Toasts";
 
 let open = false;
@@ -21,7 +22,7 @@ export function setSettingsOpen(next: boolean) {
   subscribers.forEach((s) => s());
 }
 
-const sections = ["Appearance", "Defaults", "Keyboard shortcuts"] as const;
+const sections = ["Appearance", "Defaults", "Keyboard shortcuts", "Status bar"] as const;
 
 function useRun() {
   const client = useClient();
@@ -111,7 +112,7 @@ function Shortcuts() {
   );
 }
 
-/** The settings dialog: appearance, defaults for new sessions and keyboard shortcuts. */
+/** The settings dialog: appearance, defaults for new sessions, keyboard shortcuts and the status bar. */
 export function SettingsDialog() {
   const isOpen = useSyncExternalStore(
     (s) => {
@@ -125,7 +126,7 @@ export function SettingsDialog() {
     <Dialog open={isOpen} onOpenChange={setSettingsOpen}>
       <DialogContent className="h-[70vh] max-w-3xl grid-cols-[150px_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] p-0">
         <DialogTitle className="col-span-2 border-b px-5 py-3 text-[14px] font-medium">Settings</DialogTitle>
-        <DialogDescription className="sr-only">Appearance, defaults for new sessions and keyboard shortcuts.</DialogDescription>
+        <DialogDescription className="sr-only">Appearance, defaults for new sessions, keyboard shortcuts and the status bar.</DialogDescription>
         <nav className="grid content-start gap-0.5 border-r p-2 text-[12px]">
           {sections.map((s) => (
             <button
@@ -142,6 +143,7 @@ export function SettingsDialog() {
           {section === "Appearance" && <ThemePanel />}
           {section === "Defaults" && <Defaults />}
           {section === "Keyboard shortcuts" && <Shortcuts />}
+          {section === "Status bar" && <StatusBarSettings />}
         </div>
       </DialogContent>
     </Dialog>
