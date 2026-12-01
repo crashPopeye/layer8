@@ -42,6 +42,8 @@ type Options struct {
 	OpenTerminal func(task tree.Addr, dir, title string, argv ...string) (tree.Addr, error)
 	// Publish streams a live event; nil drops them.
 	Publish func(name string, data any)
+	// Defaults returns the user's harness, model, effort and permissionMode for new sessions.
+	Defaults func() map[string]string
 }
 
 // Manager owns the session kind and the agent processes behind it.
@@ -79,6 +81,9 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 	o.Grace = cmp.Or(o.Grace, 5*time.Second)
 	if o.Publish == nil {
 		o.Publish = func(string, any) {}
+	}
+	if o.Defaults == nil {
+		o.Defaults = func() map[string]string { return nil }
 	}
 	m := &Manager{db: db, tree: t, tasks: ts, o: o, runs: map[string]*run{}, probes: map[string]*probe{}, limits: map[[2]string]limit{}}
 	db.Exec(`UPDATE sessions SET status = 'idle' WHERE status IN ('queued', 'starting', 'running', 'waiting')`)
@@ -253,7 +258,13 @@ func (m *Manager) insert(ctx context.Context, query string, args ...any) (string
 func (m *Manager) startSession(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
 	var a struct{ Prompt, Skill, Harness, Model, Effort, PermissionMode, Title string }
 	json.Unmarshal(args, &a)
-	a.Harness = cmp.Or(a.Harness, "claude")
+	d := m.o.Defaults()
+	a.Harness = cmp.Or(a.Harness, d["harness"], "claude")
+	if a.Harness == cmp.Or(d["harness"], "claude") {
+		a.Model = cmp.Or(a.Model, d["model"])
+		a.Effort = cmp.Or(a.Effort, d["effort"])
+	}
+	a.PermissionMode = cmp.Or(a.PermissionMode, d["permissionMode"])
 	if _, ok := m.o.Harnesses[a.Harness]; !ok {
 		return tree.Result{}, fmt.Errorf("unknown harness %q", a.Harness)
 	}

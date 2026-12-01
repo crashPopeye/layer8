@@ -53,10 +53,12 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	if cfg.PluginDir != "" {
 		plugins = []string{cfg.PluginDir}
 	}
+	uis := ui.Register(t, ui.Options{Home: cfg.Home, Publish: hub.Publish})
+	go uis.Watch(ctx, time.Second)
 	ss := sessions.Register(t, db, ts, sessions.Options{
 		Harnesses: map[string]harness.Harness{"claude": claude.Harness{PluginDirs: plugins}, "codex": codex.Harness{}},
 		Max:       cfg.MaxSessions, MCPURL: cfg.URL() + "/mcp", Token: token, AutoApproveDo: cfg.AutoApproveDo,
-		OpenTerminal: terms.Open, Publish: hub.Publish,
+		OpenTerminal: terms.Open, Publish: hub.Publish, Defaults: uis.Defaults,
 	})
 	diff.Register(t)
 	comments.Register(t, db)
@@ -65,8 +67,6 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	go gh.Poll(ctx, 90*time.Second)
 	wf := workflows.Register(t, db, workflows.Options{Dir: cfg.Path("workflows")})
 	go wf.Watch(ctx, 2*time.Second)
-	uis := ui.Register(t, ui.Options{Home: cfg.Home, Publish: hub.Publish})
-	go uis.Watch(ctx, time.Second)
 	up := &update.Proxy{API: cfg.GitHubAPI, Repo: cfg.UpdateRepo, Base: cfg.URL(), HTTP: &http.Client{}, Token: ghToken}
 	restart := &restarter{busy: ss.Busy, stop: stop, every: 5 * time.Second}
 	return t, server.New(server.Options{
