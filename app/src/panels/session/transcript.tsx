@@ -146,18 +146,32 @@ export const ItemView = memo(function ItemView({
   sendNow,
   answer,
   pending,
+  about,
+  openLauncher,
 }: {
   item: Item;
   queued?: boolean;
   sendNow?: (id: string) => void;
   answer: Answer;
   pending: Set<number>;
+  about?: string;
+  openLauncher?: (addr: string) => void;
 }) {
   switch (item.kind) {
     case "user":
       return (
         <div className="my-2 rounded-lg bg-muted px-2.5 py-2">
+          {item.by?.startsWith("session:") && (
+            <button
+              className="mb-1 block font-mono text-[11px] text-muted-foreground hover:text-foreground hover:underline"
+              title="Open the session that sent this message"
+              onClick={() => openLauncher?.(item.by!)}
+            >
+              from {item.by}
+            </button>
+          )}
           <p className="whitespace-pre-wrap select-text">{item.text}</p>
+          {about && <p className="mt-1 text-[12px] text-muted-foreground">{about}</p>}
           {(item.files?.length || item.images?.length || queued) && (
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
               {item.images?.map((img, i) => (

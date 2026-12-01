@@ -26,9 +26,11 @@ Example: plan two stacked sub-tasks and start a session in the first one.
 {"ops":[
   {"target":"here","action":"create-subtask","args":{"name":"pr1-store"}},
   {"target":"here","action":"create-subtask","args":{"name":"pr2-api","base":"pr1-store"}},
-  {"target":"task:eng-482/pr1-store","action":"start-session","args":{"skill":"layer8:implement"}}
+  {"target":"task:eng-482/pr1-store","action":"start-session","args":{"skill":"layer8:implement","prompt":"Add the token-bucket store from 03-plan-rate-limit.md, PR 1 of 2"}}
 ]}
 ```
+
+Always give `start-session` a one-line `prompt` with the skill: it is the first message the user reads in that session, and a bare `/layer8:implement` tells them nothing about why it runs.
 
 ## Artifacts
 
