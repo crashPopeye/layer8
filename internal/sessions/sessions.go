@@ -60,6 +60,8 @@ type Manager struct {
 
 	lmu    sync.Mutex
 	limits map[[2]string]limit
+
+	recordMu sync.Mutex
 }
 
 // Event is one transcript entry as stored and streamed. Partial events have no id.

@@ -57,7 +57,9 @@ export type L8Event =
   | { type: "node"; data: { addrs: Addr[] } }
   | { type: "session"; data: { session: string; events: SessionEvent[] } }
   | { type: "ui"; data: UiCommand }
-  | { type: "toast"; data: { level: string; text: string } };
+  | { type: "toast"; data: { level: string; text: string } }
+  /** The live stream reconnected after a drop: events in between were missed. */
+  | { type: "resync" };
 
 export const eventTypes = ["node", "session", "ui", "toast"] as const;
 

@@ -34,7 +34,7 @@ export function useNode(addr: Addr, depth: Depth = 1): NodeState {
       );
     load();
     const off = client.subscribe((e) => {
-      if (e.type === "node" && e.data.addrs.includes(addr)) load();
+      if (e.type === "resync" || (e.type === "node" && e.data.addrs.includes(addr))) load();
     });
     return () => {
       live = false;
