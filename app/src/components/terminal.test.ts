@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { taskOf, setFocus } from "@/lib/focus";
-import { terminalTheme } from "./terminal";
+import { terminalFont, terminalTheme } from "./terminal";
 
 const css = (vars: Record<string, string>) => ({ getPropertyValue: (name: string) => ` ${vars[name] ?? ""}` });
 
@@ -18,4 +18,10 @@ it("themes the terminal from the app tokens, with a translucent hex primary as t
 it("keeps the task of a focused terminal", () => {
   setFocus("terminal:3f9a1c2e", "task:eng-482");
   expect(taskOf("terminal:3f9a1c2e")).toBe("task:eng-482");
+});
+
+it("puts Nerd Fonts before the app's monospace stack", () => {
+  const font = terminalFont("ui-monospace");
+  expect(font.startsWith('"MesloLGS NF"')).toBe(true);
+  expect(font.endsWith("ui-monospace")).toBe(true);
 });
