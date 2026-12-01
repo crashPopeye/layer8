@@ -333,7 +333,7 @@ export function Composer({
           )}
         </div>
       )}
-      {armed && !target && (
+      {armed && !target && !create && (
         <div className="flex px-3 pt-2">
           <span className="flex h-6 items-center gap-1.5 rounded-full border bg-muted/50 pr-1 pl-2 text-[11px]" title="Your message starts this workflow's first step">
             ⟳ {armed.workflow}
