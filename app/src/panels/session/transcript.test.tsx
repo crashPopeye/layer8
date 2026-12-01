@@ -4,6 +4,15 @@ import { ItemView } from "./transcript";
 
 afterEach(cleanup);
 
+it("shows which session sent a bare skill message and what the skill does", () => {
+  const openLauncher = vi.fn();
+  const item = { kind: "user" as const, key: "e1", text: "/layer8:plan", by: "session:8c014bce" };
+  render(<ItemView item={item} about="(layer8) Writes the plan." openLauncher={openLauncher} answer={vi.fn()} pending={new Set()} />);
+  expect(screen.getByText("(layer8) Writes the plan.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "from session:8c014bce" }));
+  expect(openLauncher).toHaveBeenCalledWith("session:8c014bce");
+});
+
 it("offers to send a queued message now", () => {
   const sendNow = vi.fn();
   const item = { kind: "user" as const, key: "e3", id: "m2", text: "Use a token bucket" };

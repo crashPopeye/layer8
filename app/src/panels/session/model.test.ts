@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editDiff, isQueued, reduceAll, toolLabel, toolSummary, type SessionEvent } from "./model";
+import { bareCommand, editDiff, isQueued, reduceAll, toolLabel, toolSummary, type SessionEvent } from "./model";
 
 const ev = (type: SessionEvent["type"], data: Record<string, unknown>, id?: number): SessionEvent => ({ id, type, data });
 const delta = (type: "text" | "thinking", text: string, parent?: string): SessionEvent => ({
@@ -85,5 +85,17 @@ describe("tool lines", () => {
     expect(d.lines.map((l) => l.kind + l.text)).toEqual(["ctxa", "ctxb", "delc", "addC", "ctxd"]);
     expect(editDiff("Write", { content: "x\ny" })).toMatchObject({ added: 2, deleted: 0 });
     expect(editDiff("Read", {})).toBeNull();
+  });
+});
+
+describe("commands", () => {
+  it("describes a message made of one slash command from the harness's command list", () => {
+    const t = reduceAll([
+      ev("user", { id: "m1", text: "/layer8:plan", by: "session:8c014bce" }, 1),
+      ev("system", { subtype: "commands_changed", commands: [{ name: "layer8:plan", description: "(layer8) Writes NN-plan-&lt;slug&gt;.md." }] }, 2),
+    ]);
+    expect(t.commands[bareCommand("/layer8:plan")!]).toBe("(layer8) Writes NN-plan-<slug>.md.");
+    expect(bareCommand("/layer8:plan fix the dock")).toBeNull();
+    expect(bareCommand("hello")).toBeNull();
   });
 });

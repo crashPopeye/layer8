@@ -7,7 +7,7 @@ import { useClient, useNode } from "@/lib/react";
 import type { Addr, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Composer } from "./composer";
-import { empty, isQueued, reduceAll, type SessionEvent, type Transcript } from "./model";
+import { bareCommand, empty, isQueued, reduceAll, type SessionEvent, type Transcript } from "./model";
 import { openSession } from "@/dock/Dock";
 import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
@@ -175,6 +175,15 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
     [client, node.addr],
   );
 
+  const openLauncher = useCallback(
+    async (addr: string) => {
+      const n = await client.getNode(addr as Addr, 0).catch(() => null);
+      if (n?.fields?.task) openSession(n.addr, n.fields.task as Addr);
+      else setMessage(`${addr} not found`);
+    },
+    [client],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
@@ -219,7 +228,16 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
             </Button>
           )}
           {items.map((it) => (
-            <ItemView key={it.key} item={it} queued={isQueued(it, status)} sendNow={sendNow} answer={answer} pending={pending} />
+            <ItemView
+              key={it.key}
+              item={it}
+              queued={isQueued(it, status)}
+              sendNow={sendNow}
+              answer={answer}
+              pending={pending}
+              about={it.kind === "user" ? t.commands[bareCommand(it.text) ?? ""] : undefined}
+              openLauncher={openLauncher}
+            />
           ))}
           {t.items.length === 0 && <p className="text-muted-foreground">No messages yet.</p>}
           {node.fields?.error ? <p className="my-2 text-bad">{String(node.fields.error)}</p> : null}
