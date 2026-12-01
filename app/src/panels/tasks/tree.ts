@@ -72,19 +72,7 @@ export function latest(sessions: Summary[]): Summary | undefined {
   return sessions.filter((s) => s.status !== "done").at(-1) ?? sessions.at(-1);
 }
 
-const taskMenu = new Set([
-  "start-session",
-  "create-subtask",
-  "open-terminal",
-  "open",
-  "next-step",
-  "stop-workflow",
-  "open-pr",
-  "refresh-pr",
-  "done",
-  "reopen",
-  "archive",
-]);
+const taskMenu = new Set(["done", "reopen", "archive"]);
 
 /** The actions worth a right-click on a node: tasks keep an allow-list, other kinds keep them all. */
 export function menuActions<A extends { name: string }>(addr: Addr, actions: A[]): A[] {

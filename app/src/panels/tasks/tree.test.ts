@@ -75,6 +75,6 @@ it("keeps only the allow-listed actions in a task's menu, in their order", () =>
   const actions = ["create-subtask", "done", "set-link", "add-comment", "advance", "commit", "archive", "stop-workflow"].map(
     (name) => ({ name, help: "" }),
   );
-  expect(menuActions("task:eng-482", actions).map((a) => a.name)).toEqual(["create-subtask", "done", "archive", "stop-workflow"]);
+  expect(menuActions("task:eng-482", actions).map((a) => a.name)).toEqual(["done", "archive"]);
   expect(menuActions("project:web-app", actions)).toEqual(actions);
 });
