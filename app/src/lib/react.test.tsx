@@ -8,11 +8,12 @@ it("useNode refetches when a node event names its address", async () => {
   const client = mockClient();
   const wrapper = ({ children }: { children: ReactNode }) => <ClientProvider client={client}>{children}</ClientProvider>;
   const { result } = renderHook(() => useNode("app"), { wrapper });
-  await waitFor(() => expect(result.current.node?.children).toEqual([]));
+  const projects = () => result.current.node?.children.filter((c) => c.kind === "project").map((c) => c.addr);
+  await waitFor(() => expect(projects()).toEqual([]));
 
   await act(() => client.doOps([{ target: "app", action: "add-project", args: { path: "/src/api" } }]));
 
-  await waitFor(() => expect(result.current.node?.children.map((c) => c.addr)).toEqual(["project:api"]));
+  await waitFor(() => expect(projects()).toEqual(["project:api"]));
 });
 
 it("useNode reports a missing node as an error", async () => {

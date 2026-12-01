@@ -9,26 +9,15 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { newSession, openSession, show } from "@/dock/Dock";
+import { show } from "@/dock/Dock";
 import { setFocus, taskOf, useFocus } from "@/lib/focus";
-import { useClient, useNode } from "@/lib/react";
+import { useClient } from "@/lib/react";
 import { pickFolder } from "@/lib/tauri";
 import type { Action, Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { dots, TaskCard } from "./card";
 import { liveStatus, rows, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
-
-const dots: Record<string, string> = {
-  active: "bg-primary",
-  running: "bg-primary shadow-[0_0_0_3px] shadow-primary/20",
-  waiting: "bg-wait",
-  queued: "border border-wait bg-transparent",
-  starting: "bg-primary",
-  idle: "bg-muted-foreground",
-  failed: "bg-bad",
-  done: "bg-ok",
-  archived: "border border-muted-foreground bg-transparent",
-};
 
 /** The actions a node offers right now, read when its menu opens. */
 function NodeActions({ addr }: { addr: Addr }) {
@@ -169,50 +158,19 @@ export function TasksPanel() {
         <TreeRow key={item.addr} item={item} depth={depth} open={!collapsed.has(item.addr)} onToggle={() => toggle(item.addr)} />
       ))}
       {tree.length === 0 && !error && <p className="px-2 text-muted-foreground">No projects yet. Add a git repository with +.</p>}
-      <Sessions tree={tree} />
+      <FocusedTask tree={tree} />
     </div>
   );
 }
 
-/** One session of the focused task: status, title, harness, model and cost. */
-function SessionRow({ addr, task }: { addr: Addr; task: Addr }) {
-  const { node } = useNode(addr, 0);
-  const focus = useFocus();
-  const f = node?.fields ?? {};
-  const cost = Number(f.costUsd ?? 0);
-  return (
-    <button
-      onClick={() => openSession(addr, task)}
-      className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted", focus === addr && "bg-muted")}
-    >
-      <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", dots[String(f.status ?? "")])} />
-      <span className="truncate">{node?.title ?? addr}</span>
-      <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
-        {[f.harness, f.model, cost > 0 && `$${cost.toFixed(2)}`].filter(Boolean).join(" · ")}
-      </span>
-    </button>
-  );
-}
-
-/** The sessions of the focused task, with a button for a new one. */
-function Sessions({ tree }: { tree: TreeItem[] }) {
+/** The card of the focused task. */
+function FocusedTask({ tree }: { tree: TreeItem[] }) {
   const task = taskOf(useFocus());
   const item = task ? walk(tree).find((i) => i.addr === task) : undefined;
-  if (!task || !item) return null;
+  if (!item) return null;
   return (
     <div className="mt-auto border-t pt-2">
-      <div className="flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
-        <span className="flex-1 truncate">Sessions in {item.title}</span>
-        {item.status !== "archived" && (
-          <Button variant="ghost" size="icon-xs" title="New session (⌘T)" onClick={() => newSession()}>
-            <Plus />
-          </Button>
-        )}
-      </div>
-      {item.sessions.map((s) => (
-        <SessionRow key={s.addr} addr={s.addr} task={task} />
-      ))}
-      {item.sessions.length === 0 && <p className="px-2 text-muted-foreground">No sessions yet.</p>}
+      <TaskCard key={item.addr} item={item} />
     </div>
   );
 }
