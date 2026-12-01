@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { arm } from "@/lib/armed";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
 import { Composer, subtaskName } from "./composer";
@@ -10,7 +11,10 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  arm("task:uploads", null);
+});
 
 it("names a sub-task from the first words of the prompt", () => {
   expect(subtaskName("Fix the flaky upload test, then push")).toBe("fix-the-flaky-upload");
@@ -63,4 +67,68 @@ it("sends now with ⌘⏎ while the session runs", async () => {
   fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter", metaKey: true });
 
   await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: session, action: "say", args: { text: "Use a token bucket", now: true } }]));
+});
+
+function uploads(...seed: { target: string; action: string; args?: unknown }[]) {
+  return mockClient([
+    { target: "app", action: "add-project", args: { path: "/src/api" } },
+    { target: "project:api", action: "create-task", args: { title: "Uploads", slug: "uploads" } },
+    ...seed,
+  ]);
+}
+
+it("starts the armed workflow with the first message, then disarms", async () => {
+  const client = uploads();
+  arm("task:uploads", { workflow: "quick-fix", autopilot: true });
+  const doOps = vi.spyOn(client, "doOps");
+  render(
+    <ClientProvider client={client}>
+      <Composer task="task:uploads" session={null} sessions={[]} />
+    </ClientProvider>,
+  );
+
+  expect(screen.getByText(/quick-fix · autopilot/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Retry failed uploads" } });
+  fireEvent.click(screen.getByTitle("Start session (⏎)"));
+
+  await waitFor(() => expect(screen.queryByText(/quick-fix/)).toBeNull());
+  expect(doOps.mock.calls).toEqual([
+    [[{ target: "task:uploads", action: "run-workflow", args: { workflow: "quick-fix", autopilot: true, prompt: "Retry failed uploads" } }]],
+  ]);
+});
+
+it("starts a plain session once the chip is dismissed", async () => {
+  const client = uploads();
+  arm("task:uploads", { workflow: "quick-fix", autopilot: false });
+  const doOps = vi.spyOn(client, "doOps");
+  render(
+    <ClientProvider client={client}>
+      <Composer task="task:uploads" session={null} sessions={[]} />
+    </ClientProvider>,
+  );
+
+  fireEvent.click(screen.getByTitle("Don't run this workflow"));
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Retry failed uploads" } });
+  fireEvent.click(screen.getByTitle("Start session (⏎)"));
+
+  await waitFor(() => expect(doOps.mock.calls.map(([[op]]) => op.action)).toEqual(["start-session"]));
+});
+
+it("ignores the armed workflow in a composer bound to a session", async () => {
+  const client = uploads({ target: "task:uploads", action: "start-session", args: { prompt: "Add rate limiting" } });
+  const session = (await client.getNode("task:uploads", 1)).children.find((c) => c.kind === "session")!.addr;
+  arm("task:uploads", { workflow: "quick-fix", autopilot: false });
+  const doOps = vi.spyOn(client, "doOps");
+  render(
+    <ClientProvider client={client}>
+      <Composer task="task:uploads" session={session} sessions={[]} />
+    </ClientProvider>,
+  );
+
+  expect(screen.queryByText(/quick-fix/)).toBeNull();
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Use a token bucket" } });
+  fireEvent.click(screen.getByTitle("Send (⏎)"));
+
+  await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: session, action: "say", args: { text: "Use a token bucket" } }]));
+  expect(doOps.mock.calls.some(([ops]) => ops.some((op) => op.action === "run-workflow"))).toBe(false);
 });

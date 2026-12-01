@@ -54,3 +54,10 @@ it("toggles the sidebar and the right panels", () => {
   fireEvent.click(screen.getByTitle("Show the sidebar"));
   expect(getChrome().sidebar).toBe(true);
 });
+
+it("has no workflow control", () => {
+  act(() => setFocus("task:a"));
+  show();
+  expect(screen.queryByLabelText(/workflow/i)).toBeNull();
+  expect(screen.queryByTitle(/Autopilot/)).toBeNull();
+});
