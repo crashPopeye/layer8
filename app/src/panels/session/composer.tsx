@@ -12,14 +12,14 @@ import {
 import { arm, useArmed } from "@/lib/armed";
 import type { UiSettings } from "@/lib/keymap";
 import { useClient, useNode } from "@/lib/react";
-import type { Addr, Client, Summary } from "@/lib/types";
+import type { Addr, Client, Result, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
 import { apply, rank, trigger, type MenuItem } from "./menu";
 import type { Image } from "./model";
 import { ModelControl, type Model, type Settings } from "./settings";
-import { newTab } from "@/dock/content";
+import { draftTab, newTab } from "@/dock/content";
 import { openSession } from "@/dock/Dock";
 import { BranchChip } from "./worktree";
 
@@ -73,8 +73,18 @@ export function subtaskName(prompt: string): string {
   return words.slice(0, 4).join("-") || "session";
 }
 
-/** Writes to a session of the task or starts a new one: ⏎ sends, ⌘⏎ sends now into a running turn, ⇧⏎ breaks the line, `/` and `@` complete, Esc twice interrupts. */
-export function Composer({ task, session, sessions }: { task: Addr; session: Addr | null; sessions: Summary[] }) {
+/** Writes to a session of the task or starts a new one: ⏎ sends, ⌘⏎ sends now into a running turn, ⇧⏎ breaks the line, `/` and `@` complete, Esc twice interrupts. With create, task is a project and the first message creates the task the session starts in. */
+export function Composer({
+  task,
+  session,
+  sessions,
+  create,
+}: {
+  task: Addr;
+  session: Addr | null;
+  sessions: Summary[];
+  create?: (body: string) => Promise<Result>;
+}) {
   const client = useClient();
   const { tree } = useTree();
   const [target, setTarget] = useState<Addr | null>(session);
@@ -102,6 +112,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
   const picker = useRef<HTMLInputElement>(null);
   const nextCaret = useRef<number | null>(null);
   const lastEsc = useRef(0);
+  const created = useRef<Result | null>(null);
 
   const f = live?.fields ?? {};
   const settings: Settings = live
@@ -109,6 +120,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
     : draft;
 
   useEffect(() => {
+    if (create) return setCaps({});
     let alive = true;
     capabilities(client, task, settings.harness).then((c) => alive && setCaps(c), () => alive && setCaps({}));
     return () => {
@@ -120,6 +132,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
   const open = t && t.start !== dismissed ? t : null;
   useEffect(() => {
     if (open?.char !== "@" || worktree) return;
+    if (create) return setWorktree([]);
     client.getJSON<{ files: string[] }>(`/api/files?task=${encodeURIComponent(task)}`).then(
       (r) => setWorktree(r.files),
       () => setWorktree([]),
@@ -196,7 +209,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
     let ok: boolean;
     if (target) ok = (await run(target, "say", now ? { ...say, now } : say)).ok;
     else {
-      const home = fresh ? await run(task, "create-subtask", { name: subtaskName(body) }) : { ok: true, addr: task };
+      const home = create ? await createOnce(body) : fresh ? await run(task, "create-subtask", { name: subtaskName(body) }) : { ok: true, addr: task };
       const attached = files.length > 0 || images.length > 0;
       const opts = Object.fromEntries(Object.entries(draft).filter(([, v]) => v));
       const started = !home.ok
@@ -206,13 +219,21 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
           : await run(home.addr, "start-session", attached ? { ...opts, title: body.split("\n")[0].slice(0, 60) || "Session" } : { ...opts, prompt: body });
       if (armed && started.ok) arm(task, null);
       ok = started.ok && (!attached || (await run(started.addr, "say", armed ? { ...say, text: "" } : say)).ok);
-      if (started.ok) openSession(started.addr, home.addr, session ? undefined : newTab(task).id);
+      if (started.ok) openSession(started.addr, home.addr, session ? undefined : create ? draftTab(task).id : newTab(task).id);
     }
     setBusy(false);
     if (!ok) return;
     edit("", 0);
     setImages([]);
     setFiles([]);
+  }
+
+  async function createOnce(body: string) {
+    if (created.current) return created.current;
+    const r = await create!(body);
+    if (!r.ok) setError(r.message ?? "create-task failed");
+    else created.current = r;
+    return r;
   }
 
   function interrupt() {
@@ -277,7 +298,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
     box.current?.focus();
   }
 
-  const harnesses = ((taskNode?.actions.find((a) => a.name === "start-session")?.args as any)?.properties?.harness?.enum ?? ["claude"]) as string[];
+  const harnesses = ((taskNode?.actions.find((a) => a.name === "start-session")?.args as any)?.properties?.harness?.enum ?? [draft.harness]) as string[];
   const running = !!live && ["running", "waiting"].includes(String(f.status));
   const empty = !text.trim() && !images.length && !files.length;
   const targetTitle = target ? (sessions.find((s) => s.addr === target)?.title ?? target) : "New session";
@@ -328,7 +349,14 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
         rows={1}
         value={text}
         aria-label="Message"
-        placeholder={target ? "Message the agent — / for skills, @ for files" : "Describe the task for a new session — / for skills, @ for files"}
+        autoFocus={!!create}
+        placeholder={
+          create
+            ? "Describe the task — sending creates it and starts the agent"
+            : target
+              ? "Message the agent — / for skills, @ for files"
+              : "Describe the task for a new session — / for skills, @ for files"
+        }
         onChange={(e) => edit(e.target.value, e.target.selectionStart)}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={onKeyDown}
@@ -376,37 +404,41 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
             e.target.value = "";
           }}
         />
-        <Button variant="ghost" size="icon-sm" className="size-7 text-muted-foreground" title="Mention a file or artifact (@)" onClick={mention}>
-          <AtSign className="size-4" />
-        </Button>
+        {!create && (
+          <Button variant="ghost" size="icon-sm" className="size-7 text-muted-foreground" title="Mention a file or artifact (@)" onClick={mention}>
+            <AtSign className="size-4" />
+          </Button>
+        )}
         <span className="mx-1 h-4 w-px bg-border" />
         <ModelControl settings={settings} models={caps?.models ?? []} harnesses={target ? [] : harnesses} onChange={change} />
-        {taskNode && (
+        {taskNode && !create && (
           <BranchChip task={taskNode} fresh={target ? null : fresh} onFresh={setFresh} onOpen={(where) => (where === "layer8" ? run(task, "open-terminal") : run(task, "open", { target: where }))} />
         )}
         <span className="ml-auto flex items-center gap-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                title="Send to"
-                className="flex h-7 max-w-44 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent"
-              >
-                <span className="truncate">{targetTitle}</span>
-                <ChevronDown className="size-3 shrink-0 opacity-60" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top">
-              <DropdownMenuRadioGroup value={target ?? ""} onValueChange={(v) => setTarget(v || null)}>
-                {sessions.map((s) => (
-                  <DropdownMenuRadioItem key={s.addr} value={s.addr}>
-                    {s.title}
-                  </DropdownMenuRadioItem>
-                ))}
-                <DropdownMenuRadioItem value="">New session</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {!create && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  title="Send to"
+                  className="flex h-7 max-w-44 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent"
+                >
+                  <span className="truncate">{targetTitle}</span>
+                  <ChevronDown className="size-3 shrink-0 opacity-60" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" side="top">
+                <DropdownMenuRadioGroup value={target ?? ""} onValueChange={(v) => setTarget(v || null)}>
+                  {sessions.map((s) => (
+                    <DropdownMenuRadioItem key={s.addr} value={s.addr}>
+                      {s.title}
+                    </DropdownMenuRadioItem>
+                  ))}
+                  <DropdownMenuRadioItem value="">New session</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           {running && (
             <Button variant="outline" size="icon-sm" className="size-7 rounded-full" title="Interrupt (Esc Esc)" onClick={interrupt}>
               <Square className="size-3 fill-current" />
@@ -417,7 +449,13 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
               <Zap className="size-3.5" />
             </Button>
           )}
-          <Button size="icon-sm" className="size-7 rounded-full" disabled={busy || empty} title={target ? "Send (⏎)" : "Start session (⏎)"} onClick={() => send()}>
+          <Button
+            size="icon-sm"
+            className="size-7 rounded-full"
+            disabled={busy || empty}
+            title={target ? "Send (⏎)" : create ? "Start task (⏎)" : "Start session (⏎)"}
+            onClick={() => send()}
+          >
             <ArrowUp className="size-4" />
           </Button>
         </span>

@@ -40,3 +40,24 @@ it("runs a workflow step by step, keeping each step's session", async () => {
   expect(wf.steps.map((s: any) => s.progress["task:fix"].state)).toEqual(["done", "running"]);
   expect(`session:${wf.steps[0].progress["task:fix"].session}`).toBe(started.addr);
 });
+
+it("generates distinct slugs for tasks with the same title and reports what archive archived", async () => {
+  const client = mockClient([{ target: "app", action: "add-project", args: { path: "/src/api" } }]);
+  const create = { target: "project:api", action: "create-task", args: { title: "Fix the bug in uploads" } };
+  const [a, b] = await client.doOps([create, create]);
+  expect(a.addr).toMatch(/^task:fix-the-bug-[a-z0-9]{4}$/);
+  expect(b.addr).toMatch(/^task:fix-the-bug-[a-z0-9]{4}$/);
+  expect(a.addr).not.toBe(b.addr);
+
+  await client.doOps([
+    { target: a.addr, action: "create-subtask", args: { name: "pr1" } },
+    { target: `${a.addr}/pr1`, action: "done" },
+  ]);
+  const [r] = await client.doOps([{ target: a.addr, action: "archive" }]);
+  expect(r.data).toEqual({
+    archived: [
+      { addr: a.addr, status: "active" },
+      { addr: `${a.addr}/pr1`, status: "done" },
+    ],
+  });
+});

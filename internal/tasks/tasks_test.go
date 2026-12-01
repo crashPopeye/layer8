@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -126,9 +127,19 @@ func TestTaskLifecycle(t *testing.T) {
 	if r := e.do("project:api-gateway", "create-task", `{"title":"again","slug":"eng-482"}`); r.OK || !strings.Contains(r.Message, "already exists") {
 		t.Fatalf("duplicate slug: %+v", r)
 	}
-	e.ok("project:api-gateway", "create-task", `{"title":"Fix: the bug!"}`)
-	if r := e.ok("project:api-gateway", "create-task", `{"title":"fix the bug"}`); r.Addr != "task:fix-the-bug-2" {
-		t.Fatalf("derived slug = %q", r.Addr)
+	generated := []struct{ title, re string }{
+		{"Fix: the bug!", `^task:fix-the-bug-[a-z0-9]{4}$`},
+		{"fix the bug", `^task:fix-the-bug-[a-z0-9]{4}$`},
+		{"Supercalifragilistic expialidocious words", `^task:supercalifragilistic-exp-[a-z0-9]{4}$`},
+		{"!!!", `^task:task-[a-z0-9]{4}$`},
+	}
+	seen := map[tree.Addr]bool{}
+	for _, g := range generated {
+		r := e.ok("project:api-gateway", "create-task", `{"title":"`+g.title+`"}`)
+		if !regexp.MustCompile(g.re).MatchString(string(r.Addr)) || seen[r.Addr] {
+			t.Fatalf("generated slug for %q = %q", g.title, r.Addr)
+		}
+		seen[r.Addr] = true
 	}
 
 	git(t, wt, "commit", "-q", "--allow-empty", "-m", "root work")
@@ -166,6 +177,9 @@ func TestTaskLifecycle(t *testing.T) {
 	if !strings.Contains(r.Message, "archived 3 task(s)") {
 		t.Fatalf("archive = %q", r.Message)
 	}
+	if got, _ := json.Marshal(r.Data); string(got) != `{"archived":[{"addr":"task:eng-482","status":"active"},{"addr":"task:eng-482/pr1-store","status":"done"},{"addr":"task:eng-482/pr2-middleware","status":"active"}]}` {
+		t.Fatalf("archive data = %s", got)
+	}
 	for _, dir := range []string{wt, t1.Worktree} {
 		if _, err := os.Stat(dir); !os.IsNotExist(err) {
 			t.Fatalf("worktree %s still on disk", dir)
@@ -182,7 +196,7 @@ func TestTaskLifecycle(t *testing.T) {
 	if git(t, wt, "rev-parse", "--abbrev-ref", "HEAD") != "eng-482" || e.get("task:eng-482").Fields["status"] != "active" {
 		t.Fatal("reopen did not restore the worktree")
 	}
-	if r := e.do("project:api-gateway", "remove", ""); r.OK || !strings.Contains(r.Message, "still has 5 tasks") {
+	if r := e.do("project:api-gateway", "remove", ""); r.OK || !strings.Contains(r.Message, "still has 7 tasks") {
 		t.Fatalf("remove project with tasks: %+v", r)
 	}
 }

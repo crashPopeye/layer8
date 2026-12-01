@@ -42,7 +42,7 @@ A task is one piece of work. Creating one (`create-task title=…`) makes:
 
 | What | Default | Override with |
 |---|---|---|
-| a slug, used in the address and folders | derived from the title, e.g. `fix-invoice-rounding` | `slug` |
+| a slug, used in the address and folders | up to three title words and four random characters, e.g. `fix-invoice-rounding-x7q2` | `slug` |
 | a branch | the slug | `branch` |
 | a base branch | the project's default branch | `base` |
 | a worktree | `~/.layer8/worktrees/<project>/<slug>/` | — |

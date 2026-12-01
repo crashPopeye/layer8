@@ -6,9 +6,9 @@ import type { Addr } from "@/lib/types";
 export const inspectorTools = ["artifacts", "changes", "pr", "files"];
 
 /** The kinds of content tab the center workspace opens, each with its own component. */
-export type Kind = "session" | "new" | "artifact" | "diff" | "terminal";
+export type Kind = "session" | "new" | "draft" | "artifact" | "diff" | "terminal";
 
-/** What a content tab carries: the task it belongs to and, for a diff, the file to scroll to. */
+/** What a content tab carries: the node it belongs to (a task, or the project of a draft) and, for a diff, the file to scroll to. */
 export interface Params {
   task: Addr;
   file?: string;
@@ -28,6 +28,9 @@ export const sessionTab = (session: Addr, task: Addr): Content => ({ id: session
 /** The new-session tab of a task. */
 export const newTab = (task: Addr): Content => ({ id: `new:${task}`, kind: "new", params: { task } });
 
+/** The draft tab of a new task in a project, created when its first message is sent. */
+export const draftTab = (project: Addr): Content => ({ id: `draft:${project}`, kind: "draft", params: { task: project } });
+
 /** The tab of an artifact. */
 export const artifactTab = (artifact: Addr, task: Addr): Content => ({ id: artifact, kind: "artifact", params: { task } });
 
@@ -44,10 +47,10 @@ export const diffTab = (task: Addr, file?: string): Content => ({
 /** Returns the kind of the content tab with this id, or null for a tool panel. */
 export function kindOf(id: string): Kind | null {
   const kind = id.includes(":") ? id.slice(0, id.indexOf(":")) : "";
-  return ["session", "new", "artifact", "diff", "terminal"].includes(kind) ? (kind as Kind) : null;
+  return ["session", "new", "draft", "artifact", "diff", "terminal"].includes(kind) ? (kind as Kind) : null;
 }
 
-/** Returns the node the window focuses while a tab is active: the session, artifact or terminal itself, else its task. */
+/** Returns the node the window focuses while a tab is active: the session, artifact or terminal itself, else its task, or a draft's project. */
 export function focusOf(id: string, params: Partial<Params> | undefined): Addr | null {
   const kind = kindOf(id);
   if (kind === "session" || kind === "artifact" || kind === "terminal") return id;

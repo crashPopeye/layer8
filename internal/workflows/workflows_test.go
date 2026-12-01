@@ -88,7 +88,7 @@ func build(t *testing.T, real bool) *env {
 	}
 	e.svc = workflows.Register(e.tree, db, workflows.Options{Dir: e.dir})
 	e.ok("user", "app", "add-project", `{"path":"`+repo+`"}`)
-	e.ok("user", "project:api", "create-task", `{"title":"feat"}`)
+	e.ok("user", "project:api", "create-task", `{"title":"feat","slug":"feat"}`)
 	return e
 }
 

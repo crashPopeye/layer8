@@ -1,6 +1,5 @@
 import { Archive, ChevronDown, ChevronRight, FolderGit2, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { openAction } from "@/components/action-form";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -9,9 +8,10 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { show } from "@/dock/Dock";
+import { newDraft, show } from "@/dock/Dock";
 import { setFocus, taskOf, useFocus } from "@/lib/focus";
 import { useClient } from "@/lib/react";
+import { runAction } from "@/lib/run-action";
 import { pickFolder } from "@/lib/tauri";
 import type { Action, Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,7 @@ function NodeActions({ addr }: { addr: Addr }) {
       {actions === null && <ContextMenuItem disabled>Loading…</ContextMenuItem>}
       {actions?.length === 0 && <ContextMenuItem disabled>No actions</ContextMenuItem>}
       {actions?.map((a) => (
-        <ContextMenuItem key={a.name} title={a.help} onSelect={() => openAction(addr, a.name)}>
+        <ContextMenuItem key={a.name} title={a.help} onSelect={() => runAction(client, addr, a)}>
           {a.name}
         </ContextMenuItem>
       ))}
@@ -90,7 +90,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
                 className="opacity-0 group-hover:opacity-100"
                 onClick={(e) => {
                   e.stopPropagation();
-                  openAction(item.addr, "create-task");
+                  newDraft(item.addr);
                 }}
               >
                 <Plus />

@@ -52,8 +52,8 @@ it("runs an action from the dialog and focuses the node it creates", async () =>
   fireEvent.change(screen.getAllByRole("textbox")[0], { target: { value: "Spike: S3 multipart" } });
   fireEvent.click(screen.getByRole("button", { name: "create-task" }));
 
-  await waitFor(() => expect(getFocus()).toBe("task:spike-s3-multipart"));
-  expect((await client.getNode("task:spike-s3-multipart")).fields).toMatchObject({
+  await waitFor(() => expect(getFocus()).toMatch(/^task:spike-s3-multipart-[a-z0-9]{4}$/));
+  expect((await client.getNode(getFocus())).fields).toMatchObject({
     base: "develop",
     project: "project:api-gateway",
   });

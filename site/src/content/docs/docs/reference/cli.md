@@ -44,7 +44,7 @@ The [Getting started](../start/quick-start.md) walkthrough, from the terminal:
 ```sh
 cd ~/code/billing-api
 layer8 do app add-project path=$PWD
-layer8 do project:billing-api create-task title="Fix invoice rounding"
+layer8 do project:billing-api create-task title="Fix invoice rounding" slug=fix-invoice-rounding
 layer8 do task:fix-invoice-rounding run-workflow workflow=quick-fix
 layer8 do task:fix-invoice-rounding next-step
 ```

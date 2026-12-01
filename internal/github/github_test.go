@@ -110,7 +110,7 @@ func (e *env) commit(task tree.Addr) {
 
 func TestOpenPRStackedWithArtifactBody(t *testing.T) {
 	e := setup(t)
-	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit"})
+	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
 	e.OK("task:rate-limit", "create-subtask", map[string]any{"name": "pr2"})
 	e.OK("artifact:rate-limit/pr-description.md", "write", map[string]any{"content": "## Why\nUploads are abused.\n"})
 	if testkit.Has(e.Get("task:rate-limit/pr2"), "open-pr") {
@@ -155,7 +155,7 @@ func TestOpenPRStackedWithArtifactBody(t *testing.T) {
 
 func TestOpenPRLinksExisting(t *testing.T) {
 	e := setup(t)
-	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit"})
+	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
 	e.commit("task:rate-limit")
 	e.gh.open["rate-limit"] = 3
 	res := e.OK("task:rate-limit", "open-pr", nil)
@@ -166,7 +166,7 @@ func TestOpenPRLinksExisting(t *testing.T) {
 
 func TestRefreshOpenPublishesChanges(t *testing.T) {
 	e := setup(t)
-	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit"})
+	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
 	e.commit("task:rate-limit")
 	e.OK("task:rate-limit", "open-pr", nil)
 
