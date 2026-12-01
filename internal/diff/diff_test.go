@@ -23,7 +23,7 @@ func setup(t *testing.T) (*testkit.Env, string) {
 		"c.txt":      "keep me\nas I am\n",
 		".gitignore": "*.log\n",
 	}, func(e *testkit.Env) { diff.Register(e.Tree) })
-	res := e.OK("project:api", "create-task", map[string]any{"title": "Rate limit"})
+	res := e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
 	return e, res.Data.(map[string]string)["worktree"]
 }
 

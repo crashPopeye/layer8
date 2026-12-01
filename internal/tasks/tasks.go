@@ -4,6 +4,7 @@ package tasks
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -261,7 +262,7 @@ func (s *Service) createTask(ctx context.Context, n tree.Node, args json.RawMess
 	slug := slugify(a.Slug)
 	if a.Slug == "" {
 		var err error
-		if slug, err = s.freeSlug(ctx, slugify(a.Title)); err != nil {
+		if slug, err = s.newSlug(ctx, a.Title); err != nil {
 			return tree.Result{}, err
 		}
 	}
@@ -323,18 +324,21 @@ func (s *Service) create(ctx context.Context, nt newTask) (tree.Result, error) {
 	}, nil
 }
 
-// freeSlug returns base, or base-2, base-3… when taken.
-func (s *Service) freeSlug(ctx context.Context, base string) (string, error) {
-	for i := 1; ; i++ {
-		slug := base
-		if i > 1 {
-			slug = fmt.Sprintf("%s-%d", base, i)
-		}
+// newSlug returns a short unique slug for a task titled title: its first words and four random characters.
+func (s *Service) newSlug(ctx context.Context, title string) (string, error) {
+	words := strings.SplitN(slugify(title), "-", 4)
+	prefix := strings.Join(words[:min(len(words), 3)], "-")
+	if len(prefix) > 24 {
+		prefix = strings.TrimRight(prefix[:24], "-")
+	}
+	for range 8 {
+		slug := prefix + "-" + strings.ToLower(rand.Text()[:4])
 		var n int
 		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM tasks WHERE slug = ?`, slug).Scan(&n); err != nil || n == 0 {
 			return slug, err
 		}
 	}
+	return "", fmt.Errorf("no free slug for %q", title)
 }
 
 // slugify lowercases s and joins its runs of letters and digits with single dashes, at most 48 bytes.
@@ -395,12 +399,18 @@ func (s *Service) archive(ctx context.Context, n tree.Node, _ json.RawMessage, _
 	if err != nil {
 		return tree.Result{}, err
 	}
+	type archived struct {
+		Addr   tree.Addr `json:"addr"`
+		Status string    `json:"status"`
+	}
+	var done []archived
 	changed := []tree.Addr{t.parent()}
 	defer func() { s.tree.Changed(changed...) }()
 	for _, sub := range slices.Backward(list) {
 		if sub.Status == "archived" {
 			continue
 		}
+		done = slices.Insert(done, 0, archived{sub.Addr(), sub.Status})
 		if _, err := os.Stat(sub.Worktree); err == nil {
 			if err := gitx.RemoveWorktree(ctx, sub.ProjectPath, sub.Worktree); err != nil {
 				return tree.Result{}, err
@@ -411,7 +421,10 @@ func (s *Service) archive(ctx context.Context, n tree.Node, _ json.RawMessage, _
 		}
 		changed = append(changed, sub.Addr())
 	}
-	return tree.Result{Message: fmt.Sprintf("archived %d task(s); branches and artifacts kept", len(changed)-1)}, nil
+	return tree.Result{
+		Message: fmt.Sprintf("archived %d task(s); branches and artifacts kept", len(done)),
+		Data:    map[string][]archived{"archived": done},
+	}, nil
 }
 
 func (s *Service) open(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
