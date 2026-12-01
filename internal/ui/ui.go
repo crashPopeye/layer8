@@ -79,7 +79,7 @@ func (s *Service) get(_ context.Context, a tree.Addr) (tree.Node, error) {
 	case "plugins":
 		fields, err = s.pluginFields()
 	case "settings":
-		fields = map[string]any{"defaults": st.Settings.Defaults, "keys": st.Settings.Keys}
+		fields = map[string]any{"defaults": st.Settings.Defaults, "keys": st.Settings.Keys, "statusBar": st.Settings.StatusBar}
 	default:
 		return tree.Node{}, fmt.Errorf("%w: %s", tree.ErrNotFound, a)
 	}

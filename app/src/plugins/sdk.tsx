@@ -12,6 +12,7 @@ import { openUrl } from "@/lib/tauri";
 import { token } from "@/lib/theme";
 import type { Addr, Client, Depth, Node, Op, Result } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { registerSegment } from "@/shell/statusbar/registry";
 import { toast } from "@/shell/Toasts";
 
 function Badge({ className, ...props }: React.ComponentProps<"span">) {
@@ -36,6 +37,12 @@ export interface PluginPanel {
   defaultPosition?: Slot;
 }
 
+export interface PluginSegment {
+  id: string;
+  title: string;
+  component: React.FunctionComponent;
+}
+
 export interface PluginCommand {
   id: string;
   title: string;
@@ -57,6 +64,7 @@ export interface SDK {
   useFocus(): Addr;
   registerPanel(p: PluginPanel): void;
   registerCommand(c: PluginCommand): void;
+  registerSegment(s: PluginSegment): void;
   openPanel(id: string): void;
   openUrl(url: string): void;
   notify(text: string, level?: string): void;
@@ -105,6 +113,9 @@ export function createSandbox(name: string, client: Client): Sandbox {
       registerCommand(c) {
         cleanups.push(registerCommand({ ...c, plugin: name }));
         box.commands.push(c.id);
+      },
+      registerSegment(s) {
+        cleanups.push(registerSegment({ ...s, id: `${name}:${s.id}`, plugin: name }));
       },
       openPanel: (id) => openPanel(id),
       openUrl,

@@ -4,15 +4,24 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/crashPopeye/layer8/internal/tree"
 )
 
 // Settings are the user's preferences: Defaults for new sessions (harness, model, effort, permissionMode)
 // and Keys, the key bound to a window command when it differs from the built-in one.
+// StatusBar is the ids of the segments shown on each side of the window's status bar, in order.
+type StatusBar struct {
+	Left  []string `json:"left"`
+	Right []string `json:"right"`
+}
+
 type Settings struct {
-	Defaults map[string]string `json:"defaults,omitempty"`
-	Keys     map[string]string `json:"keys,omitempty"`
+	Defaults  map[string]string `json:"defaults,omitempty"`
+	Keys      map[string]string `json:"keys,omitempty"`
+	StatusBar *StatusBar        `json:"statusBar,omitempty"`
 }
 
 func (s *Service) settingsActions() []tree.Action {
@@ -24,6 +33,9 @@ func (s *Service) settingsActions() []tree.Action {
 		{Name: "bind", Help: "Bind a window command to a key such as ⌘⇧N; an empty key restores the built-in one", When: when, Run: s.bind,
 			Args: json.RawMessage(`{"type":"object","required":["command","key"],"properties":{
 				"command":{"type":"string","description":"Command id, such as new-task"},"key":{"type":"string"}}}`)},
+		{Name: "set-status-bar", Help: "Set the status bar segments shown on each side, in order; omit both sides to restore the default layout", When: when, Run: s.setStatusBar,
+			Args: json.RawMessage(`{"type":"object","properties":{
+				"left":{"type":"array","items":{"type":"string"}},"right":{"type":"array","items":{"type":"string"}}}}`)},
 	}
 }
 
@@ -55,6 +67,39 @@ func (s *Service) bind(_ context.Context, _ tree.Node, args json.RawMessage, _ t
 }
 
 // merge sets every key of patch in m, deleting those patched to an empty value.
+func (s *Service) setStatusBar(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	a, err := decode[struct{ Left, Right *[]string }](args)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	var bar *StatusBar
+	if a.Left != nil || a.Right != nil {
+		bar = &StatusBar{Left: orEmpty(a.Left), Right: orEmpty(a.Right)}
+		seen := map[string]bool{}
+		for _, id := range slices.Concat(bar.Left, bar.Right) {
+			if id == "" {
+				return tree.Result{}, errors.New("segment id is empty")
+			}
+			if seen[id] {
+				return tree.Result{}, fmt.Errorf("segment %q is listed twice", id)
+			}
+			seen[id] = true
+		}
+	}
+	err = s.update(func(st *state) error {
+		st.Settings.StatusBar = bar
+		return nil
+	})
+	return tree.Result{Message: "status bar updated"}, err
+}
+
+func orEmpty(ids *[]string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return *ids
+}
+
 func merge(m, patch map[string]string) map[string]string {
 	if m == nil {
 		m = map[string]string{}

@@ -282,12 +282,49 @@ func TestSettings(t *testing.T) {
 	e.fails("ui:settings", "bind", `{"command":"","key":"⌘P"}`, "command is required")
 
 	b, _ := json.Marshal(e.fields("ui:settings"))
-	want := `{"defaults":{"harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"}}`
+	want := `{"defaults":{"harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"},"statusBar":null}`
 	if string(b) != want {
 		t.Fatalf("settings = %s, want %s", b, want)
 	}
 	data, _ := os.ReadFile(filepath.Join(e.home, "ui.json"))
-	if !strings.Contains(string(data), `"new-task": "⌘⇧M"`) {
+	if !strings.Contains(string(data), `"new-task": "⌘⇧M"`) || strings.Contains(string(data), "statusBar") {
 		t.Fatalf("ui.json = %s", data)
+	}
+}
+
+func TestStatusBar(t *testing.T) {
+	e := newEnv(t)
+	statusBar := func() string {
+		b, _ := json.Marshal(e.fields("ui:settings")["statusBar"])
+		return string(b)
+	}
+	uiJSON := func() string {
+		data, _ := os.ReadFile(filepath.Join(e.home, "ui.json"))
+		return string(data)
+	}
+
+	e.ok("ui:settings", "set-status-bar", `{"left":["branch"],"right":["usage"]}`)
+	if got := statusBar(); got != `{"left":["branch"],"right":["usage"]}` {
+		t.Fatalf("statusBar = %s", got)
+	}
+	if !strings.Contains(uiJSON(), `"statusBar"`) || !strings.Contains(uiJSON(), `"branch"`) {
+		t.Fatalf("ui.json = %s", uiJSON())
+	}
+
+	e.ok("ui:settings", "set-status-bar", `{"right":["clock"]}`)
+	if got := statusBar(); got != `{"left":[],"right":["clock"]}` {
+		t.Fatalf("statusBar = %s", got)
+	}
+
+	e.fails("ui:settings", "set-status-bar", `{"left":["clock"],"right":["clock"]}`, `segment "clock" is listed twice`)
+	e.fails("ui:settings", "set-status-bar", `{"left":[""]}`, "segment id is empty")
+	e.fails("ui:settings", "set-status-bar", `{"centre":["clock"]}`, "not a known argument")
+
+	e.ok("ui:settings", "set-status-bar", `{}`)
+	if got := statusBar(); got != "null" {
+		t.Fatalf("statusBar after reset = %s", got)
+	}
+	if strings.Contains(uiJSON(), "statusBar") {
+		t.Fatalf("ui.json after reset = %s", uiJSON())
 	}
 }
