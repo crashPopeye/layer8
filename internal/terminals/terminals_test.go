@@ -78,7 +78,7 @@ func TestOpenAttachReplayExitClose(t *testing.T) {
 }
 
 func TestOpenSetsUTF8Locale(t *testing.T) {
-	for _, tc := range []struct{ lang, want string }{{"", "en_US.UTF-8"}, {"fr_FR.UTF-8", "fr_FR.UTF-8"}} {
+	for _, tc := range []struct{ lang, want string }{{"", "en_US.UTF-8"}, {"C.UTF-8", "C.UTF-8"}} {
 		t.Run(tc.want, func(t *testing.T) {
 			for _, k := range []string{"LANG", "LC_ALL", "LC_CTYPE"} {
 				t.Setenv(k, "")
