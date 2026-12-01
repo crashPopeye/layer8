@@ -14,9 +14,11 @@ A macOS desktop app for running coding agents on real work. Add a git repository
 
 Needs macOS, `git`, and `claude` and/or `codex` on your login shell's `PATH`.
 
-1. Download `layer8_<version>_universal.dmg` from the [latest release](https://github.com/crashPopeye/layer8/releases/latest).
-2. Drag **layer8** into **Applications**.
-3. Clear the quarantine flag once, then open it: `xattr -dr com.apple.quarantine /Applications/layer8.app`
+```sh
+curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh
+```
+
+It downloads the latest release into `/Applications` and opens it. Prefer the DMG? See [Install](site/src/content/docs/docs/start/install.md).
 
 A GitHub login (`gh auth login`) is only needed to open pull requests and read CI. Details in [Install](site/src/content/docs/docs/start/install.md).
 

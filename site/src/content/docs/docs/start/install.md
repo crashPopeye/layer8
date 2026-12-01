@@ -3,7 +3,7 @@ title: Install
 description: Prerequisites, the DMG, Gatekeeper, the CLI, what needs GitHub, updates and uninstall.
 ---
 
-Download the DMG from the [latest release](https://github.com/crashPopeye/layer8/releases/latest), drag layer8 into Applications, and clear the quarantine flag once. layer8 runs on macOS (one universal build for Apple Silicon and Intel) and needs `git` plus at least one agent CLI. A GitHub login is only needed to open pull requests.
+Run `curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh` in a Terminal. layer8 runs on macOS (one universal build for Apple Silicon and Intel) and needs `git` plus at least one agent CLI. A GitHub login is only needed to open pull requests.
 
 ## Prerequisites
 
@@ -16,15 +16,25 @@ Download the DMG from the [latest release](https://github.com/crashPopeye/layer8
 
 The daemon finds `claude`, `codex` and `gh` on your **login shell's `PATH`** (it reads `$SHELL -ilc env`), so whatever works in a new Terminal window works in layer8.
 
+## One-line install
+
+```sh
+curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh
+```
+
+The [script](https://crashpopeye.github.io/layer8/install.sh) downloads the latest release into `/Applications/layer8.app` and opens it. Run it again to reinstall. Files fetched with `curl` are not quarantined, so Gatekeeper doesn't block the first launch.
+
+The first launch installs the background daemon `layer8d` as the launchd agent `dev.layer8.daemon`, listening on `127.0.0.1:7979`, so sessions keep running when the window is closed.
+
 ## Install from the DMG
 
 1. Download `layer8_<version>_universal.dmg` (for example `layer8_1.0.0_universal.dmg`) from the [latest release](https://github.com/crashPopeye/layer8/releases/latest).
 2. Open the DMG and drag **layer8** into **Applications**.
-3. Open layer8. The first launch installs the background daemon `layer8d` as the launchd agent `dev.layer8.daemon`, listening on `127.0.0.1:7979`, so sessions keep running when the window is closed.
+3. Open layer8.
 
 ### "layer8 is damaged" or "cannot be opened"
 
-Releases are ad-hoc signed, not notarised by Apple, so Gatekeeper blocks the downloaded copy. Clear the quarantine flag once:
+Releases are ad-hoc signed, not notarised by Apple, so Gatekeeper blocks a copy downloaded with a browser. Use the one-line install, or clear the quarantine flag once:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/layer8.app
