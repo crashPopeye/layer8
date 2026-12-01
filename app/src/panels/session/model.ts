@@ -42,9 +42,11 @@ export interface Transcript {
   paths: Record<string, string[]>;
   lastId: number;
   partials: number;
+  /** Slash-command descriptions by name, as the harness listed them. */
+  commands: Record<string, string>;
 }
 
-export const empty: Transcript = { items: [], paths: {}, lastId: 0, partials: 0 };
+export const empty: Transcript = { items: [], paths: {}, lastId: 0, partials: 0, commands: {} };
 
 function update(items: Item[], path: string[], fn: (list: Item[]) => Item[]): Item[] {
   if (!path.length) return fn(items);
@@ -116,6 +118,9 @@ export function reduce(t: Transcript, e: SessionEvent): Transcript {
     }
     case "user":
       return edit((list) => [...list, { kind: "user", key, id: d.id, text: d.text ?? "", files: d.files, images: d.images, by: d.by }], []);
+    case "system":
+      if (!Array.isArray(d.commands)) return t;
+      return { ...t, commands: { ...t.commands, ...Object.fromEntries(d.commands.map((c: any) => [c.name, decodeEntities(c.description ?? "")])) } };
     case "delivered":
       return edit((list) => list.map((it) => (it.kind === "user" && it.id === d.id ? { ...it, delivered: true } : it)), []);
     case "result":
@@ -125,6 +130,8 @@ export function reduce(t: Transcript, e: SessionEvent): Transcript {
   }
   return t;
 }
+
+const decodeEntities = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 function settle(list: Item[]): Item[] {
   return list.map((it) => ((it.kind === "text" || it.kind === "thinking") && it.streaming ? { ...it, streaming: false } : it));
@@ -143,6 +150,11 @@ export function resultText(content: unknown): string {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return content == null ? "" : JSON.stringify(content, null, 2);
   return content.map((b) => (b?.type === "text" ? b.text : b?.type === "image" ? "[image]" : JSON.stringify(b))).join("\n");
+}
+
+/** The command a message is made of alone, `/layer8:implement` → `layer8:implement`, or null. */
+export function bareCommand(text: string): string | null {
+  return /^\/([\w:.-]+)$/.exec(text.trim())?.[1] ?? null;
 }
 
 /** Turns `mcp__server__tool` into `server · tool`. */

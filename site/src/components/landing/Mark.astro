@@ -1,0 +1,81 @@
+---
+/** The layer8 mark: two rounded squares joined by the two bridges of the missing layer. */
+interface Props {
+	size?: number;
+	animated?: boolean;
+}
+
+const { size = 24, animated = false } = Astro.props;
+---
+
+<svg
+	class:list={['mark', { animated }]}
+	viewBox="0 0 100 194"
+	width={(size * 100) / 194}
+	height={size}
+	role="img"
+	aria-label="layer8"
+>
+	<rect class="square top" width="100" height="89" rx="18"></rect>
+	<rect class="bridge left" x="21" y="89" width="7" height="16"></rect>
+	<rect class="bridge right" x="72" y="89" width="7" height="16"></rect>
+	<rect class="square bottom" y="105" width="100" height="89" rx="18"></rect>
+</svg>
+
+<style>
+	.mark {
+		overflow: visible;
+		flex: none;
+	}
+
+	.square {
+		fill: var(--fg);
+	}
+
+	.bridge {
+		fill: var(--primary);
+		transform-box: fill-box;
+		transform-origin: center;
+	}
+
+	.animated .square {
+		animation: settle 1.1s var(--ease) both;
+	}
+
+	.animated .top {
+		--from: -26px;
+	}
+
+	.animated .bottom {
+		--from: 26px;
+	}
+
+	.animated .bridge {
+		animation:
+			draw 0.6s var(--ease) 0.9s both,
+			glow 3.2s ease-in-out 1.6s infinite;
+	}
+
+	.animated .right {
+		animation-delay: 1.05s, 1.75s;
+	}
+
+	@keyframes settle {
+		from {
+			opacity: 0;
+			transform: translateY(var(--from));
+		}
+	}
+
+	@keyframes draw {
+		from {
+			transform: scaleY(0);
+		}
+	}
+
+	@keyframes glow {
+		50% {
+			filter: drop-shadow(0 0 6px var(--primary)) drop-shadow(0 0 14px var(--primary));
+		}
+	}
+</style>

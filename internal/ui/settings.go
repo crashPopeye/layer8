@@ -27,6 +27,12 @@ func (s *Service) settingsActions() []tree.Action {
 	}
 }
 
+// Defaults returns what new sessions start with, from the user's settings.
+func (s *Service) Defaults() map[string]string {
+	st, _ := s.load()
+	return st.Settings.Defaults
+}
+
 func (s *Service) setDefaults(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
 	patch, err := decode[map[string]string](args)
 	if err != nil {

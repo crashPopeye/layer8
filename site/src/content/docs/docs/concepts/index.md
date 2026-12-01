@@ -1,7 +1,7 @@
 ---
 title: Concepts
+description: The node tree, projects, tasks and sub-tasks, worktrees, artifacts, sessions, approvals and comments.
 ---
-# Concepts
 
 Everything in layer8 is a **node** in one tree: the app holds projects, projects hold tasks, tasks hold sub-tasks and sessions. Each task has its own branch and worktree, and a whole task tree shares one artifacts folder. Every node lists the actions you can take on it right now, and the window, the CLI and the agents all act through those same actions.
 
@@ -30,7 +30,7 @@ flowchart TD
 | `comment:<id8>` | a comment to the agent | `resolve`, `reopen`, `edit`, `delete` |
 | `here` | from inside a session: the session's own task | everything the task offers |
 
-Read any node with `layer8 get <address>`; the output ends with the actions valid now. See [CLI](cli.md).
+Read any node with `layer8 get <address>`; the output ends with the actions valid now. See [CLI](../reference/cli.md).
 
 ## Projects
 
@@ -75,7 +75,7 @@ Every session gets the layer8 MCP server, so the agent can read `layer8://here` 
 
 ## Approvals
 
-When an agent wants to run a tool its permission mode doesn't allow, the session goes to `waiting` and shows **Allow**, **Always** and **Deny** (keys A and D). Only you can answer, never an agent. By default the agent's own layer8 `do` calls need approval too; set `autoApproveDo: true` in [`config.json`](configuration.md) to let them through.
+When an agent wants to run a tool its permission mode doesn't allow, the session goes to `waiting` and shows **Allow**, **Always** and **Deny** (keys A and D). Only you can answer, never an agent. By default the agent's own layer8 `do` calls need approval too; set `autoApproveDo: true` in [`config.json`](../reference/configuration.md) to let them through.
 
 ## Diff, commit, push, pull request
 
@@ -93,6 +93,4 @@ You can comment on a passage of an artifact or a line of the diff (`add-comment`
 
 ## Workflows
 
-A workflow is a named list of skills that run one after another as sessions on a task. See [Workflows & skills](workflows.md).
-
-[← Getting started](getting-started.md) · [Workflows & skills →](workflows.md)
+A workflow is a named list of skills that run one after another as sessions on a task. See [Workflows & skills](../guides/workflows.md).

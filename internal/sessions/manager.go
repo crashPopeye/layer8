@@ -282,13 +282,15 @@ func (m *Manager) changed(id8 string) {
 	m.tree.Changed(addr(id8), tasks.AddrOf(slug))
 }
 
-// record stores a transcript event and streams it.
+// record stores a transcript event and streams it, publishing events in id order.
 func (m *Manager) record(id8 string, typ harness.EventType, data map[string]any) {
 	raw, err := json.Marshal(data)
 	if err != nil {
 		raw, _ = json.Marshal(map[string]any{"marshalError": err.Error()})
 	}
 	at := time.Now().UTC().Format(time.RFC3339Nano)
+	m.recordMu.Lock()
+	defer m.recordMu.Unlock()
 	res, err := m.db.Exec(`INSERT INTO session_events (session_id, type, at, data) VALUES ((SELECT id FROM sessions WHERE id8 = ?), ?, ?, ?)`, id8, typ, at, raw)
 	if err != nil {
 		slog.Warn("session event insert failed", "session", id8, "err", err)

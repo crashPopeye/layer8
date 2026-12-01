@@ -85,21 +85,25 @@ func Shell(script string) []string {
 	return []string{sh, "-l", "-c", script}
 }
 
-// Open starts argv on a new pseudo-terminal in dir, attached to task, and asks the window to show its tab.
+// locale returns LANG=en_US.UTF-8 when the environment sets no locale, so shells measure UTF-8 glyphs correctly.
+func locale() []string {
+	if os.Getenv("LANG") != "" || os.Getenv("LC_ALL") != "" || os.Getenv("LC_CTYPE") != "" {
+		return nil
+	}
+	return []string{"LANG=en_US.UTF-8"}
+}
+
+// Open prepares argv on a new pseudo-terminal in dir, attached to task, and asks the window to show its tab.
+// The process starts when the window sends the terminal's first size.
 func (s *Service) Open(task tree.Addr, dir, title string, argv ...string) (tree.Addr, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor")
-	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 120, Rows: 32})
-	if err != nil {
-		return "", err
-	}
-	t := &term{id: uuid.NewString()[:8], title: title, dir: dir, task: task, pty: f, cmd: cmd, subs: map[chan []byte]struct{}{}}
+	cmd.Env = append(append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor"), locale()...)
+	t := &term{id: uuid.NewString()[:8], title: title, dir: dir, task: task, cmd: cmd, subs: map[chan []byte]struct{}{}}
 	s.mu.Lock()
 	s.terms[t.id] = t
 	s.order = append(s.order, t.id)
 	s.mu.Unlock()
-	go s.pump(t)
 	a := addr(t.id)
 	s.o.Publish("ui", map[string]any{"verb": "focus", "addr": a})
 	if task != "" {
@@ -155,7 +159,13 @@ func (s *Service) closeAction(_ context.Context, n tree.Node, _ json.RawMessage,
 	delete(s.terms, id)
 	s.order = slices.DeleteFunc(s.order, func(o string) bool { return o == id })
 	s.mu.Unlock()
-	syscall.Kill(-t.cmd.Process.Pid, syscall.SIGHUP)
+	t.mu.Lock()
+	if t.pty != nil {
+		syscall.Kill(-t.cmd.Process.Pid, syscall.SIGHUP)
+	} else {
+		t.end(-1)
+	}
+	t.mu.Unlock()
 	if t.task != "" {
 		s.tree.Changed(t.task)
 	}
@@ -201,6 +211,11 @@ func (t *term) write(p []byte) {
 func (t *term) finish(code int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.end(code)
+}
+
+// end marks the terminal exited and closes its readers; t.mu must be held.
+func (t *term) end(code int) {
 	t.exited, t.code = true, code
 	for ch := range t.subs {
 		close(ch)
@@ -262,7 +277,7 @@ func (s *Service) ServeWS(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	go func() {
 		defer cancel()
-		t.input(ctx, c)
+		s.input(ctx, t, c)
 	}()
 	replay, out, detach := t.attach()
 	defer detach()
@@ -291,21 +306,48 @@ func (s *Service) ServeWS(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (t *term) input(ctx context.Context, c *websocket.Conn) {
+func (s *Service) input(ctx context.Context, t *term, c *websocket.Conn) {
 	for {
 		typ, p, err := c.Read(ctx)
 		if err != nil {
 			return
 		}
 		if typ == websocket.MessageBinary {
-			if _, err := t.pty.Write(p); err != nil && !errors.Is(err, os.ErrClosed) {
+			t.mu.Lock()
+			f := t.pty
+			t.mu.Unlock()
+			if f == nil {
+				continue
+			}
+			if _, err := f.Write(p); err != nil && !errors.Is(err, os.ErrClosed) {
 				return
 			}
 			continue
 		}
 		var sz resize
 		if json.Unmarshal(p, &sz) == nil && sz.Cols > 0 && sz.Rows > 0 {
-			pty.Setsize(t.pty, &pty.Winsize{Cols: sz.Cols, Rows: sz.Rows})
+			s.resize(t, &pty.Winsize{Cols: sz.Cols, Rows: sz.Rows})
 		}
 	}
+}
+
+// resize starts the terminal's process at size the first time, and resizes its pseudo-terminal after that.
+func (s *Service) resize(t *term, size *pty.Winsize) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.exited {
+		return
+	}
+	if t.pty != nil {
+		pty.Setsize(t.pty, size)
+		return
+	}
+	f, err := pty.StartWithSize(t.cmd, size)
+	if err != nil {
+		t.end(-1)
+		go s.tree.Changed(addr(t.id), t.task)
+		return
+	}
+	t.pty = f
+	go s.pump(t)
 }

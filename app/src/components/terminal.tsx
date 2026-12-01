@@ -1,4 +1,5 @@
 import { FitAddon } from "@xterm/addon-fit";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { X } from "lucide-react";
@@ -20,6 +21,11 @@ export function terminalTheme(css: Pick<CSSStyleDeclaration, "getPropertyValue">
   };
 }
 
+/** The terminal font stack: Nerd Fonts first so prompt glyphs render, then the app's monospace stack. */
+export function terminalFont(mono: string): string {
+  return `"MesloLGS NF", "JetBrainsMono Nerd Font", "Symbols Nerd Font Mono", ${mono}`;
+}
+
 /** A live daemon terminal: attaches over WebSocket, replays its scrollback, and reattaches while it runs; onClosed follows its close button. */
 export function TerminalView({ addr, onClosed }: { addr: Addr; onClosed?: () => void }) {
   const client = useClient();
@@ -32,10 +38,19 @@ export function TerminalView({ addr, onClosed }: { addr: Addr; onClosed?: () => 
     const el = host.current;
     if (!el || !client.socket || !exists) return;
     const css = getComputedStyle(document.documentElement);
-    const term = new Terminal({ fontFamily: css.getPropertyValue("--mono"), fontSize: 12, cursorBlink: true, theme: terminalTheme(css) });
+    const term = new Terminal({
+      fontFamily: terminalFont(css.getPropertyValue("--mono").trim()),
+      fontSize: 12,
+      cursorBlink: true,
+      theme: terminalTheme(css),
+      allowProposedApi: true,
+    });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    term.loadAddon(new Unicode11Addon());
+    term.unicode.activeVersion = "11";
     term.open(el);
+    fit.fit();
     const encoder = new TextEncoder();
     let ws: WebSocket;
     let stopped = false;

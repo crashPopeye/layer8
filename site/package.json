@@ -1,0 +1,21 @@
+{
+	"name": "layer8-site",
+	"type": "module",
+	"scripts": {
+		"sdk": "node scripts/plugin-sdk.mjs",
+		"dev": "npm run sdk && astro dev",
+		"build": "npm run sdk && astro build",
+		"preview": "astro preview",
+		"astro": "astro"
+	},
+	"dependencies": {
+		"@astrojs/markdown-remark": "^7.3.10",
+		"@astrojs/starlight": "^0.43.2",
+		"astro": "^7.3.6",
+		"astro-mermaid": "^2.2.1",
+		"astro-rehype-relative-markdown-links": "^0.19.2",
+		"mermaid": "^12.4.0",
+		"sharp": "^0.35.3"
+	},
+	"private": true
+}

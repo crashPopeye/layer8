@@ -1,0 +1,349 @@
+---
+/** The six-step walkthrough from adding a repo to a green pull request, revealed step by step. */
+const steps = [
+	{ title: 'Add a repo', text: 'Point layer8 at any local git repository. It records the path and never touches your checkout.' },
+	{ title: 'Create a task', text: 'One task per piece of work. Name it after the change you want.' },
+	{ title: 'Get a branch and a worktree', text: 'layer8 cuts a branch from main and checks it out in its own worktree, with a notes folder the whole task shares.' },
+	{ title: 'Let the agent work', text: 'A Claude Code session runs the workflow: research the code, write a plan, implement it, run the tests, commit.' },
+	{ title: 'Review the diff', text: 'Read the change against main. Comment on a line; the agent revises and resolves it.' },
+	{ title: 'Ship the pull request', text: 'The agent writes the description and opens the PR. Checks and review threads show up in place.' },
+];
+---
+
+<section id="how" class="how">
+	<div class="wrap">
+		<p class="eyebrow reveal">How it works</p>
+		<h2 class="section-title reveal">From a repo to a green PR in six steps.</h2>
+		<p class="section-lead reveal">A real run, end to end: fixing a login redirect in <code>acme-web</code>.</p>
+
+		<ol class="timeline" data-progress="through">
+			{
+				steps.map((step, i) => (
+					<li class="step reveal">
+						<span class="num">{i + 1}</span>
+						<div class="copy">
+							<h3>{step.title}</h3>
+							<p>{step.text}</p>
+						</div>
+						<div class="visual card">
+							{i === 0 && (
+								<div class="term"><div><span class="muted">$</span> layer8 do app add-project path=~/code/acme-web</div><div><span class="ok">✓</span> project:acme-web <span class="muted">· default branch main</span></div></div>
+							)}
+							{i === 1 && (
+								<div class="term"><div><span class="muted">$</span> layer8 do project:acme-web create-task title="Fix login redirect"</div><div><span class="ok">✓</span> task:<span class="accent">fix-login-redirect</span></div></div>
+							)}
+							{i === 2 && (
+								<dl class="facts mono">
+									<dt>branch</dt>
+									<dd>
+										<span class="accent">fix-login-redirect</span> <span class="muted">← main</span>
+									</dd>
+									<dt>worktree</dt>
+									<dd>~/.layer8/worktrees/acme-web/fix-login-redirect/</dd>
+									<dt>artifacts</dt>
+									<dd>~/.layer8/tasks/fix-login-redirect/</dd>
+								</dl>
+							)}
+							{i === 3 && (
+								<div class="flow">
+									<div class="chips mono">
+										<span class="chip done">research</span>
+										<span class="arrow">→</span>
+										<span class="chip done">plan</span>
+										<span class="arrow">→</span>
+										<span class="chip live">implement</span>
+									</div>
+									<ul class="files mono">
+										<li>
+											<span class="ok">✓</span> 01-research-login.md
+										</li>
+										<li>
+											<span class="ok">✓</span> 02-plan-login.md
+										</li>
+										<li>
+											<span class="accent">●</span> commit <span class="muted">a41c9e2</span> Keep ?next= across the OAuth callback
+										</li>
+									</ul>
+								</div>
+							)}
+							{i === 4 && (
+								<div class="diff mono">
+									<div class="file">
+										src/auth/callback.ts <span class="ok">+6</span> <span class="del">−2</span>
+									</div>
+									<div class="line del">− return redirect('/dashboard');</div>
+									<div class="line add">+ const next = safeNext(params.get('next'));</div>
+									<div class="line add">+ return redirect(next ?? '/dashboard');</div>
+									<div class="comment">
+										<b>you</b> also cover the /logout path <span class="ok">· resolved</span>
+									</div>
+								</div>
+							)}
+							{i === 5 && (
+								<div class="pr">
+									<div class="pr-head">
+										<span class="badge">Open</span>
+										<b>#128</b> Fix login redirect after OAuth
+									</div>
+									<div class="mono muted">fix-login-redirect → main · 3 files · +41 −7</div>
+									<ul class="checks mono">
+										<li>
+											<span class="ok">✓</span> typecheck
+										</li>
+										<li>
+											<span class="ok">✓</span> unit
+										</li>
+										<li>
+											<span class="ok">✓</span> e2e
+										</li>
+									</ul>
+								</div>
+							)}
+						</div>
+					</li>
+				))
+			}
+		</ol>
+	</div>
+</section>
+
+<style>
+	.how {
+		padding: clamp(5rem, 12vh, 8rem) 0;
+	}
+
+	.section-lead code {
+		color: var(--fg);
+	}
+
+	.timeline {
+		--p: 0;
+		position: relative;
+		list-style: none;
+		margin: 4rem 0 0;
+		padding: 0 0 0 3.25rem;
+		display: grid;
+		gap: 3.5rem;
+	}
+
+	.timeline::before,
+	.timeline::after {
+		content: '';
+		position: absolute;
+		left: 1rem;
+		top: 0.5rem;
+		bottom: 0.5rem;
+		width: 2px;
+		border-radius: 2px;
+		background: var(--border);
+	}
+
+	.timeline::after {
+		background: var(--primary);
+		box-shadow: 0 0 12px var(--glow);
+		transform-origin: top;
+		transform: scaleY(var(--p));
+	}
+
+	.step {
+		position: relative;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+		gap: 2rem;
+		align-items: center;
+	}
+
+	.num {
+		position: absolute;
+		left: -3.25rem;
+		top: 0.1rem;
+		z-index: 1;
+		display: grid;
+		place-items: center;
+		width: 2.1rem;
+		height: 2.1rem;
+		border-radius: 999px;
+		background: var(--bg);
+		border: 1px solid var(--border);
+		font: 600 0.8rem var(--mono);
+		transition:
+			background-color 0.4s,
+			color 0.4s,
+			border-color 0.4s;
+	}
+
+	.step.in .num {
+		background: var(--primary);
+		color: var(--on-primary);
+		border-color: var(--primary);
+	}
+
+	h3 {
+		margin: 0 0 0.4rem;
+		font-size: 1.35rem;
+		letter-spacing: -0.02em;
+	}
+
+	.copy p {
+		margin: 0;
+		color: var(--muted);
+	}
+
+	.visual {
+		padding: 1.1rem 1.25rem;
+		font-size: 0.8125rem;
+		overflow-x: auto;
+		transition:
+			border-color 0.3s,
+			transform 0.3s var(--ease);
+	}
+
+	.visual:hover {
+		border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+		transform: translateY(-3px);
+	}
+
+	.term {
+		font-family: var(--mono);
+		line-height: 1.8;
+		word-break: break-word;
+	}
+
+	.facts {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 0.4rem 1rem;
+		margin: 0;
+	}
+
+	.facts dt {
+		color: var(--muted);
+	}
+
+	.facts dd {
+		margin: 0;
+		word-break: break-all;
+	}
+
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+		margin-bottom: 0.9rem;
+	}
+
+	.chip {
+		padding: 0.2rem 0.65rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+	}
+
+	.chip.done {
+		color: var(--muted);
+	}
+
+	.chip.live {
+		background: var(--tint);
+		border-color: var(--primary);
+		color: var(--primary);
+		animation: pulse 2s ease-in-out infinite;
+	}
+
+	@keyframes pulse {
+		50% {
+			box-shadow: 0 0 0 5px var(--tint);
+		}
+	}
+
+	.arrow {
+		color: var(--muted);
+	}
+
+	.files,
+	.checks {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: grid;
+		gap: 0.35rem;
+	}
+
+	.diff .file {
+		margin-bottom: 0.6rem;
+	}
+
+	.line {
+		padding: 0.15rem 0.5rem;
+		border-radius: 4px;
+		white-space: pre;
+	}
+
+	.line.add {
+		background: color-mix(in srgb, var(--ok) 12%, transparent);
+	}
+
+	.line.del {
+		background: color-mix(in srgb, var(--bad) 12%, transparent);
+	}
+
+	.del {
+		color: var(--bad);
+	}
+
+	.comment {
+		margin-top: 0.7rem;
+		padding: 0.5rem 0.7rem;
+		border-left: 2px solid var(--primary);
+		background: var(--tint);
+		border-radius: 0 6px 6px 0;
+		font-family: var(--sans);
+	}
+
+	.pr {
+		display: grid;
+		gap: 0.6rem;
+	}
+
+	.pr-head {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.95rem;
+	}
+
+	.badge {
+		padding: 0.15rem 0.6rem;
+		border-radius: 999px;
+		font-size: 0.75rem;
+		font-weight: 600;
+		background: color-mix(in srgb, var(--ok) 16%, transparent);
+		color: var(--ok);
+	}
+
+	.checks {
+		grid-auto-flow: column;
+		justify-content: start;
+		gap: 1.25rem;
+	}
+
+	@media (max-width: 820px) {
+		.timeline {
+			padding-left: 2.75rem;
+		}
+
+		.num {
+			left: -2.75rem;
+		}
+
+		.timeline::before,
+		.timeline::after {
+			left: 0.95rem;
+		}
+
+		.step {
+			grid-template-columns: 1fr;
+			gap: 1rem;
+		}
+	}
+</style>

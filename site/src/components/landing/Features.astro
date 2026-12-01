@@ -1,0 +1,373 @@
+---
+/** The feature grid: each card pairs one capability with a concrete example of it. */
+const base = import.meta.env.BASE_URL;
+---
+
+<section id="features" class="features">
+	<div class="wrap">
+		<p class="eyebrow reveal">Features</p>
+		<h2 class="section-title reveal">Built for many agents, one reviewer.</h2>
+		<p class="section-lead reveal">You, the window, the CLI and the agents all act on the same tasks, through the same actions.</p>
+
+		<div class="grid">
+			<article class="card feature wide reveal">
+				<div class="text">
+					<h3>Tasks and stacked sub-tasks</h3>
+					<p>Big work splits into sub-tasks stacked on each other's branches. One pull request each, reviewed in order.</p>
+					<a href={`${base}docs/concepts/#tasks-and-sub-tasks`}>Tasks and sub-tasks →</a>
+				</div>
+				<ul class="tree mono">
+					<li><span class="dot live"></span>eng-482 <span class="muted">· Usage-based billing</span></li>
+					<li class="sub"><span class="dot ok-dot"></span>pr1-schema <span class="muted">← main</span><span class="tag ok">#131 merged</span></li>
+					<li class="sub"><span class="dot live"></span>pr2-api <span class="muted">← pr1-schema</span><span class="tag">#132 checks running</span></li>
+					<li class="sub"><span class="dot"></span>pr3-ui <span class="muted">← pr2-api</span><span class="tag muted">queued</span></li>
+				</ul>
+			</article>
+
+			<article class="card feature reveal" style="--d:1">
+				<div class="text">
+					<h3>Shared artifacts</h3>
+					<p>The whole task tree writes to one folder. A sub-task's session reads the research the root wrote.</p>
+				</div>
+				<ul class="files mono">
+					<li><span class="muted">$LAYER8_ARTIFACTS/</span></li>
+					<li>01-ticket.md</li>
+					<li>02-research-billing.md</li>
+					<li>03-plan-billing.md <span class="tag">2 comments</span></li>
+					<li>pr-description.md</li>
+				</ul>
+			</article>
+
+			<article class="card feature reveal" style="--d:2">
+				<div class="text">
+					<h3>Workflows, skills, autopilot</h3>
+					<p>Workflows chain skills, each in a fresh session. Step through them, or switch on autopilot.</p>
+				</div>
+				<div class="workflow mono">
+					<div class="row"><b>feature</b><span class="toggle" aria-label="Autopilot on"><i></i></span><span class="muted">autopilot</span></div>
+					<div class="chips">
+						<span>research</span><span>plan</span><span>implement*</span><span>describe-pr*</span>
+					</div>
+					<span class="muted">* once per sub-task, in stack order</span>
+				</div>
+			</article>
+
+			<article class="card feature reveal" style="--d:1">
+				<div class="text">
+					<h3>Panels, themes, plugins</h3>
+					<p>Split, stack and pop out tabs. Recolour every token. Add a panel with one JS file, no build step.</p>
+				</div>
+				<pre class="code mono"><code><span class="muted">// ~/.layer8/plugins/hello.js</span>
+export default (sdk) =&gt;
+  sdk.<span class="accent">registerPanel</span>(&#123; id: "hello",
+    title: "Hello", component: Hello &#125;);</code></pre>
+			</article>
+
+			<article class="card feature reveal" style="--d:2">
+				<div class="text">
+					<h3>⌘K for everything</h3>
+					<p>Open any panel, switch layout presets, run actions, check for updates.</p>
+				</div>
+				<div class="palette">
+					<div class="search mono"><kbd>⌘K</kbd> review<span class="caret"></span></div>
+					<ul>
+						<li class="sel">Layout: Review <kbd>↵</kbd></li>
+						<li>Open panel: Changes</li>
+						<li>Run workflow: pr-care</li>
+					</ul>
+				</div>
+			</article>
+
+			<article class="card feature reveal" style="--d:3">
+				<div class="text">
+					<h3>The <code>layer8</code> CLI</h3>
+					<p>Two verbs script everything the window does. Agents use the same actions over MCP.</p>
+				</div>
+				<div class="term mono">
+					<div><span class="muted">$</span> layer8 get task:fix-login-redirect</div>
+					<div class="muted">branch fix-login-redirect · base main</div>
+					<div class="muted">pr #128 open · checks <span class="ok">3/3 ✓</span></div>
+					<div>actions: <span class="accent">commit push open-pr run-workflow …</span></div>
+				</div>
+			</article>
+		</div>
+	</div>
+</section>
+
+<style>
+	.features {
+		padding: clamp(4rem, 10vh, 7rem) 0;
+	}
+
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 1rem;
+		margin-top: 3.5rem;
+	}
+
+	.feature {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 1.25rem;
+		padding: 1.5rem;
+		overflow: hidden;
+		transition:
+			opacity 0.8s var(--ease),
+			transform 0.8s var(--ease),
+			border-color 0.3s,
+			box-shadow 0.3s;
+	}
+
+	.feature::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background: radial-gradient(22rem 14rem at 80% 0%, var(--glow), transparent 70%);
+		opacity: 0;
+		transition: opacity 0.4s;
+		pointer-events: none;
+	}
+
+	.feature:hover {
+		border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+		box-shadow: 0 24px 60px -30px var(--glow);
+	}
+
+	.feature:hover::before {
+		opacity: 1;
+	}
+
+	.wide {
+		grid-column: span 2;
+		flex-direction: row;
+		align-items: center;
+	}
+
+	.wide .text {
+		flex: 1;
+	}
+
+	h3 {
+		margin: 0 0 0.4rem;
+		font-size: 1.2rem;
+		letter-spacing: -0.02em;
+	}
+
+	.text p {
+		margin: 0;
+		color: var(--muted);
+		font-size: 0.95rem;
+	}
+
+	.text a {
+		display: inline-block;
+		margin-top: 0.9rem;
+		color: var(--primary);
+		text-decoration: none;
+		font-size: 0.9rem;
+	}
+
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	.tree {
+		flex: 1.2;
+		display: grid;
+		gap: 0.55rem;
+	}
+
+	.tree li {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+
+	.tree .sub {
+		margin-left: 1.25rem;
+		padding-left: 0.9rem;
+		border-left: 1px solid var(--border);
+	}
+
+	.dot {
+		width: 0.5rem;
+		height: 0.5rem;
+		border-radius: 999px;
+		background: var(--border);
+	}
+
+	.dot.live {
+		background: var(--primary);
+		box-shadow: 0 0 8px var(--primary);
+	}
+
+	.dot.ok-dot {
+		background: var(--ok);
+	}
+
+	.tag {
+		padding: 0.05rem 0.5rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		font-size: 0.7rem;
+	}
+
+	.files {
+		display: grid;
+		gap: 0.35rem;
+		padding: 0.9rem 1rem;
+		border-radius: 0.6rem;
+		background: var(--bg);
+		border: 1px solid var(--border);
+	}
+
+	.files li:not(:first-child) {
+		padding-left: 1rem;
+	}
+
+	.workflow {
+		display: grid;
+		gap: 0.7rem;
+	}
+
+	.row {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+
+	.toggle {
+		margin-left: auto;
+		width: 2rem;
+		height: 1.1rem;
+		border-radius: 999px;
+		background: var(--primary);
+		position: relative;
+	}
+
+	.toggle i {
+		position: absolute;
+		top: 2px;
+		right: 2px;
+		width: calc(1.1rem - 4px);
+		height: calc(1.1rem - 4px);
+		border-radius: 999px;
+		background: var(--on-primary);
+	}
+
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+
+	.chips span {
+		padding: 0.2rem 0.6rem;
+		border-radius: 999px;
+		border: 1px solid var(--border);
+		background: var(--bg);
+	}
+
+	.chips span:nth-child(-n + 2) {
+		border-color: var(--primary);
+		color: var(--primary);
+		background: var(--tint);
+	}
+
+	.code {
+		margin: 0;
+		padding: 0.9rem 1rem;
+		border-radius: 0.6rem;
+		background: var(--bg);
+		border: 1px solid var(--border);
+		overflow-x: auto;
+		line-height: 1.6;
+	}
+
+	.palette {
+		border-radius: 0.6rem;
+		border: 1px solid var(--border);
+		background: var(--bg);
+		overflow: hidden;
+		font-size: 0.85rem;
+	}
+
+	.search {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.6rem 0.8rem;
+		border-bottom: 1px solid var(--border);
+	}
+
+	.caret {
+		width: 1px;
+		height: 1em;
+		background: var(--primary);
+		animation: blink 1s steps(1) infinite;
+	}
+
+	@keyframes blink {
+		50% {
+			opacity: 0;
+		}
+	}
+
+	.palette ul {
+		padding: 0.35rem;
+	}
+
+	.palette li {
+		display: flex;
+		justify-content: space-between;
+		padding: 0.4rem 0.6rem;
+		border-radius: 0.4rem;
+		color: var(--muted);
+	}
+
+	.palette li.sel {
+		background: var(--tint);
+		color: var(--fg);
+	}
+
+	kbd {
+		font: 0.7rem var(--mono);
+		padding: 0.05rem 0.35rem;
+		border-radius: 4px;
+		border: 1px solid var(--border);
+		color: var(--muted);
+	}
+
+	.term {
+		display: grid;
+		gap: 0.3rem;
+		padding: 0.9rem 1rem;
+		border-radius: 0.6rem;
+		background: var(--bg);
+		border: 1px solid var(--border);
+		word-break: break-word;
+	}
+
+	@media (max-width: 960px) {
+		.grid {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+
+	@media (max-width: 640px) {
+		.grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.wide {
+			grid-column: auto;
+			flex-direction: column;
+			align-items: stretch;
+		}
+	}
+</style>

@@ -16,7 +16,7 @@ import { pickFolder } from "@/lib/tauri";
 import type { Action, Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { dots, TaskCard } from "./card";
-import { liveStatus, rows, walk, type TreeItem } from "./tree";
+import { liveStatus, menuActions, rows, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
 
 /** The actions a node offers right now, read when its menu opens. */
@@ -25,7 +25,7 @@ function NodeActions({ addr }: { addr: Addr }) {
   const [actions, setActions] = useState<Action[] | null>(null);
   useEffect(() => {
     client.getNode(addr, 0).then(
-      (n) => setActions(n.actions),
+      (n) => setActions(menuActions(addr, n.actions)),
       () => setActions([]),
     );
   }, [client, addr]);

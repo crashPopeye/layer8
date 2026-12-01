@@ -7,7 +7,7 @@ import { useClient, useNode } from "@/lib/react";
 import type { Addr, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Composer } from "./composer";
-import { empty, isQueued, reduceAll, type SessionEvent, type Transcript } from "./model";
+import { bareCommand, empty, isQueued, reduceAll, type SessionEvent, type Transcript } from "./model";
 import { openSession } from "@/dock/Dock";
 import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
@@ -16,7 +16,7 @@ import { ItemView, type Answer } from "./transcript";
 const page = 1000;
 const window0 = 200;
 
-/** Reads a session's stored events, then follows its live ones, deltas included. */
+/** Reads a session's stored events, then follows its live ones, deltas included, catching up on what a dropped stream missed. */
 export function useTranscript(addr: Addr | null): Transcript {
   const client = useClient();
   const [t, setT] = useState<{ addr: Addr | null; t: Transcript }>({ addr, t: empty });
@@ -26,29 +26,31 @@ export function useTranscript(addr: Addr | null): Transcript {
     let live = true;
     let loaded = false;
     let cur = empty;
-    const buffered: SessionEvent[] = [];
+    let buffered: SessionEvent[] = [];
     const apply = (events: SessionEvent[]) => {
       cur = reduceAll(events, cur);
       if (live) setT({ addr, t: cur });
     };
+    const catchUp = async () => {
+      loaded = false;
+      try {
+        for (;;) {
+          const { events } = await client.getJSON<{ events: SessionEvent[] }>(`/api/sessions/${id8}/events?after=${cur.lastId}&limit=${page}`);
+          cur = reduceAll(events, cur);
+          if (events.length < page) break;
+        }
+      } catch {}
+      loaded = true;
+      apply(buffered);
+      buffered = [];
+    };
+    let syncing = catchUp();
     const off = client.subscribe((e) => {
+      if (e.type === "resync") syncing = syncing.then(catchUp);
       if (e.type !== "session" || e.data.session !== id8) return;
       if (loaded) apply(e.data.events);
       else buffered.push(...e.data.events.filter((x) => !x.partial));
     });
-    (async () => {
-      for (let after = 0; ; ) {
-        const { events } = await client.getJSON<{ events: SessionEvent[] }>(`/api/sessions/${id8}/events?after=${after}&limit=${page}`);
-        cur = reduceAll(events, cur);
-        if (events.length < page) break;
-        after = events.at(-1)!.id!;
-      }
-    })()
-      .catch(() => {})
-      .finally(() => {
-        loaded = true;
-        apply(buffered);
-      });
     return () => {
       live = false;
       off();
@@ -153,6 +155,7 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
   const [message, setMessage] = useState<string | null>(null);
   const [shown, setShown] = useState(window0);
   const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const status = String(node.fields?.status ?? "");
   const approvals = (node.fields?.approvals ?? []) as { id: number }[];
@@ -174,6 +177,15 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
     [client, node.addr],
   );
 
+  const openLauncher = useCallback(
+    async (addr: string) => {
+      const n = await client.getNode(addr as Addr, 0).catch(() => null);
+      if (n?.fields?.task) openSession(n.addr, n.fields.task as Addr);
+      else setMessage(`${addr} not found`);
+    },
+    [client],
+  );
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
@@ -185,10 +197,19 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [answer, approvals]);
 
-  useLayoutEffect(() => {
+  const pin = useCallback(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [t]);
+  }, []);
+
+  useLayoutEffect(pin, [t, pin]);
+
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(pin);
+    observer.observe(scroller.current!);
+    observer.observe(content.current!);
+    return () => observer.disconnect();
+  }, [pin]);
 
   const items = t.items.slice(-shown);
   return (
@@ -202,16 +223,27 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        {t.items.length > shown && (
-          <Button variant="ghost" size="xs" className="mx-auto flex" onClick={() => setShown(shown + window0)}>
-            Show {Math.min(window0, t.items.length - shown)} earlier
-          </Button>
-        )}
-        {items.map((it) => (
-          <ItemView key={it.key} item={it} queued={isQueued(it, status)} sendNow={sendNow} answer={answer} pending={pending} />
-        ))}
-        {t.items.length === 0 && <p className="text-muted-foreground">No messages yet.</p>}
-        {node.fields?.error ? <p className="my-2 text-bad">{String(node.fields.error)}</p> : null}
+        <div ref={content}>
+          {t.items.length > shown && (
+            <Button variant="ghost" size="xs" className="mx-auto flex" onClick={() => setShown(shown + window0)}>
+              Show {Math.min(window0, t.items.length - shown)} earlier
+            </Button>
+          )}
+          {items.map((it) => (
+            <ItemView
+              key={it.key}
+              item={it}
+              queued={isQueued(it, status)}
+              sendNow={sendNow}
+              answer={answer}
+              pending={pending}
+              about={it.kind === "user" ? t.commands[bareCommand(it.text) ?? ""] : undefined}
+              openLauncher={openLauncher}
+            />
+          ))}
+          {t.items.length === 0 && <p className="text-muted-foreground">No messages yet.</p>}
+          {node.fields?.error ? <p className="my-2 text-bad">{String(node.fields.error)}</p> : null}
+        </div>
       </div>
       {message && <p className="border-t px-3 py-1 text-[12px] text-bad">{message}</p>}
     </>
