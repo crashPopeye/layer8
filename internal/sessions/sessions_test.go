@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -108,6 +109,7 @@ type env struct {
 	task   tree.Addr
 	opened [][]string
 	events chan any
+	slow   atomic.Bool
 }
 
 func newEnv(t *testing.T, o sessions.Options) *env {
@@ -133,6 +135,9 @@ func (e *env) register(o sessions.Options) {
 	ts := tasks.Register(e.tree, e.db, tasks.Options{Home: e.t.TempDir()})
 	o.Harnesses = map[string]harness.Harness{"claude": e.h}
 	o.Publish = func(name string, data any) {
+		if e.slow.Load() {
+			time.Sleep(time.Millisecond)
+		}
 		if name == "session" {
 			e.events <- data
 		}
@@ -619,5 +624,29 @@ func TestArchivedTaskSessionsAreReadOnly(t *testing.T) {
 	}
 	if got := e.eventTypes(s); !slices.Contains(got, "user") || !slices.Contains(got, "result") {
 		t.Fatalf("events = %v", got)
+	}
+}
+
+func TestEventsArePublishedInIDOrder(t *testing.T) {
+	e := newEnv(t, sessions.Options{Max: 2})
+	s, p := e.start(`{"prompt":"go"}`)
+	e.slow.Store(true)
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() { p.sink.OnEvent(harness.Event{Type: harness.EventText, Data: map[string]any{"text": "x"}}) })
+		wg.Go(func() { e.ok(s, "say", fmt.Sprintf(`{"text":"m%d"}`, i)) })
+	}
+	wg.Wait()
+	var last int64
+	for len(e.events) > 0 {
+		b, _ := json.Marshal(<-e.events)
+		var d struct{ Events []sessions.Event }
+		json.Unmarshal(b, &d)
+		for _, ev := range d.Events {
+			if ev.ID != 0 && ev.ID <= last {
+				t.Fatalf("event %d published after %d", ev.ID, last)
+			}
+			last = max(last, ev.ID)
+		}
 	}
 }

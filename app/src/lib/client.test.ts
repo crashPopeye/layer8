@@ -6,6 +6,7 @@ class FakeEventSource {
   static last: FakeEventSource;
   handlers = new Map<string, (m: MessageEvent) => void>();
   closed = false;
+  onopen: (() => void) | null = null;
   constructor(public url: string) {
     FakeEventSource.last = this;
   }
@@ -80,5 +81,17 @@ describe("httpClient", () => {
 
     off();
     expect(es.closed).toBe(true);
+  });
+
+  it("signals a resync when the stream reconnects, not when it first opens", () => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    const client = httpClient(info);
+    const seen: L8Event[] = [];
+    client.subscribe((e) => seen.push(e));
+    const es = FakeEventSource.last;
+    es.onopen?.();
+    expect(seen).toEqual([]);
+    es.onopen?.();
+    expect(seen).toEqual([{ type: "resync" }]);
   });
 });

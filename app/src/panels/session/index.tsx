@@ -16,7 +16,7 @@ import { ItemView, type Answer } from "./transcript";
 const page = 1000;
 const window0 = 200;
 
-/** Reads a session's stored events, then follows its live ones, deltas included. */
+/** Reads a session's stored events, then follows its live ones, deltas included, catching up on what a dropped stream missed. */
 export function useTranscript(addr: Addr | null): Transcript {
   const client = useClient();
   const [t, setT] = useState<{ addr: Addr | null; t: Transcript }>({ addr, t: empty });
@@ -26,29 +26,31 @@ export function useTranscript(addr: Addr | null): Transcript {
     let live = true;
     let loaded = false;
     let cur = empty;
-    const buffered: SessionEvent[] = [];
+    let buffered: SessionEvent[] = [];
     const apply = (events: SessionEvent[]) => {
       cur = reduceAll(events, cur);
       if (live) setT({ addr, t: cur });
     };
+    const catchUp = async () => {
+      loaded = false;
+      try {
+        for (;;) {
+          const { events } = await client.getJSON<{ events: SessionEvent[] }>(`/api/sessions/${id8}/events?after=${cur.lastId}&limit=${page}`);
+          cur = reduceAll(events, cur);
+          if (events.length < page) break;
+        }
+      } catch {}
+      loaded = true;
+      apply(buffered);
+      buffered = [];
+    };
+    let syncing = catchUp();
     const off = client.subscribe((e) => {
+      if (e.type === "resync") syncing = syncing.then(catchUp);
       if (e.type !== "session" || e.data.session !== id8) return;
       if (loaded) apply(e.data.events);
       else buffered.push(...e.data.events.filter((x) => !x.partial));
     });
-    (async () => {
-      for (let after = 0; ; ) {
-        const { events } = await client.getJSON<{ events: SessionEvent[] }>(`/api/sessions/${id8}/events?after=${after}&limit=${page}`);
-        cur = reduceAll(events, cur);
-        if (events.length < page) break;
-        after = events.at(-1)!.id!;
-      }
-    })()
-      .catch(() => {})
-      .finally(() => {
-        loaded = true;
-        apply(buffered);
-      });
     return () => {
       live = false;
       off();
