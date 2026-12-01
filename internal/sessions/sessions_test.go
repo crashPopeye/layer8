@@ -253,6 +253,19 @@ func TestStartSessionWiresTheHarness(t *testing.T) {
 	}
 }
 
+func TestStartSessionFallsBackToUserDefaults(t *testing.T) {
+	e := newEnv(t, sessions.Options{Defaults: func() map[string]string {
+		return map[string]string{"harness": "claude", "model": "opus", "effort": "high", "permissionMode": "bypassPermissions"}
+	}})
+	s := e.ok(e.task, "start-session", `{"effort":"low"}`).Addr
+	n := e.get(s)
+	for k, want := range map[string]string{"harness": "claude", "model": "opus", "effort": "low", "permissionMode": "bypassPermissions"} {
+		if n.Fields[k] != want {
+			t.Errorf("%s = %v, want %s", k, n.Fields[k], want)
+		}
+	}
+}
+
 func TestQueueIsFIFOAndCapped(t *testing.T) {
 	e := newEnv(t, sessions.Options{Max: 2})
 	a, pa := e.start(`{"prompt":"a"}`)
