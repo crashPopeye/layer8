@@ -10,7 +10,7 @@ it("adds a project, lists it under app and announces the change", async () => {
   const [r] = await client.doOps([{ target: "app", action: "add-project", args: { path: "/Users/alex/src/api-gateway/" } }]);
 
   expect(r).toEqual({ ok: true, addr: "project:api-gateway", message: "added project api-gateway" });
-  expect((await client.getNode("app")).children).toEqual([
+  expect((await client.getNode("app")).children.filter((c) => c.kind === "project")).toEqual([
     { addr: "project:api-gateway", kind: "project", title: "api-gateway" },
   ]);
   expect((await client.getNode("project:api-gateway")).fields).toEqual({ path: "/Users/alex/src/api-gateway", defaultBranch: "main" });
@@ -24,4 +24,19 @@ it("rejects duplicates, unknown actions and unknown nodes", async () => {
   expect(dup).toEqual({ ok: false, addr: "app", message: 'project "api" already exists' });
   expect(unknown).toEqual({ ok: false, addr: "app", message: 'app has no action "explode"' });
   await expect(client.getNode("project:nope")).rejects.toThrow("not found: project:nope");
+});
+
+it("runs a workflow step by step, keeping each step's session", async () => {
+  const client = mockClient([
+    { target: "app", action: "add-project", args: { path: "/src/api" } },
+    { target: "project:api", action: "create-task", args: { title: "Fix", slug: "fix" } },
+  ]);
+  const [started] = await client.doOps([{ target: "task:fix", action: "run-workflow", args: { workflow: "quick-fix", autopilot: true, prompt: "Go" } }]);
+  expect(started.addr).toMatch(/^session:/);
+  await client.doOps([{ target: "task:fix", action: "advance" }]);
+
+  const wf = (await client.getNode("task:fix", 0)).fields!.workflow as any;
+  expect(wf).toMatchObject({ name: "quick-fix", step: "describe-pr", status: "running" });
+  expect(wf.steps.map((s: any) => s.progress["task:fix"].state)).toEqual(["done", "running"]);
+  expect(`session:${wf.steps[0].progress["task:fix"].session}`).toBe(started.addr);
 });

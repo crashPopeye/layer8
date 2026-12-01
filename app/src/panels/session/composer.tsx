@@ -9,6 +9,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { arm, useArmed } from "@/lib/armed";
 import type { UiSettings } from "@/lib/keymap";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr, Client, Summary } from "@/lib/types";
@@ -81,6 +82,7 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
   const taskNode = useNode(task, 0).node;
   const targetNode = useNode(target ?? task, 0).node;
   const live = target && targetNode?.addr === target ? targetNode : null;
+  const armed = useArmed(session ? "" : task);
 
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
@@ -197,10 +199,13 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
       const home = fresh ? await run(task, "create-subtask", { name: subtaskName(body) }) : { ok: true, addr: task };
       const attached = files.length > 0 || images.length > 0;
       const opts = Object.fromEntries(Object.entries(draft).filter(([, v]) => v));
-      const started = home.ok
-        ? await run(home.addr, "start-session", attached ? { ...opts, title: body.split("\n")[0].slice(0, 60) || "Session" } : { ...opts, prompt: body })
-        : home;
-      ok = started.ok && (!attached || (await run(started.addr, "say", say)).ok);
+      const started = !home.ok
+        ? home
+        : armed
+          ? await run(home.addr, "run-workflow", { ...armed, prompt: body })
+          : await run(home.addr, "start-session", attached ? { ...opts, title: body.split("\n")[0].slice(0, 60) || "Session" } : { ...opts, prompt: body });
+      if (armed && started.ok) arm(task, null);
+      ok = started.ok && (!attached || (await run(started.addr, "say", armed ? { ...say, text: "" } : say)).ok);
       if (started.ok) openSession(started.addr, home.addr, session ? undefined : newTab(task).id);
     }
     setBusy(false);
@@ -305,6 +310,17 @@ export function Composer({ task, session, sessions }: { task: Addr; session: Add
               {open.char === "/" && !caps ? "Loading commands…" : open.char === "@" && !worktree ? "Loading files…" : "No match"}
             </p>
           )}
+        </div>
+      )}
+      {armed && !target && (
+        <div className="flex px-3 pt-2">
+          <span className="flex h-6 items-center gap-1.5 rounded-full border bg-muted/50 pr-1 pl-2 text-[11px]" title="Your message starts this workflow's first step">
+            ⟳ {armed.workflow}
+            {armed.autopilot && " · autopilot"}
+            <button title="Don't run this workflow" onClick={() => arm(task, null)} className="rounded p-0.5 text-muted-foreground hover:text-foreground">
+              <X className="size-3" />
+            </button>
+          </span>
         </div>
       )}
       <textarea

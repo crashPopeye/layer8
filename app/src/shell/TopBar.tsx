@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { setChrome, useChrome } from "./chrome";
 import { togglePalette } from "./Palette";
 import { setSettingsOpen } from "./Settings";
-import { WorkflowControl } from "./Workflow";
 
 /** The task's `link` field, set with the task's set-link action. */
 interface Link {
@@ -48,7 +47,7 @@ function UpdateAvailable() {
   );
 }
 
-/** The window's title bar: area toggles, the tab strip, the focused task's link, workflow control, an available update, ⌘K and settings; empty room drags the window. */
+/** The window's title bar: area toggles, the tab strip, the focused task's link, an available update, ⌘K and settings; empty room drags the window. */
 export function TopBar() {
   const task = taskOf(useFocus());
   const chrome = useChrome();
@@ -69,7 +68,6 @@ export function TopBar() {
       <Strip />
       <div data-tauri-drag-region className="min-w-6 flex-1 self-stretch" />
       {task && <TaskLink key={task} addr={task} />}
-      <WorkflowControl />
       <UpdateAvailable />
       <Button variant="outline" size="sm" className="h-7 text-muted-foreground" title="Command palette" onClick={togglePalette}>
         <Search />
