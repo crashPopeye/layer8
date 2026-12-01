@@ -294,3 +294,46 @@ func TestWithTheSessionManager(t *testing.T) {
 		t.Fatalf("after advance from %s: %v", session.Addr, w)
 	}
 }
+
+func TestPromptAndHistory(t *testing.T) {
+	e := newEnv(t)
+	res := e.ok("user", "task:feat", "run-workflow", `{"workflow":"quick-fix","autopilot":true,"prompt":"fix the loop"}`)
+	if res.Addr != "session:00000001" || e.args[0]["prompt"] != "fix the loop" {
+		t.Fatalf("run-workflow = %v, start-session args %v", res.Addr, e.args)
+	}
+	e.ok("session:00000001", "here", "advance", `{}`)
+	if _, ok := e.args[1]["prompt"]; ok {
+		t.Fatalf("step 2 got the prompt: %v", e.args[1])
+	}
+	w, _ := e.workflow("task:feat")
+	steps := w["steps"].([]workflows.StepRun)
+	if steps[0].Skill != "layer8:implement" || steps[0].Progress["task:feat"] != (workflows.Progress{State: "done", Session: "00000001"}) ||
+		steps[1].Progress["task:feat"] != (workflows.Progress{State: "running", Session: "00000002"}) {
+		t.Fatalf("steps = %+v", steps)
+	}
+
+	e.ok("user", "task:feat", "stop-workflow", `{}`)
+	e.ok("user", "task:feat", "run-workflow", `{"workflow":"quick-fix"}`)
+	w, _ = e.workflow("task:feat")
+	if steps := w["steps"].([]workflows.StepRun); len(steps[1].Progress) != 0 || steps[0].Progress["task:feat"].Session != "00000003" {
+		t.Fatalf("a new run kept the old history: %+v", steps)
+	}
+}
+
+func TestSetAutopilot(t *testing.T) {
+	e := newEnv(t)
+	e.ok("user", "task:feat", "run-workflow", `{"workflow":"quick-fix","autopilot":true}`)
+	e.ok("user", "task:feat", "set-autopilot", `{"autopilot":false}`)
+	e.ok("session:00000001", "here", "advance", `{}`)
+	if w, actions := e.workflow("task:feat"); w["status"] != "waiting" || len(e.started) != 1 || !slices.Contains(actions, "set-autopilot") {
+		t.Fatalf("autopilot off: %v %v %v", w, actions, e.started)
+	}
+	e.ok("user", "task:feat", "set-autopilot", `{"autopilot":true}`)
+	if w, _ := e.workflow("task:feat"); w["status"] != "waiting" || w["autopilot"] != true || len(e.started) != 1 {
+		t.Fatalf("autopilot on while waiting: %v %v", w, e.started)
+	}
+	e.ok("user", "task:feat", "stop-workflow", `{}`)
+	if _, actions := e.workflow("task:feat"); slices.Contains(actions, "set-autopilot") {
+		t.Fatalf("set-autopilot listed on a stopped run: %v", actions)
+	}
+}
