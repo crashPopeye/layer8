@@ -1,5 +1,5 @@
 ---
-/** The three install steps from the README, each with a command to copy. */
+/** The one-line install command, with the DMG as a fallback. */
 import CopyCode from './CopyCode.astro';
 
 const base = import.meta.env.BASE_URL;
@@ -14,30 +14,14 @@ const base = import.meta.env.BASE_URL;
 			GitHub (<code>gh auth login</code>) is only needed to open pull requests.
 		</p>
 
-		<ol class="steps">
-			<li class="card reveal">
-				<span class="n mono">01</span>
-				<h3>Download the DMG</h3>
-				<p>
-					<a data-download href="https://github.com/crashPopeye/layer8/releases/latest"><span data-dmg-name>layer8_&lt;version&gt;_universal.dmg</span></a> from the latest release, or:
-				</p>
-				<CopyCode code="gh release download --repo crashPopeye/layer8 --pattern '*.dmg'" />
-			</li>
-			<li class="card reveal" style="--d:1">
-				<span class="n mono">02</span>
-				<h3>Drag layer8 into Applications</h3>
-				<p>Open the DMG and drop <b>layer8</b> on <b>Applications</b>.</p>
-				<CopyCode code="open layer8_*_universal.dmg" />
-			</li>
-			<li class="card reveal" style="--d:2">
-				<span class="n mono">03</span>
-				<h3>Clear the quarantine flag, once</h3>
-				<p>Releases are ad-hoc signed, so Gatekeeper blocks the first launch. Then open it.</p>
-				<CopyCode code="xattr -dr com.apple.quarantine /Applications/layer8.app" />
-			</li>
-		</ol>
+		<div class="one-line card reveal">
+			<h3>Paste this in a Terminal</h3>
+			<p>Installs the latest release into <b>Applications</b> and opens it.</p>
+			<CopyCode code="curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh" />
+		</div>
 		<p class="more reveal">
-			Want the CLI, or to know what needs GitHub? <a href={`${base}docs/start/install/`}>Read the install guide →</a>
+			Prefer a DMG? <a data-download href="https://github.com/crashPopeye/layer8/releases/latest"><span data-dmg-name>Download it</span></a>, then
+			<a href={`${base}docs/start/install/`}>read the install guide →</a>
 		</p>
 	</div>
 </section>
@@ -53,29 +37,14 @@ const base = import.meta.env.BASE_URL;
 		font-size: 0.9em;
 	}
 
-	.steps {
-		list-style: none;
-		padding: 0;
-		margin: 3rem 0 0;
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 1rem;
-	}
-
-	.steps li {
+	.one-line {
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
+		max-width: 42rem;
+		margin: 3rem 0 0;
 		padding: 1.5rem;
 		background: var(--raised);
-	}
-
-	.steps li > :global(:last-child) {
-		margin-top: auto;
-	}
-
-	.n {
-		color: var(--primary);
 	}
 
 	h3 {
@@ -97,11 +66,5 @@ const base = import.meta.env.BASE_URL;
 
 	.more {
 		margin-top: 2rem;
-	}
-
-	@media (max-width: 900px) {
-		.steps {
-			grid-template-columns: minmax(0, 1fr);
-		}
 	}
 </style>
