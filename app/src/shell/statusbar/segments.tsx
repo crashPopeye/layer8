@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import type { PR } from "@/panels/pr/model";
 import { sessionCounts } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
-import type { WorkflowField } from "../Workflow";
+import type { WorkflowField } from "@/panels/tasks/steps";
 import { UsageMonitor } from "../UsageMonitor";
 import { registerSegment } from "./registry";
 

@@ -32,6 +32,32 @@ func TestOpenMigratesOnceAndReopens(t *testing.T) {
 	}
 }
 
+func TestPastDefaultsOnExistingRuns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "layer8.db")
+	all := migrations
+	migrations = all[:len(all)-1]
+	db, err := Open(path)
+	migrations = all
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`PRAGMA foreign_keys = OFF;
+		INSERT INTO workflow_runs (task_id, workflow, steps, status, created_by) VALUES (1, 'quick-fix', '[]', 'running', 'user')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	db, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var past string
+	if err := db.QueryRow(`SELECT past FROM workflow_runs WHERE task_id = 1`).Scan(&past); err != nil || past != "[]" {
+		t.Fatalf("past = %q, %v", past, err)
+	}
+}
+
 func TestOpenSetsALegacyDatabaseAside(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "layer8.db")
 	old, err := sql.Open("sqlite", "file:"+path)

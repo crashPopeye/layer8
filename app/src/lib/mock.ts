@@ -44,6 +44,46 @@ const actions: Record<string, Action> = {
     args: schema(["content"], { content: { type: "string" } }),
   },
   delete: { name: "delete", help: "Delete the artifact" },
+  "run-workflow": {
+    name: "run-workflow",
+    help: "Run a workflow on this task, starting its first step",
+    args: schema(["workflow"], { workflow: { type: "string" }, autopilot: { type: "boolean" }, prompt: { type: "string" } }),
+  },
+  "set-autopilot": {
+    name: "set-autopilot",
+    help: "Turn autopilot on or off for the running workflow",
+    args: schema(["autopilot"], { autopilot: { type: "boolean" } }),
+  },
+  advance: { name: "advance", help: "Mark the current workflow step finished here" },
+  "next-step": { name: "next-step", help: "Start the next workflow step" },
+  "stop-workflow": { name: "stop-workflow", help: "Stop the workflow; its sessions keep running" },
+};
+
+const workflows: Record<string, { name: string; skill: string; model?: string }[]> = {
+  feature: [
+    { name: "plan", skill: "layer8:plan", model: "opus" },
+    { name: "implement", skill: "layer8:implement" },
+    { name: "describe-pr", skill: "layer8:describe-pr" },
+  ],
+  "quick-fix": [
+    { name: "implement", skill: "layer8:implement" },
+    { name: "describe-pr", skill: "layer8:describe-pr" },
+  ],
+};
+
+interface Run {
+  workflow: string;
+  autopilot: boolean;
+  step: number;
+  status: "running" | "waiting" | "done" | "stopped";
+  sessions: string[];
+}
+
+const runActions: Record<Run["status"], string[]> = {
+  running: ["advance", "set-autopilot", "stop-workflow"],
+  waiting: ["next-step", "set-autopilot", "stop-workflow"],
+  done: ["run-workflow"],
+  stopped: ["run-workflow"],
 };
 
 const taskActions: Record<string, string[]> = {
@@ -102,6 +142,24 @@ export function mockClient(seed: Op[] = []): Client {
   const listeners = new Set<(e: L8Event) => void>();
   const emit = (addrs: Addr[]) => listeners.forEach((l) => l({ type: "node", data: { addrs: [...new Set(addrs)] } }));
   const sessions = mockSessions((e) => listeners.forEach((l) => l(e)));
+  const runs = new Map<string, Run>();
+
+  function workflowField(addr: Addr, r: Run) {
+    const steps = workflows[r.workflow].map((st, i) => {
+      const state = i < r.step || r.status === "done" ? "done" : i > r.step ? "" : r.status === "waiting" ? "done" : r.status;
+      return { ...st, progress: state ? { [addr]: { state, session: r.sessions[i], error: "" } } : {} };
+    });
+    const next = r.status === "waiting" ? workflows[r.workflow][r.step + 1].name : "";
+    return { name: r.workflow, task: addr, step: steps[r.step].name, status: r.status, autopilot: r.autopilot, next, progress: steps[r.step].progress, steps };
+  }
+
+  function startStep(n: Node, r: Run, prompt = ""): Result {
+    const st = workflows[r.workflow][r.step];
+    const started = sessions.run(n, "start-session", { skill: st.skill, title: st.name, model: st.model, prompt })!;
+    r.sessions[r.step] = started.addr.slice("session:".length);
+    r.status = "running";
+    return started;
+  }
 
   const taskList = (where: (t: Task) => boolean): Summary[] =>
     [...tasks.values()].filter(where).map((t) => ({ addr: addrOf(t.slug), kind: "task", title: t.title, status: t.status }));
@@ -114,7 +172,10 @@ export function mockClient(seed: Op[] = []): Client {
   function get(addr: Addr): Node {
     const [kind, path = ""] = addr.split(/:(.*)/s);
     if (addr === "app") {
-      const children = [...projects.keys()].sort().map((name) => ({ addr: `project:${name}`, kind: "project", title: name }));
+      const children = [
+        ...[...projects.keys()].sort().map((name) => ({ addr: `project:${name}`, kind: "project", title: name })),
+        ...Object.keys(workflows).map((name) => ({ addr: `workflow:${name}`, kind: "workflow", title: name })),
+      ];
       return { addr, kind: "app", title: "layer8", fields: { version: "mock" }, children, actions: [actions["add-project"]] };
     }
     if (kind === "project" && projects.has(path)) {
@@ -128,12 +189,14 @@ export function mockClient(seed: Op[] = []): Client {
         actions: [actions["create-task"]],
       };
     }
+    if (kind === "workflow" && workflows[path]) return { addr, kind, title: path, fields: { steps: workflows[path] }, children: [], actions: [] };
     if (addr === "usage") return { addr, kind: "usage", title: "usage", fields: mockUsage(), children: [], actions: [] };
     const session = kind === "session" ? sessions.get(addr) : undefined;
     if (session) return session;
     const t = kind === "task" ? tasks.get(slugOf(addr)) : undefined;
     if (t) {
       const root = rootOf(t.slug);
+      const r = runs.get(t.slug);
       const subs = taskList((s) => s.slug.startsWith(t.slug + "--") && !s.slug.slice(t.slug.length + 2).includes("--"));
       return {
         addr,
@@ -150,9 +213,13 @@ export function mockClient(seed: Op[] = []): Client {
           project: `project:${t.project}`,
           parent: parentOf(t),
           createdBy: "user",
+          ...(r && { workflow: workflowField(addr, r) }),
         },
         children: [...subs, ...sessions.children(addr), ...(t.slug === root ? artifactList(root) : [])],
-        actions: [...taskActions[t.status].map((a) => actions[a]), ...(t.status === "active" ? [startSession] : [])],
+        actions: [
+          ...taskActions[t.status].map((a) => actions[a]),
+          ...(t.status === "active" ? [startSession, ...(r ? runActions[r.status] : ["run-workflow"]).map((a) => actions[a])] : []),
+        ],
       };
     }
     if (kind === "artifact" && tasks.has(path.split("/")[0])) {
@@ -235,6 +302,32 @@ export function mockClient(seed: Op[] = []): Client {
       case "write":
         artifacts.set(n.addr.slice("artifact:".length), { content: args.content, modified: new Date().toISOString() });
         return ok(`wrote ${args.content.length} bytes to ${n.addr}`);
+      case "run-workflow": {
+        if (!workflows[args.workflow]) return { ok: false, addr: n.addr, message: `no workflow "${args.workflow}"` };
+        const r: Run = { workflow: args.workflow, autopilot: !!args.autopilot, step: 0, status: "running", sessions: [] };
+        runs.set(t!.slug, r);
+        return startStep(n, r, args.prompt);
+      }
+      case "set-autopilot":
+        runs.get(t!.slug)!.autopilot = !!args.autopilot;
+        return ok(`autopilot ${args.autopilot ? "on" : "off"}`);
+      case "stop-workflow":
+        runs.get(t!.slug)!.status = "stopped";
+        return ok("workflow stopped");
+      case "next-step": {
+        const r = runs.get(t!.slug)!;
+        r.step++;
+        return startStep(n, r);
+      }
+      case "advance": {
+        const r = runs.get(t!.slug)!;
+        if (r.step === workflows[r.workflow].length - 1) r.status = "done";
+        else if (r.autopilot) {
+          r.step++;
+          return startStep(n, r);
+        } else r.status = "waiting";
+        return ok(`workflow ${r.status}`);
+      }
       case "delete":
         artifacts.delete(n.addr.slice("artifact:".length));
         return ok(`deleted ${n.addr}`);
@@ -358,6 +451,8 @@ export const demoSeed: Op[] = [
     },
   },
   { target: "project:web-app", action: "create-task", args: { title: "ENG-501 Upload progress UI", slug: "eng-501" } },
+  { target: "task:eng-501", action: "run-workflow", args: { workflow: "feature", autopilot: true, prompt: "Show a progress bar while files upload." } },
+  { target: "task:eng-501", action: "advance" },
   {
     target: "artifact:eng-482/01-ticket.md",
     action: "write",
