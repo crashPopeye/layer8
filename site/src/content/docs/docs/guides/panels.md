@@ -61,10 +61,10 @@ layer8 do ui:layout save-preset name=Triage
 
 A plugin is an ES module in `~/.layer8/plugins/<name>.js`. It loads into the window and reloads when you save it, and it can register panels and ⌘K commands. `layer8 get ui:plugins` prints the plugin SDK and each plugin's status.
 
-`examples/plugins/open-prs.js` in the repository is a complete example: a panel listing the open PRs across all tasks. Copy it to try it:
+Ready-made plugins live in the [crashPopeye/layer8-plugins](https://github.com/crashPopeye/layer8-plugins) source. Add it, then install from **Settings → Plugins**:
 
 ```sh
-curl -o ~/.layer8/plugins/open-prs.js https://raw.githubusercontent.com/crashPopeye/layer8/main/examples/plugins/open-prs.js
+layer8 do ui:marketplace add-source source=crashPopeye/layer8-plugins
 ```
 
 Or ask an agent: the `make-panel` skill writes the plugin from a plain-language request.
@@ -86,13 +86,6 @@ Settings → Plugins installs plugins from sources. A source is a GitHub reposit
 - `file` is relative to the index, or an absolute `https://` URL. It is at most 1 MB.
 - When `version` changes, Settings offers an Update.
 
-This repository is a source for its examples:
-
-```sh
-layer8 do ui:marketplace add-source source=crashPopeye/layer8
-layer8 do ui:marketplace install source=crashPopeye/layer8 name=open-prs
-```
-
 Install refuses to replace a plugin you wrote yourself, and uninstall removes only plugins installed from a source.
 
 ## Links and Linear
@@ -112,8 +105,8 @@ layer8 do task:fix-invoice-rounding add-shortcut label=Spec url=https://notion.s
 layer8 do task:fix-invoice-rounding remove-shortcut label=Spec
 ```
 
-Tracker integrations ship as plugins, not in the core. `examples/plugins/linear.js` lists your open Linear issues with your own API key and starts a task from one:
+Tracker integrations ship as plugins, not in the core. Add the `crashPopeye/layer8-plugins` source and install them from **Settings → Plugins**:
 
 ```sh
-curl -o ~/.layer8/plugins/linear.js https://raw.githubusercontent.com/crashPopeye/layer8/main/examples/plugins/linear.js
+layer8 do ui:marketplace add-source source=crashPopeye/layer8-plugins
 ```
