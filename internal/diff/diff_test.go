@@ -229,6 +229,8 @@ func TestQuickTasks(t *testing.T) {
 	}
 
 	wt := b.Data.(map[string]string)["worktree"]
+	testkit.Git(t, wt, "config", "user.name", "t")
+	testkit.Git(t, wt, "config", "user.email", "t@t")
 	testkit.Write(t, wt, "x.txt", "x\n")
 	e.OK(b.Addr, "commit", map[string]any{"message": "try"})
 	if n := e.Get(b.Addr); n.Fields["ahead"] != 1 || testkit.Has(n, "push") {
