@@ -7,6 +7,8 @@ This walkthrough takes one small change from an empty window to an open pull req
 
 You need layer8 [installed](install.md) and `claude` (or `codex`) working in a new Terminal window.
 
+On first launch, layer8 opens on a **Welcome** screen that walks you through step 1 and then offers **Set up layer8**: an agent running `/layer8:setup` reads your repository, writes a workflow tuned to it and sets your session defaults. Reopen it any time from ⌘K → *Open panel: Welcome*. The steps below do the same by hand.
+
 ## 1. Add a project
 
 In the **Tasks** panel, click **Add project** (the `+` at the top) and pick the folder of a git repository, for example `~/code/billing-api`.
