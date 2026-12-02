@@ -39,6 +39,7 @@ import { SessionTab, statusDot } from "@/panels/session";
 import { DraftTask } from "@/panels/session/draft";
 import { latest, walk } from "@/panels/tasks/tree";
 import { currentTree } from "@/panels/tasks/use-tree";
+import { FirstRun } from "@/panels/welcome";
 import { getChrome, onChrome, setChrome } from "@/shell/chrome";
 import { toast } from "@/shell/Toasts";
 import { areaOf, rightColumn, type Area, type GridNode } from "./columns";
@@ -577,10 +578,12 @@ function GroupAdd({ group }: IDockviewHeaderActionsProps) {
 
 function Watermark() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground">
-      <p>Pick a task or session on the left to open it here.</p>
-      <p className="text-[12px]">Artifacts and changes open from the panels on the right; ⌘K does everything else.</p>
-    </div>
+    <FirstRun>
+      <div className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground">
+        <p>Pick a task or session on the left to open it here.</p>
+        <p className="text-[12px]">Artifacts and changes open from the panels on the right; ⌘K does everything else.</p>
+      </div>
+    </FirstRun>
   );
 }
 
