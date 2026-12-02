@@ -210,7 +210,7 @@ func TestEndToEndWithFakeClaude(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if got := stream.String(); !strings.Contains(got, "event: session") || !strings.Contains(got, `"partial":true`) || !strings.Contains(got, `"text":"Hel"`) {
+	if got := stream.String(); !strings.Contains(got, "event: session") || !strings.Contains(got, `"partial":true,"data":{"text":"Hello"}`) {
 		t.Fatalf("sse stream = %s", got)
 	}
 }

@@ -138,6 +138,12 @@ func TestDoValidatesRunsAndRecords(t *testing.T) {
 	if n != len(cases) || okCount != 1 || actor != "session:9c41e0aa" {
 		t.Fatalf("actions_log: n=%d ok=%d actor=%q", n, okCount, actor)
 	}
+
+	tr.Do(ctx, by, []tree.Op{{Target: "lamp:desk", Action: "save-layout"}})
+	db.QueryRow(`SELECT count(*) FROM actions_log`).Scan(&n)
+	if n != len(cases) {
+		t.Fatalf("save-layout was logged: actions_log has %d rows, want %d", n, len(cases))
+	}
 }
 
 func TestHere(t *testing.T) {

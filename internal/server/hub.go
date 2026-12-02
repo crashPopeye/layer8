@@ -1,7 +1,10 @@
 package server
 
 import (
+	"maps"
+	"slices"
 	"sync"
+	"time"
 
 	"github.com/crashPopeye/layer8/internal/tree"
 )
@@ -56,4 +59,38 @@ func (h *Hub) Subscribe() (events <-chan Event, cancel func()) {
 			close(ch)
 		}
 	}
+}
+
+// Coalescer gathers node changes for a window and publishes them as one "node" event.
+type Coalescer struct {
+	hub    *Hub
+	window time.Duration
+
+	mu    sync.Mutex
+	addrs map[tree.Addr]struct{}
+}
+
+func NewCoalescer(h *Hub, window time.Duration) *Coalescer {
+	return &Coalescer{hub: h, window: window}
+}
+
+// Add queues addrs for the current window, opening one if none is pending.
+func (c *Coalescer) Add(addrs []tree.Addr) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.addrs == nil {
+		c.addrs = map[tree.Addr]struct{}{}
+		time.AfterFunc(c.window, c.flush)
+	}
+	for _, a := range addrs {
+		c.addrs[a] = struct{}{}
+	}
+}
+
+func (c *Coalescer) flush() {
+	c.mu.Lock()
+	addrs := slices.Sorted(maps.Keys(c.addrs))
+	c.addrs = nil
+	c.mu.Unlock()
+	c.hub.Publish("node", NodeChange{Addrs: addrs})
 }
