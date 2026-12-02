@@ -59,14 +59,15 @@ export type ConnectionState = "disconnected" | "connecting" | "connected" | "rec
 export interface Connection {
   /** Calls the provider through layer8; path is relative to its API, such as "/graphql". */
   fetch(path: string, init?: RequestInit): Promise<Response>;
-  /** React hook: the connection's state and account, re-rendered on change. */
-  use(): { state: ConnectionState; account?: string };
+  /** React hook: the connection's state, account, title and sign-in host, re-rendered on change. */
+  use(): { state: ConnectionState; account?: string; title?: string; host?: string };
   /** Starts the browser sign-in. */
   connect(): Promise<void>;
 }
 
 /** What a plugin's default export receives. Documented for agents in the `sdk` field of ui:plugins. */
 export interface SDK {
+  id: string;
   name: string;
   React: typeof React;
   ui: typeof ui;
@@ -85,8 +86,8 @@ export interface SDK {
   openUrl(url: string): void;
   notify(text: string, level?: string): void;
   theme: { mode(): string; token(name: string): string };
-  /** Declares that this plugin uses the provider, and returns its handle. Call it in setup. */
-  connection(name: string): Connection;
+  /** Returns the handle of the connection this plugin's listing declares; any argument is ignored. Call it in setup. */
+  connection(name?: string): Connection;
 }
 
 /** A plugin's SDK, with the ids it registered and the function that removes them and stops its watches. */
@@ -98,16 +99,17 @@ export interface Sandbox {
   dispose(): void;
 }
 
-/** Returns a fresh SDK for the plugin called name, acting on the daemon as `plugin:<name>`. */
-export function createSandbox(name: string, client: Client): Sandbox {
+/** Returns a fresh SDK for the plugin with this id and display name, acting on the daemon as `plugin:<id>`. */
+export function createSandbox(id: string, name: string, client: Client): Sandbox {
   const cleanups: (() => void)[] = [];
-  const actor = `plugin:${name}`;
+  const actor = `plugin:${id}`;
   const box: Sandbox = {
     panels: [],
     commands: [],
     connections: [],
     dispose: () => cleanups.splice(0).forEach((c) => c()),
     sdk: {
+      id,
       name,
       React,
       ui,
@@ -145,21 +147,23 @@ export function createSandbox(name: string, client: Client): Sandbox {
       openUrl,
       notify: (text, level = "info") => toast(level, text),
       theme: { mode: () => document.documentElement.dataset.theme ?? "dark", token },
-      connection(provider) {
-        if (!box.connections.includes(provider)) box.connections.push(provider);
-        const addr = `connection:${provider}`;
+      connection() {
+        if (!box.connections.includes(id)) box.connections.push(id);
+        const addr = `connection:${id}`;
         return {
           fetch: (path, init) =>
             client.fetch
-              ? client.fetch(`/api/connections/${provider}/${path.replace(/^\//, "")}`, init, actor)
+              ? client.fetch(`/api/connections/${id}/${path.replace(/^\//, "")}`, init, actor)
               : Promise.reject(new Error("connections need the daemon")),
           use() {
-            const f = useNode(addr, 0).node?.fields as { state?: ConnectionState; account?: string } | undefined;
-            return { state: f?.state ?? "disconnected", account: f?.account || undefined };
+            const f = useNode(addr, 0).node?.fields as
+              | { state?: ConnectionState; account?: string; title?: string; host?: string }
+              | undefined;
+            return { state: f?.state ?? "disconnected", account: f?.account || undefined, title: f?.title, host: f?.host };
           },
           async connect() {
             const [r] = await client.doOps([{ target: addr, action: "connect" }], actor);
-            if (!r.ok) throw new Error(r.message ?? `connect ${provider} failed`);
+            if (!r.ok) throw new Error(r.message ?? `connect ${name} failed`);
           },
         };
       },

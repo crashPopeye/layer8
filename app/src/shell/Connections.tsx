@@ -6,6 +6,7 @@ import { toast } from "./Toasts";
 
 interface Fields {
   title: string;
+  host?: string;
   state: "disconnected" | "connecting" | "connected" | "reconnect";
   account?: string;
   usedBy?: string[];
@@ -13,7 +14,7 @@ interface Fields {
   hint?: string;
 }
 
-/** One service: its state, account and the plugins using it, with the action its state allows. */
+/** One service: its title and sign-in host, state, account and the plugins using it, with the action its state allows. */
 function Row({ addr }: { addr: Addr }) {
   const f = useNode(addr, 0).node?.fields as Fields | undefined;
   const { run: act, busy } = useAction(addr);
@@ -61,7 +62,10 @@ function Row({ addr }: { addr: Addr }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border px-2 py-1.5">
       <span className="grid min-w-0 gap-0.5">
-        <span className="font-medium">{f.title}</span>
+        <span className="truncate">
+          <span className="font-medium">{f.title}</span>
+          {f.host && <span className="text-muted-foreground"> · {f.host}</span>}
+        </span>
         {status}
         {!!f.usedBy?.length && <span className="truncate text-muted-foreground">Used by {f.usedBy.join(", ")}</span>}
       </span>

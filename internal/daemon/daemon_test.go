@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/crashPopeye/layer8/internal/config"
 	"github.com/crashPopeye/layer8/internal/store"
+	"github.com/crashPopeye/layer8/internal/tree"
 )
 
 func TestPlist(t *testing.T) {
@@ -121,5 +124,42 @@ func TestRestarterStopsOnceIdle(t *testing.T) {
 	case <-stopped:
 	case <-time.After(time.Second):
 		t.Fatal("not stopped once idle")
+	}
+}
+
+func TestPluginConnectionsFollowInstalledPlugins(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("LAYER8_HOME", filepath.Join(home, ".layer8"))
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11"
+	os.MkdirAll(cfg.Path("plugins"), 0o755)
+	os.WriteFile(cfg.Path("plugins", id+".js"), []byte("export default 1"), 0o644)
+	os.WriteFile(cfg.Path("ui.json"), []byte(`{"settings":{"installed":{"`+id+`":{"source":"acme/plugins","version":"1.0.0","name":"acme",
+		"connection":{"title":"Acme","api":"https://api.acme.test","oauth":{"clientId":"c","authorizeUrl":"https://acme.test/oauth/authorize","tokenUrl":"https://acme.test/oauth/token"}}}}}}`), 0o644)
+	db, err := store.Open(cfg.Path("layer8.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tr, _ := build(t.Context(), cfg, db, "tok", "v1", func() {})
+	user := tree.Actor{Kind: "user"}
+
+	n, err := tr.Get(t.Context(), user, tree.Addr("connection:"+id), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.Fields["title"] != "Acme" || n.Fields["host"] != "acme.test" || n.Fields["state"] != "disconnected" {
+		t.Fatalf("connection fields = %v", n.Fields)
+	}
+
+	if r := tr.Do(t.Context(), user, []tree.Op{{Target: "ui:marketplace", Action: "uninstall", Args: json.RawMessage(`{"id":"` + id + `"}`)}})[0]; !r.OK {
+		t.Fatalf("uninstall: %s", r.Message)
+	}
+	if _, err := tr.Get(t.Context(), user, tree.Addr("connection:"+id), 0); !errors.Is(err, tree.ErrNotFound) {
+		t.Fatalf("after uninstall err = %v, want not found", err)
 	}
 }

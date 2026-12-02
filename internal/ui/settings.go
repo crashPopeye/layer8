@@ -18,7 +18,7 @@ type StatusBar struct {
 
 // Settings are the user's preferences: Defaults for new sessions (harness, model, effort, permissionMode),
 // Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
-// the task Shortcuts rules, the marketplace Sources, and the plugins Installed from them by name.
+// the task Shortcuts rules, the marketplace Sources, and the plugins Installed from them by id.
 type Settings struct {
 	Defaults  map[string]string    `json:"defaults,omitempty"`
 	Keys      map[string]string    `json:"keys,omitempty"`

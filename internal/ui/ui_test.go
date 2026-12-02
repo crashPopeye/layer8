@@ -25,12 +25,13 @@ type event struct {
 }
 
 type env struct {
-	t      *testing.T
-	tree   *tree.Tree
-	svc    *ui.Service
-	home   string
-	mu     sync.Mutex
-	events []event
+	t         *testing.T
+	tree      *tree.Tree
+	svc       *ui.Service
+	home      string
+	mu        sync.Mutex
+	events    []event
+	installed []map[string]ui.Installed
 }
 
 func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
@@ -49,7 +50,7 @@ func newEnvWith(t *testing.T, client *http.Client) *env {
 		e.mu.Lock()
 		e.events = append(e.events, event{name, string(b)})
 		e.mu.Unlock()
-	}})
+	}, Installed: func(m map[string]ui.Installed) { e.installed = append(e.installed, m) }})
 	return e
 }
 
@@ -211,7 +212,7 @@ func TestPlugins(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("x"), 0o644)
 
 	plugins := func() []ui.Plugin { return e.svc.Plugins() }
-	if p := plugins(); len(p) != 1 || p[0].Name != "open-prs" || p[0].Status != "pending" || p[0].URL != "/api/plugins/open-prs.js" {
+	if p := plugins(); len(p) != 1 || p[0].ID != "open-prs" || p[0].Name != "open-prs" || p[0].Status != "pending" || p[0].URL != "/api/plugins/open-prs.js" {
 		t.Fatalf("plugins = %+v", p)
 	}
 	e.fails("ui:plugins", "report", `{"plugin":"ghost"}`, "no plugin")
@@ -222,6 +223,14 @@ func TestPlugins(t *testing.T) {
 	if sdk, _ := e.fields("ui:plugins")["sdk"].(string); !strings.Contains(sdk, "registerPanel") {
 		t.Errorf("sdk field = %q", sdk)
 	}
+	const id = "6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11"
+	os.WriteFile(filepath.Join(dir, id+".js"), []byte("export default 1"), 0o644)
+	os.WriteFile(filepath.Join(e.home, "ui.json"), []byte(`{"settings":{"installed":{"`+id+`":{"source":"acme/plugins","version":"1.0.0","name":"acme"}}}}`), 0o644)
+	entry := e.fields("ui:plugins")["plugins"].([]any)[0].(map[string]any)
+	if entry["id"] != id || entry["name"] != "acme" || entry["url"] != "/api/plugins/"+id+".js" {
+		t.Errorf("installed entry = %v", entry)
+	}
+	os.Remove(filepath.Join(dir, id+".js"))
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

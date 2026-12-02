@@ -30,11 +30,11 @@ type echo struct {
 }
 
 func newUpstream(t *testing.T, e *env) *upstreamAPI {
-	u := &upstreamAPI{refreshCode: http.StatusOK, valid: []string{"Bearer lin_oauth_7c9", "Bearer lin_oauth_new", "Bearer gho_abc"}}
+	u := &upstreamAPI{refreshCode: http.StatusOK, valid: []string{"Bearer acme_oauth_7c9", "Bearer acme_oauth_new", "Bearer gho_abc"}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /oauth/token", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
-		if r.PostForm.Get("grant_type") != "refresh_token" || r.PostForm.Get("refresh_token") != "lin_refresh_2d4" || r.PostForm.Get("client_id") != "3f1c" {
+		if r.PostForm.Get("grant_type") != "refresh_token" || r.PostForm.Get("refresh_token") != "acme_refresh_2d4" || r.PostForm.Get("client_id") != "3f1c" {
 			t.Errorf("refresh form %v", r.PostForm)
 		}
 		u.refreshes.Add(1)
@@ -43,7 +43,7 @@ func newUpstream(t *testing.T, e *env) *upstreamAPI {
 			http.Error(w, `{"error":"invalid_grant"}`, u.refreshCode)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"access_token": "lin_oauth_new", "refresh_token": "lin_refresh_new", "expires_in": 86399})
+		json.NewEncoder(w).Encode(map[string]any{"access_token": "acme_oauth_new", "refresh_token": "acme_refresh_new", "expires_in": 86399})
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		u.hits.Add(1)
@@ -71,8 +71,8 @@ func newUpstream(t *testing.T, e *env) *upstreamAPI {
 }
 
 func withExpiry(expiry time.Time) map[string][]byte {
-	raw, _ := json.Marshal(grant{Access: "lin_oauth_7c9", Refresh: "lin_refresh_2d4", Account: "alex@scoreplay.io", Expiry: expiry})
-	return map[string][]byte{"linear": raw}
+	raw, _ := json.Marshal(grant{Access: "acme_oauth_7c9", Refresh: "acme_refresh_2d4", Account: "alex@scoreplay.io", Expiry: expiry})
+	return map[string][]byte{acme: raw}
 }
 
 func (e *env) proxy(method, path string, body io.Reader, header http.Header) *httptest.ResponseRecorder {
@@ -112,14 +112,14 @@ func errorBody(t *testing.T, w *httptest.ResponseRecorder, code int) map[string]
 func TestProxyInjectsBearer(t *testing.T) {
 	e := newEnv(t, storedGrant())
 	newUpstream(t, e)
-	w := e.proxy("POST", "/api/connections/linear/graphql?first=5", strings.NewReader(`{"query":"{ viewer { email } }"}`), http.Header{
+	w := e.proxy("POST", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/graphql?first=5", strings.NewReader(`{"query":"{ viewer { email } }"}`), http.Header{
 		"Authorization":  {"Bearer daemon-token"},
 		"Cookie":         {"session=abc"},
 		"Content-Type":   {"application/json"},
-		"X-Layer8-Actor": {"plugin:linear-issues"},
+		"X-Layer8-Actor": {"plugin:6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11"},
 	})
 	got := decodeEcho(t, w)
-	want := echo{"POST", "/graphql", "first=5", "Bearer lin_oauth_7c9", "", "application/json", "", `{"query":"{ viewer { email } }"}`}
+	want := echo{"POST", "/graphql", "first=5", "Bearer acme_oauth_7c9", "", "application/json", "", `{"query":"{ viewer { email } }"}`}
 	if got != want {
 		t.Fatalf("upstream saw %+v, want %+v", got, want)
 	}
@@ -134,7 +134,7 @@ func TestUpstreamURL(t *testing.T) {
 		t.Fatalf("upstream = %q, %v", got, err)
 	}
 	for _, path := range []string{"..", "../admin", "repos/../../admin"} {
-		if _, err := upstream("https://api.linear.app", path, ""); err == nil {
+		if _, err := upstream("https://api.acme.test", path, ""); err == nil {
 			t.Errorf("%q escaped the API", path)
 		}
 	}
@@ -143,7 +143,7 @@ func TestUpstreamURL(t *testing.T) {
 func TestProxyRefusesEscapes(t *testing.T) {
 	e := newEnv(t, storedGrant())
 	u := newUpstream(t, e)
-	for _, path := range []string{"/api/connections/linear/..%2F..%2Fadmin", "/api/connections/linear/%2E%2E/admin"} {
+	for _, path := range []string{"/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/..%2F..%2Fadmin", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/%2E%2E/admin"} {
 		errorBody(t, e.proxy("GET", path, nil, nil), http.StatusBadRequest)
 	}
 	if u.hits.Load() != 0 {
@@ -157,8 +157,8 @@ func TestProxyUnknownAndDisconnected(t *testing.T) {
 	if body := errorBody(t, e.proxy("GET", "/api/connections/jira/myself", nil, nil), http.StatusNotFound); body["error"] != `no connection "jira"` {
 		t.Fatalf("unknown: %v", body)
 	}
-	body := errorBody(t, e.proxy("POST", "/api/connections/linear/graphql", nil, nil), http.StatusConflict)
-	if body["error"] != "not connected: linear" || body["state"] != disconnected {
+	body := errorBody(t, e.proxy("POST", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/graphql", nil, nil), http.StatusConflict)
+	if body["error"] != "not connected: "+acme || body["state"] != disconnected {
 		t.Fatalf("disconnected: %v", body)
 	}
 }
@@ -166,17 +166,17 @@ func TestProxyUnknownAndDisconnected(t *testing.T) {
 func TestProxyRefreshesNearExpiry(t *testing.T) {
 	e := newEnv(t, withExpiry(testNow.Add(30*time.Second)))
 	u := newUpstream(t, e)
-	if got := decodeEcho(t, e.proxy("POST", "/api/connections/linear/graphql", nil, nil)); got.Authorization != "Bearer lin_oauth_new" {
+	if got := decodeEcho(t, e.proxy("POST", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/graphql", nil, nil)); got.Authorization != "Bearer acme_oauth_new" {
 		t.Fatalf("authorization %q", got.Authorization)
 	}
-	decodeEcho(t, e.proxy("POST", "/api/connections/linear/graphql", nil, nil))
+	decodeEcho(t, e.proxy("POST", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/graphql", nil, nil))
 	if n := u.refreshes.Load(); n != 1 {
 		t.Fatalf("refreshes %d, want 1", n)
 	}
 	var g grant
-	raw, _ := e.vault.Load("linear")
+	raw, _ := e.vault.Load(acme)
 	json.Unmarshal(raw, &g)
-	if g.Access != "lin_oauth_new" || g.Refresh != "lin_refresh_new" || g.Account != "alex@scoreplay.io" || !g.Expiry.Equal(e.now.Add(86399*time.Second)) {
+	if g.Access != "acme_oauth_new" || g.Refresh != "acme_refresh_new" || g.Account != "alex@scoreplay.io" || !g.Expiry.Equal(e.now.Add(86399*time.Second)) {
 		t.Fatalf("saved grant %+v", g)
 	}
 }
@@ -184,8 +184,8 @@ func TestProxyRefreshesNearExpiry(t *testing.T) {
 func TestProxyRetriesOnceAfter401(t *testing.T) {
 	e := newEnv(t, storedGrant())
 	u := newUpstream(t, e)
-	u.valid = []string{"Bearer lin_oauth_new"}
-	if got := decodeEcho(t, e.proxy("POST", "/api/connections/linear/graphql", nil, nil)); got.Authorization != "Bearer lin_oauth_new" {
+	u.valid = []string{"Bearer acme_oauth_new"}
+	if got := decodeEcho(t, e.proxy("POST", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/graphql", nil, nil)); got.Authorization != "Bearer acme_oauth_new" {
 		t.Fatalf("authorization %q", got.Authorization)
 	}
 	if n := u.refreshes.Load(); n != 1 {
@@ -195,7 +195,7 @@ func TestProxyRetriesOnceAfter401(t *testing.T) {
 	e = newEnv(t, storedGrant())
 	u = newUpstream(t, e)
 	u.valid = nil
-	if w := e.proxy("POST", "/api/connections/linear/graphql", nil, nil); w.Code != http.StatusUnauthorized {
+	if w := e.proxy("POST", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/graphql", nil, nil); w.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d, want the upstream 401", w.Code)
 	}
 	if r, h := u.refreshes.Load(), u.hits.Load(); r != 1 || h != 2 {
@@ -207,11 +207,11 @@ func TestProxyRefreshRejected(t *testing.T) {
 	e := newEnv(t, withExpiry(testNow))
 	u := newUpstream(t, e)
 	u.refreshCode = http.StatusBadRequest
-	body := errorBody(t, e.proxy("POST", "/api/connections/linear/graphql", nil, nil), http.StatusConflict)
-	if body["error"] != "reconnect needed: linear" || body["state"] != reconnect {
+	body := errorBody(t, e.proxy("POST", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/graphql", nil, nil), http.StatusConflict)
+	if body["error"] != "reconnect needed: "+acme || body["state"] != reconnect {
 		t.Fatalf("body %v", body)
 	}
-	if n := e.get("connection:linear"); n.Fields["state"] != reconnect || !slices.Equal(actions(n), []string{"connect", "disconnect"}) {
+	if n := e.get(acmeAddr); n.Fields["state"] != reconnect || !slices.Equal(actions(n), []string{"connect", "disconnect"}) {
 		t.Fatalf("node %v actions %v", n.Fields, actions(n))
 	}
 	if u.hits.Load() != 0 {
@@ -225,7 +225,9 @@ func TestProxyRefreshesOnceUnderLoad(t *testing.T) {
 	var wg sync.WaitGroup
 	codes := make([]int, 20)
 	for i := range codes {
-		wg.Go(func() { codes[i] = e.proxy("POST", "/api/connections/linear/graphql", nil, nil).Code })
+		wg.Go(func() {
+			codes[i] = e.proxy("POST", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/graphql", nil, nil).Code
+		})
 	}
 	wg.Wait()
 	if n := u.refreshes.Load(); n != 1 {
@@ -242,8 +244,8 @@ func TestProxyUnreachable(t *testing.T) {
 	e := newEnv(t, storedGrant())
 	u := newUpstream(t, e)
 	u.Close()
-	body := errorBody(t, e.proxy("POST", "/api/connections/linear/graphql", nil, nil), http.StatusBadGateway)
-	if !strings.HasPrefix(body["error"], "linear: ") {
+	body := errorBody(t, e.proxy("POST", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/graphql", nil, nil), http.StatusBadGateway)
+	if !strings.HasPrefix(body["error"], acme+": ") {
 		t.Fatalf("body %v", body)
 	}
 }
@@ -251,7 +253,7 @@ func TestProxyUnreachable(t *testing.T) {
 func TestProxyBodyLimit(t *testing.T) {
 	e := newEnv(t, storedGrant())
 	u := newUpstream(t, e)
-	errorBody(t, e.proxy("POST", "/api/connections/linear/graphql", bytes.NewReader(make([]byte, maxBody+1)), nil), http.StatusRequestEntityTooLarge)
+	errorBody(t, e.proxy("POST", "/api/connections/6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11/graphql", bytes.NewReader(make([]byte, maxBody+1)), nil), http.StatusRequestEntityTooLarge)
 	if u.hits.Load() != 0 {
 		t.Fatal("forwarded an oversized body")
 	}
@@ -272,12 +274,28 @@ func TestProxyGitHub(t *testing.T) {
 func TestUsedByOnNode(t *testing.T) {
 	e := newEnv(t, nil)
 	e.svc.o.UsedBy = func(provider string) []string {
-		return map[string][]string{"linear": {"linear-issues", "triage"}}[provider]
+		return map[string][]string{acme: {"issues", "triage"}}[provider]
 	}
-	if got := e.get("connection:linear").Fields["usedBy"]; !slices.Equal(got.([]string), []string{"linear-issues", "triage"}) {
-		t.Fatalf("linear usedBy %v", got)
+	if got := e.get(acmeAddr).Fields["usedBy"]; !slices.Equal(got.([]string), []string{"issues", "triage"}) {
+		t.Fatalf("acme usedBy %v", got)
 	}
 	if got := e.get("connection:github").Fields["usedBy"]; len(got.([]string)) != 0 {
 		t.Fatalf("github usedBy %v", got)
 	}
+}
+
+func TestProxyRefusesOtherPlugins(t *testing.T) {
+	e := newEnv(t, storedGrant())
+	u := newUpstream(t, e)
+	other := "0b7e4d21-9c3a-4f6e-8d15-7a2c9e0f4b38"
+	path := "/api/connections/" + acme + "/graphql"
+	body := errorBody(t, e.proxy("POST", path, nil, http.Header{"X-Layer8-Actor": {"plugin:" + other}}), http.StatusForbidden)
+	if body["error"] != "plugin "+other+" cannot use connection "+acme {
+		t.Fatalf("body %v", body)
+	}
+	if u.hits.Load() != 0 {
+		t.Fatal("forwarded for another plugin")
+	}
+	decodeEcho(t, e.proxy("POST", path, nil, http.Header{"X-Layer8-Actor": {"plugin:" + acme}}))
+	decodeEcho(t, e.proxy("POST", path, nil, nil))
 }

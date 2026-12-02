@@ -45,7 +45,7 @@ func (s *Service) authorizeURL(c *conn, f *flow) string {
 	sum := sha256.Sum256([]byte(f.verifier))
 	return c.OAuth.AuthorizeURL + "?" + url.Values{
 		"client_id":             {c.OAuth.ClientID},
-		"redirect_uri":          {s.o.Callback},
+		"redirect_uri":          {s.redirect(c)},
 		"response_type":         {"code"},
 		"scope":                 {c.OAuth.Scopes},
 		"state":                 {f.state},
@@ -55,17 +55,22 @@ func (s *Service) authorizeURL(c *conn, f *flow) string {
 	}.Encode()
 }
 
+func (s *Service) redirect(c *conn) string {
+	return s.o.Callback + "/" + c.Name
+}
+
 func randomToken() string {
 	b := make([]byte, 32)
 	rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// ServeCallback serves GET /oauth/callback, where the browser lands after the user consents or refuses.
+// ServeCallback serves GET /oauth/callback/{id}, where the browser lands after the user consents or refuses.
 func (s *Service) ServeCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	c, f := s.claim(q.Get("state"))
-	if c == nil {
+	c := s.find(r.PathValue("id"))
+	f := s.claim(c, q.Get("state"))
+	if f == nil {
 		page(w, http.StatusBadRequest, "This sign-in link is unknown or expired. Start again from layer8.")
 		return
 	}
@@ -82,24 +87,26 @@ func (s *Service) ServeCallback(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusBadRequest, fmt.Sprintf("%s: %v. Start again from layer8.", c.Title, err))
 		return
 	}
-	page(w, http.StatusOK, fmt.Sprintf("Connected to %s as %s. You can close this tab.", c.Title, g.Account))
+	as := ""
+	if g.Account != "" {
+		as = " as " + g.Account
+	}
+	page(w, http.StatusOK, fmt.Sprintf("Connected to %s%s. You can close this tab.", c.Title, as))
 }
 
-func (s *Service) claim(state string) (*conn, *flow) {
-	if state == "" {
-		return nil, nil
+// claim takes c's pending flow when state matches it and it has not expired.
+func (s *Service) claim(c *conn, state string) *flow {
+	if c == nil || c.OAuth == nil {
+		return nil
 	}
-	for _, c := range s.conns {
-		c.mu.Lock()
-		f := c.pending
-		if f != nil && f.state == state && s.o.Now().Before(f.expires) {
-			c.pending = nil
-			c.mu.Unlock()
-			return c, f
-		}
-		c.mu.Unlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	f := c.pending
+	if f == nil || f.state != state || !s.o.Now().Before(f.expires) {
+		return nil
 	}
-	return nil, nil
+	c.pending = nil
+	return f
 }
 
 func (s *Service) complete(ctx context.Context, c *conn, f *flow, q url.Values) (*grant, error) {
@@ -109,15 +116,17 @@ func (s *Service) complete(ctx context.Context, c *conn, f *flow, q url.Values) 
 	g, err := s.exchange(ctx, c, url.Values{
 		"grant_type":    {"authorization_code"},
 		"code":          {q.Get("code")},
-		"redirect_uri":  {s.o.Callback},
+		"redirect_uri":  {s.redirect(c)},
 		"client_id":     {c.OAuth.ClientID},
 		"code_verifier": {f.verifier},
 	})
 	if err != nil {
 		return nil, err
 	}
-	if g.Account, err = c.Account(ctx, s.o.HTTP, c.API, g.Access); err != nil {
-		return nil, err
+	if c.Account != nil {
+		if g.Account, err = c.Account(ctx, s.o.HTTP, c.API, g.Access); err != nil {
+			return nil, err
+		}
 	}
 	raw, _ := json.Marshal(g)
 	if err := s.o.Vault.Save(c.Name, raw); err != nil {

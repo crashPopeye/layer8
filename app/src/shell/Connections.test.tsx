@@ -8,7 +8,7 @@ import { toast } from "./Toasts";
 vi.mock("./Toasts", () => ({ toast: vi.fn() }));
 
 const rows: Record<string, Record<string, unknown>> = {
-  "connection:linear": { title: "Linear", state: "connected", account: "ada@acme.dev", usedBy: ["linear", "triage"] },
+  "connection:6f1c2a9e": { title: "Acme", host: "acme.test", state: "connected", account: "ada@acme.dev", usedBy: ["acme", "triage"] },
   "connection:jira": { title: "Jira", state: "disconnected" },
   "connection:notion": { title: "Notion", state: "connecting" },
   "connection:slack": { title: "Slack", state: "reconnect" },
@@ -19,7 +19,7 @@ const rows: Record<string, Record<string, unknown>> = {
 afterEach(cleanup);
 
 function setup(ok = true) {
-  const doOps = vi.fn(async (ops: Op[]) => ops.map((o) => ({ ok, addr: o.target, message: ok ? "" : "linear: no client id configured" })));
+  const doOps = vi.fn(async (ops: Op[]) => ops.map((o) => ({ ok, addr: o.target, message: ok ? "" : "acme: no client id configured" })));
   const client = {
     mode: "daemon",
     label: "test",
@@ -48,7 +48,8 @@ function setup(ok = true) {
 it("shows each connection's state with the action it allows", async () => {
   const doOps = setup();
   expect(await screen.findByText("Connected as ada@acme.dev")).toBeTruthy();
-  expect(screen.getByText("Used by linear, triage")).toBeTruthy();
+  expect(screen.getByText("Used by acme, triage")).toBeTruthy();
+  expect(screen.getByText("· acme.test")).toBeTruthy();
   expect(screen.getByText("Not connected")).toBeTruthy();
   expect(screen.getByText("Finish in your browser")).toBeTruthy();
   expect(screen.getByText("Sign in again")).toBeTruthy();
@@ -61,12 +62,12 @@ it("shows each connection's state with the action it allows", async () => {
     "connection:jira connect",
     "connection:notion cancel",
     "connection:slack connect",
-    "connection:linear disconnect",
+    "connection:6f1c2a9e disconnect",
   ]);
 });
 
 it("toasts a failed action", async () => {
   setup(false);
   fireEvent.click(await screen.findByText("Connect"));
-  await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("error", "linear: no client id configured"));
+  await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("error", "acme: no client id configured"));
 });

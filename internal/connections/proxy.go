@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/crashPopeye/layer8/internal/tree"
 )
 
 const maxBody = 10 << 20
@@ -29,6 +31,10 @@ func (s *Service) ServeProxy(w http.ResponseWriter, r *http.Request) {
 	c := s.find(name)
 	if c == nil {
 		fail(w, name, http.StatusNotFound, fmt.Sprintf("no connection %q", name), "")
+		return
+	}
+	if by := tree.ParseActor(r.Header.Get("X-Layer8-Actor")); foreign(by, name) {
+		fail(w, name, http.StatusForbidden, errForeign(by, name).Error(), "")
 		return
 	}
 	target, err := upstream(c.API, r.PathValue("path"), r.URL.RawQuery)

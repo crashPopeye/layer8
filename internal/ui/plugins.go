@@ -31,7 +31,9 @@ type report struct {
 }
 
 // Plugin is one file of the plugins folder, with what the window reported after loading it.
+// ID is the file stem; Name is the listing name when a source installed it, the stem otherwise.
 type Plugin struct {
+	ID     string `json:"id"`
 	Name   string `json:"name"`
 	File   string `json:"file"`
 	URL    string `json:"url"`
@@ -51,15 +53,19 @@ func (s *Service) stamps() map[string]string {
 	return out
 }
 
-// Plugins lists the plugin files, sorted by name.
+// Plugins lists the plugin files, sorted by id.
 func (s *Service) Plugins() []Plugin {
 	stamps := s.stamps()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	st, _ := s.load()
 	list := []Plugin{}
-	for _, name := range slices.Sorted(maps.Keys(stamps)) {
-		p := Plugin{Name: name, File: s.path("plugins", name+".js"), URL: "/api/plugins/" + name + ".js", Stamp: stamps[name], Status: "pending"}
-		if r, ok := s.reports[name]; ok && r.stamp == p.Stamp {
+	for _, id := range slices.Sorted(maps.Keys(stamps)) {
+		p := Plugin{ID: id, Name: id, File: s.path("plugins", id+".js"), URL: "/api/plugins/" + id + ".js", Stamp: stamps[id], Status: "pending"}
+		if inst, ok := st.Settings.Installed[id]; ok && inst.Name != "" {
+			p.Name = inst.Name
+		}
+		if r, ok := s.reports[id]; ok && r.stamp == p.Stamp {
 			p.report, p.Status = r, "loaded"
 			if r.Error != "" {
 				p.Status = "failed"
