@@ -117,7 +117,7 @@ func TestTaskLifecycle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.home, "tasks", "eng-482")); err != nil {
 		t.Fatal("artifacts folder missing")
 	}
-	if got := names(root); got != "create-subtask done archive open set-link" {
+	if got := names(root); got != "create-subtask done archive open rename set-link" {
 		t.Fatalf("actions = %q", got)
 	}
 	if p := e.get("project:api-gateway"); len(p.Children) != 1 || p.Children[0].Addr != "task:eng-482" || !slices.ContainsFunc(p.Actions, func(a tree.Action) bool { return a.Name == "create-task" }) {
@@ -170,7 +170,7 @@ func TestTaskLifecycle(t *testing.T) {
 	}
 
 	e.ok("task:eng-482/pr1-store", "done", "")
-	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive open set-link" {
+	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive open rename set-link" {
 		t.Fatalf("done actions = %q", got)
 	}
 	r = e.ok("task:eng-482", "archive", "")
@@ -277,5 +277,26 @@ func TestSetLink(t *testing.T) {
 	e.ok("task:eng-482", "set-link", `{}`)
 	if got := e.get("task:eng-482").Fields["link"].(json.RawMessage); got != nil {
 		t.Fatalf("cleared link = %s", got)
+	}
+}
+
+func TestRename(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Rate-limit uploads","slug":"eng-482"}`)
+	before := e.get("task:eng-482").Fields
+
+	e.ok("task:eng-482", "rename", `{"title":"  Faster boot "}`)
+	after := e.get("task:eng-482")
+	if after.Title != "Faster boot" {
+		t.Fatalf("title = %q", after.Title)
+	}
+	for _, k := range []string{"slug", "branch", "worktree"} {
+		if after.Fields[k] != before[k] {
+			t.Fatalf("%s = %v, was %v", k, after.Fields[k], before[k])
+		}
+	}
+
+	if r := e.do("task:eng-482", "rename", `{"title":"   "}`); r.OK {
+		t.Fatal("empty title renamed")
 	}
 }
