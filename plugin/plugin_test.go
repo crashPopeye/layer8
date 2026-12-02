@@ -13,7 +13,7 @@ import (
 )
 
 var wantSkills = []string{"address-comments", "describe-pr", "fix-ci", "implement", "layer8", "make-panel", "plan", "prd",
-	"research", "research-questions", "review", "review-comments", "tdd"}
+	"research", "research-questions", "review", "review-comments", "setup", "tdd"}
 
 // frontmatter returns the YAML header of a SKILL.md.
 func frontmatter(t *testing.T, data []byte) map[string]any {
