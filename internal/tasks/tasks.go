@@ -17,6 +17,7 @@ import (
 
 	"github.com/crashPopeye/layer8/internal/config"
 	"github.com/crashPopeye/layer8/internal/gitx"
+	"github.com/crashPopeye/layer8/internal/projects"
 	"github.com/crashPopeye/layer8/internal/tree"
 )
 
@@ -123,6 +124,12 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 			"slug":{"type":"string","description":"Short id for the address, branch and folders; by default a few title words and four random characters"},
 			"base":{"type":"string","description":"Branch to start from, defaults to the project's default branch"},
 			"branch":{"type":"string","description":"Branch name, defaults to the slug"}}}`),
+	})
+	t.Extend("app", tree.Action{
+		Name: "quick-task", Help: "Create a task outside any project, in a scratch repository", Run: s.quickTask,
+		Args: json.RawMessage(`{"type":"object","properties":{
+			"title":{"type":"string","description":"Defaults to Quick session"},
+			"slug":{"type":"string"}}}`),
 	})
 	t.AddChildren("project", s.projectTasks)
 	return s
@@ -296,6 +303,21 @@ func (s *Service) createTask(ctx context.Context, n tree.Node, args json.RawMess
 		start = "origin/" + base
 	}
 	return s.create(ctx, newTask{project: n.Title, slug: slug, title: a.Title, branch: cmp.Or(a.Branch, slug), base: base, start: start, by: by})
+}
+
+func (s *Service) quickTask(ctx context.Context, _ tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
+	var a struct{ Title, Slug string }
+	json.Unmarshal(args, &a)
+	if err := projects.EnsureQuick(ctx, s.db, filepath.Join(s.o.Home, "scratch")); err != nil {
+		return tree.Result{}, err
+	}
+	s.tree.Changed("app")
+	n, err := s.tree.Get(ctx, by, "project:"+projects.Quick, 0)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	args, _ = json.Marshal(map[string]string{"title": cmp.Or(strings.TrimSpace(a.Title), "Quick session"), "slug": a.Slug})
+	return s.createTask(ctx, n, args, by)
 }
 
 func (s *Service) createSubtask(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {

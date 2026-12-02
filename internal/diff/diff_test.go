@@ -204,3 +204,36 @@ func TestHandler(t *testing.T) {
 		}
 	}
 }
+
+func TestQuickTasks(t *testing.T) {
+	e, _ := setup(t)
+	a := e.OK("app", "quick-task", nil)
+	b := e.OK("app", "quick-task", map[string]any{"title": "Try regex"})
+	if a.Addr == b.Addr {
+		t.Fatalf("both quick tasks are %s", a.Addr)
+	}
+	scratch := e.Get("project:quick").Fields["path"]
+	if scratch != e.Home+"/scratch" {
+		t.Fatalf("scratch repo = %v", scratch)
+	}
+	n, err := e.Tree.Get(t.Context(), tree.Actor{Kind: "user"}, "app", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projects := slices.DeleteFunc(n.Children, func(c tree.Summary) bool { return c.Addr.Kind() != "project" }); len(projects) != 2 {
+		t.Fatalf("projects = %+v", projects)
+	}
+	q, err := e.Tree.Get(t.Context(), tree.Actor{Kind: "user"}, "project:quick", 1)
+	if err != nil || len(q.Children) != 2 || q.Children[1].Title != "Try regex" || q.Children[0].Title != "Quick session" {
+		t.Fatalf("quick tasks = %+v, %v", q.Children, err)
+	}
+
+	wt := b.Data.(map[string]string)["worktree"]
+	testkit.Git(t, wt, "config", "user.name", "t")
+	testkit.Git(t, wt, "config", "user.email", "t@t")
+	testkit.Write(t, wt, "x.txt", "x\n")
+	e.OK(b.Addr, "commit", map[string]any{"message": "try"})
+	if n := e.Get(b.Addr); n.Fields["ahead"] != 1 || testkit.Has(n, "push") {
+		t.Fatalf("quick task is %v ahead, offers push: %v", n.Fields["ahead"], testkit.Has(n, "push"))
+	}
+}

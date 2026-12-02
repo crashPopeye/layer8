@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/crashPopeye/layer8/internal/gitx"
+	"github.com/crashPopeye/layer8/internal/projects"
 	"github.com/crashPopeye/layer8/internal/tree"
 )
 
@@ -48,7 +49,7 @@ func hasUncommitted(n tree.Node) bool {
 
 func hasCommits(n tree.Node) bool {
 	ahead, _ := n.Fields["ahead"].(int)
-	return str(n, "status") == "active" && ahead > 0
+	return str(n, "status") == "active" && ahead > 0 && str(n, "project") != "project:"+projects.Quick
 }
 
 func commit(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {

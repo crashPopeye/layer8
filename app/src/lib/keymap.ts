@@ -13,6 +13,7 @@ export const shortcuts: Shortcut[] = [
   { id: "palette", title: "Command palette", key: "⌘K" },
   { id: "new-task", title: "New task", key: "⌘N" },
   { id: "new-subtask", title: "New sub-task", key: "⌘⇧N" },
+  { id: "quick-session", title: "Quick session", key: "⌘⌥N" },
   { id: "new-session", title: "New session", key: "⌘T" },
   { id: "settings", title: "Settings", key: "⌘," },
   { id: "new-terminal", title: "New terminal", key: "⌃`" },
