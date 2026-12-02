@@ -10,7 +10,7 @@ A layer8 plugin is one JavaScript file in `~/.layer8/plugins/` (or `$LAYER8_HOME
 
 ## 1. Learn the SDK
 
-Read `layer8://ui/plugins` (MCP server `layer8`). When it documents the plugin SDK or lists existing plugins, follow it over the sketch below; reading an existing plugin is the fastest way to match the API.
+Read `layer8://ui/plugins` (MCP server `layer8`). When it documents the plugin SDK or lists existing plugins, follow it over the sketch below; reading an existing plugin is the fastest way to match the API. Complete plugins live in the `crashPopeye/layer8-plugins` source (`layer8 do ui:marketplace add-source source=crashPopeye/layer8-plugins`, then install from Settings › Plugins).
 
 ## 2. Find the data
 

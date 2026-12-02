@@ -36,7 +36,7 @@ export function PluginSources() {
           add();
         }}
       >
-        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="crashPopeye/layer8" aria-label="Plugin source" />
+        <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="crashPopeye/layer8-plugins" aria-label="Plugin source" />
         <Button size="sm" type="submit" disabled={!draft.trim() || busy !== null}>
           Add
         </Button>
