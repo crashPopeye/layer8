@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { demoSeed, mockClient } from "@/lib/mock";
+import type { Node, Summary } from "@/lib/types";
 import { collapsedSet, counts, loadTree, menuActions, rows, type Row, type TreeItem } from "./tree";
 
 it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", async () => {
@@ -123,4 +124,18 @@ it("keeps only the allow-listed actions in a task's menu, in their order", () =>
   );
   expect(menuActions("task:eng-482", actions).map((a) => a.name)).toEqual(["rename", "done", "archive"]);
   expect(menuActions("project:web-app", actions)).toEqual(actions);
+});
+
+it("lists quick tasks first as Quick sessions, and hides the scratch project while it has none", async () => {
+  const project = (name: string, tasks: string[]): Summary => ({
+    addr: `project:${name}`,
+    kind: "project",
+    title: name,
+    children: tasks.map((t) => ({ addr: `task:${t}`, kind: "task", title: t, children: [] })),
+  });
+  const app = (...children: Summary[]) => async (): Promise<Node> => ({ addr: "app", kind: "app", title: "layer8", children, actions: [] });
+
+  const titles = (tree: TreeItem[]) => tree.map((i) => i.title);
+  expect(titles(await loadTree(app(project("api", ["a"]), project("quick", ["q"]))))).toEqual(["Quick sessions", "api"]);
+  expect(titles(await loadTree(app(project("api", ["a"]), project("quick", []))))).toEqual(["api"]);
 });

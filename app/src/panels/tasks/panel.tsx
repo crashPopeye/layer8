@@ -1,4 +1,4 @@
-import { Archive, ChevronDown, ChevronRight, FolderGit2, Plus } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, FolderGit2, Plus, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +16,7 @@ import { pickFolder } from "@/lib/tauri";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { dots, TaskCard } from "./card";
-import { collapsedSet, counts, liveStatus, menuActions, rows, walk, type TreeItem } from "./tree";
+import { collapsedSet, counts, liveStatus, menuActions, quickProject, rows, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
 
 /** The actions a node offers right now, read when its menu opens. */
@@ -196,6 +196,9 @@ export function TasksPanel() {
           onClick={() => setArchived(!archived)}
         >
           <Archive />
+        </Button>
+        <Button variant="ghost" size="icon-xs" title="Quick session, outside any project" onClick={() => newDraft(quickProject)}>
+          <Zap />
         </Button>
         <Button variant="ghost" size="icon-xs" title="Add project" onClick={addProject}>
           <Plus />

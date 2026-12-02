@@ -12,10 +12,16 @@ export interface TreeItem {
 
 type Get = (addr: Addr, depth: Depth) => Promise<Node>;
 
-/** Reads every project with its tasks and sub-tasks, two levels per request. */
+/** The project of quick tasks: a scratch repository the daemon creates on the first quick-task. */
+export const quickProject: Addr = "project:quick";
+
+/** Reads every project with its tasks and sub-tasks, two levels per request; quick tasks come first as Quick sessions, once there are some. */
 export async function loadTree(get: Get): Promise<TreeItem[]> {
   const app = await get("app", 2);
-  return Promise.all(app.children.filter((c) => c.kind === "project").map((p) => expand(p, 1, get)));
+  const projects = app.children.filter((c) => c.kind === "project" && (c.addr !== quickProject || c.children?.length));
+  const quickFirst = projects.sort((a, b) => Number(b.addr === quickProject) - Number(a.addr === quickProject));
+  const items = await Promise.all(quickFirst.map((p) => expand(p, 1, get)));
+  return items.map((i) => (i.addr === quickProject ? { ...i, title: "Quick sessions" } : i));
 }
 
 async function expand(s: Summary, known: number, get: Get): Promise<TreeItem> {
