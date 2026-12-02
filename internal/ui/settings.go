@@ -17,11 +17,14 @@ type StatusBar struct {
 }
 
 // Settings are the user's preferences: Defaults for new sessions (harness, model, effort, permissionMode),
-// Keys, the key bound to a window command when it differs from the built-in one, and the StatusBar layout.
+// Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
+// the marketplace Sources, and the plugins Installed from them by name.
 type Settings struct {
-	Defaults  map[string]string `json:"defaults,omitempty"`
-	Keys      map[string]string `json:"keys,omitempty"`
-	StatusBar *StatusBar        `json:"statusBar,omitempty"`
+	Defaults  map[string]string    `json:"defaults,omitempty"`
+	Keys      map[string]string    `json:"keys,omitempty"`
+	StatusBar *StatusBar           `json:"statusBar,omitempty"`
+	Sources   []string             `json:"sources,omitempty"`
+	Installed map[string]Installed `json:"installed,omitempty"`
 }
 
 func (s *Service) settingsActions() []tree.Action {
