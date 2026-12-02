@@ -34,7 +34,7 @@ func newServer(t *testing.T) (*httptest.Server, *server.Hub) {
 	hub := server.NewHub()
 	mcp := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "mcp") })
 	ts := httptest.NewServer(server.New(server.Options{Tree: tr, Hub: hub, Token: "s3cret", Version: "1.2.3", MCP: mcp,
-		Public: map[string]http.Handler{"GET /oauth/callback": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })}}))
+		Public: map[string]http.Handler{"GET /oauth/callback/{id}": http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })}}))
 	t.Cleanup(ts.Close)
 	return ts, hub
 }
@@ -63,10 +63,10 @@ func TestAccessRules(t *testing.T) {
 		{"preflight skips token", "OPTIONS", "/api/node", map[string]string{"Origin": "tauri://localhost"}, "", 204},
 		{"unknown node", "GET", "/api/node?addr=ghost:x&token=s3cret", nil, "", 404},
 		{"bad depth", "GET", "/api/node?depth=9&token=s3cret", nil, "", 400},
-		{"public route skips token", "GET", "/oauth/callback", nil, "", 200},
-		{"public route checks host", "GET", "/oauth/callback", nil, "evil.example:7979", 403},
-		{"public route checks origin", "GET", "/oauth/callback", map[string]string{"Origin": "https://evil.example"}, "", 403},
-		{"public route only for its method", "POST", "/oauth/callback", nil, "", 405},
+		{"public route skips token", "GET", "/oauth/callback/x", nil, "", 200},
+		{"public route checks host", "GET", "/oauth/callback/x", nil, "evil.example:7979", 403},
+		{"public route checks origin", "GET", "/oauth/callback/x", map[string]string{"Origin": "https://evil.example"}, "", 403},
+		{"public route only for its method", "POST", "/oauth/callback/x", nil, "", 405},
 		{"session cannot pose over http", "POST", "/api/do?token=s3cret", map[string]string{"X-Layer8-Actor": "session:9c41e0aa"}, "", 400},
 	}
 	for _, c := range cases {
