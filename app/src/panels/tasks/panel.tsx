@@ -1,5 +1,6 @@
 import { Archive, ChevronDown, ChevronRight, FolderGit2, Plus, Zap } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ErrorBoundary } from "@/components/error-card";
 import { ShortcutIcons } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,12 +17,14 @@ import { useClient } from "@/lib/react";
 import { runAction } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { dots, TaskCard } from "./card";
+import { toast } from "@/shell/Toasts";
+import { type Badge, useBadges } from "./badges";
+import { dots, TaskCard, TitleInput } from "./card";
 import { collapsedSet, counts, liveStatus, menuActions, quickProject, rows, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
 
-/** The actions a node offers right now, read when its menu opens. */
-function NodeActions({ addr }: { addr: Addr }) {
+/** The actions a node offers right now, read when its menu opens; rename edits in place when onRename is given. */
+function NodeActions({ addr, onRename }: { addr: Addr; onRename?: () => void }) {
   const client = useClient();
   const [actions, setActions] = useState<Action[] | null>(null);
   useEffect(() => {
@@ -37,7 +40,7 @@ function NodeActions({ addr }: { addr: Addr }) {
       {actions === null && <ContextMenuItem disabled>Loading…</ContextMenuItem>}
       {actions?.length === 0 && <ContextMenuItem disabled>No actions</ContextMenuItem>}
       {actions?.map((a) => (
-        <ContextMenuItem key={a.name} title={a.help} onSelect={() => runAction(client, addr, a)}>
+        <ContextMenuItem key={a.name} title={a.help} onSelect={() => (a.name === "rename" && onRename ? onRename() : runAction(client, addr, a))}>
           {a.name}
         </ContextMenuItem>
       ))}
@@ -45,7 +48,7 @@ function NodeActions({ addr }: { addr: Addr }) {
   );
 }
 
-const indent = (depth: number) => ({ paddingLeft: 4 + Math.max(0, depth - 1) * 14 });
+const indent = (depth: number) => ({ paddingLeft: 4 + depth * 14 });
 const dot = (status?: string) => <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", dots[status ?? ""])} />;
 
 /** What a task row shows on its right: its state when not plain active, then its live/total sessions and, collapsed, its sub-tasks. */
@@ -65,6 +68,15 @@ function TaskBadge({ item, status, open }: { item: TreeItem; status?: string; op
   );
 }
 
+/** The badges registered for rows of kind on, each isolated so one that throws shows ⚠ instead of breaking the tree. */
+function Badges({ addr, on }: { addr: Addr; on: Badge["on"] }) {
+  return useBadges(on).map((b) => (
+    <ErrorBoundary key={b.id} title={b.title} fallback={(e) => <span title={`${b.title}: ${e.message}`}>⚠</span>}>
+      <b.component addr={addr} />
+    </ErrorBoundary>
+  ));
+}
+
 function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: number; open: boolean; onToggle: () => void }) {
   const focus = useFocus();
   const project = item.kind === "project";
@@ -73,6 +85,11 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   const selected = focus === item.addr;
   const expandable = item.children.length > 0 || item.sessions.length > 0;
   const [hover, setHover] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const renameOnClose = useRef(false);
+  const client = useClient();
+  const rename = (title: string) =>
+    client.doOps([{ target: item.addr, action: "rename", args: { title } }]).then(([r]) => !r.ok && toast("error", r.message ?? "rename failed"));
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -101,7 +118,11 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
             <Chevron className="size-3" />
           </button>
           {project ? <FolderGit2 className="size-3.5" /> : dot(status)}
-          <span className="truncate">{item.title}</span>
+          {renaming ? (
+            <TitleInput title={item.title} onRename={rename} onClose={() => setRenaming(false)} className="font-normal" />
+          ) : (
+            <span className="truncate">{item.title}</span>
+          )}
           <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
             {project ? (
               <Button
@@ -119,14 +140,22 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
             ) : (
               <span className="flex items-center gap-1.5">
                 {hover && <ShortcutIcons addr={item.addr} go={() => show(item.addr)} />}
+                <Badges addr={item.addr} on="task" />
                 <TaskBadge item={item} status={status} open={open} />
               </span>
             )}
           </span>
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent>
-        <NodeActions addr={item.addr} />
+      <ContextMenuContent
+        onCloseAutoFocus={(e) => {
+          if (!renameOnClose.current) return;
+          renameOnClose.current = false;
+          e.preventDefault();
+          setRenaming(true);
+        }}
+      >
+        <NodeActions addr={item.addr} onRename={() => (renameOnClose.current = true)} />
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -151,6 +180,7 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
           <span className="truncate text-muted-foreground">{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
             {hover && <ShortcutIcons addr={session.addr} go={() => show(session.addr, task)} />}
+            <Badges addr={session.addr} on="session" />
             {session.status === "waiting" ? <span className="text-wait">approve</span> : session.status}
           </span>
         </div>

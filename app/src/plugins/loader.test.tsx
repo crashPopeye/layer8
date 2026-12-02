@@ -1,16 +1,44 @@
-import { readFileSync } from "node:fs";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { panel } from "@/dock/registry";
 import { commands } from "@/lib/palette";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
 import type { Client, Node, Op } from "@/lib/types";
+import { useBadges } from "@/panels/tasks/badges";
 import { syncPlugins } from "./host";
 import { loadPlugin, type Importer, type Loaded } from "./loader";
 
 const importer: Importer = (source) => import(/* @vite-ignore */ "data:text/javascript," + encodeURIComponent(source));
-const sample = readFileSync("../examples/plugins/open-prs.js", "utf8");
+const sample = `export default function (sdk) {
+  const h = sdk.React.createElement;
+  function OpenPRs() {
+    const app = sdk.useNode("app", 1);
+    return h("p", null, app ? "No open pull requests." : "Loading…");
+  }
+  sdk.registerPanel({ id: "open-prs", title: "Open PRs", icon: "GitPullRequest", component: OpenPRs, defaultPosition: "right" });
+  sdk.registerCommand({ id: "open-prs.show", title: "Show open PRs", run: () => sdk.openPanel("open-prs") });
+}`;
+const linear = `export default function (sdk) {
+  const h = sdk.React.createElement;
+  const linear = sdk.connection("linear");
+  function Issues() {
+    const c = linear.use();
+    const [viewer, setViewer] = sdk.React.useState(null);
+    sdk.React.useEffect(() => {
+      if (c.state !== "connected") return;
+      linear.fetch("/graphql", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: "{ viewer { name assignedIssues(first: 20) { nodes { id title } } } }" }) })
+        .then((r) => r.json()).then((j) => setViewer(j.data.viewer));
+    }, [c.state]);
+    if (c.state !== "connected")
+      return h("button", { onClick: linear.connect }, c.state === "reconnect" ? "Reconnect Linear" : "Connect Linear");
+    if (!viewer) return null;
+    return h("div", null, h("h2", null, "Linear · " + viewer.name), viewer.assignedIssues.nodes.map((i) => h("p", { key: i.id }, i.title)));
+  }
+  sdk.registerPanel({ id: "linear", title: "Linear", component: Issues });
+  sdk.registerCommand({ id: "linear.show", title: "Show Linear", run: () => sdk.openPanel("linear") });
+}`;
 const loaded: Loaded[] = [];
 
 afterEach(() => loaded.splice(0).forEach((l) => l.dispose()));
@@ -22,7 +50,7 @@ async function load(name: string, source: string, client = mockClient()) {
 }
 
 it("loads the sample plugin, whose panel renders through the SDK", async () => {
-  const client = mockClient([{ target: "app", action: "add-project", args: { path: "/src/api" } }]);
+  const client = mockClient();
   const l = await load("open-prs", sample, client);
   expect([l.panels, l.commands, l.error]).toEqual([["open-prs"], ["open-prs.show"], undefined]);
   const def = panel("open-prs")!;
@@ -50,13 +78,13 @@ function withConnection(state: string, fetch = vi.fn(async (_path: string, _init
   return { client, fetch };
 }
 
-it("loads the Linear example, which lists your issues through the Linear connection", async () => {
+it("loads a Linear plugin, which lists your issues through the Linear connection", async () => {
   const issue = { id: "1", identifier: "ENG-482", title: "Rate-limit uploads", url: "https://linear.app/a/issue/ENG-482", state: { name: "Todo" } };
   const { client, fetch } = withConnection(
     "connected",
     vi.fn(async (_path: string, _init?: RequestInit, _actor?: string) => Response.json({ data: { viewer: { name: "Ada", assignedIssues: { nodes: [issue] } } } })),
   );
-  const l = await load("linear", readFileSync("../examples/plugins/linear.js", "utf8"), client);
+  const l = await load("linear", linear, client);
   expect([l.panels, l.commands, l.connections, l.error]).toEqual([["linear"], ["linear.show"], ["linear"], undefined]);
   const def = panel("linear")!;
 
@@ -74,7 +102,7 @@ it("offers to connect Linear when the connection is not signed in", async () => 
   const { client } = withConnection("reconnect");
   const actors: (string | undefined)[] = [];
   const spy = { ...client, doOps: (ops: Op[], actor?: string) => (actors.push(actor), Promise.resolve(ops.map((o) => ({ ok: true, addr: o.target })))) };
-  await load("linear", readFileSync("../examples/plugins/linear.js", "utf8"), spy);
+  await load("linear", linear, spy);
   const def = panel("linear")!;
   render(
     <ClientProvider client={spy}>
@@ -110,6 +138,17 @@ it("removes what a plugin registered when it is disposed", async () => {
   l.dispose();
   expect(panel("open-prs")).toBeUndefined();
   expect(commands().some((c) => c.id === "open-prs.show")).toBe(false);
+});
+
+it("registers a plugin's sidebar badge under its name, and removes it on dispose", async () => {
+  const source = `export default function (sdk) {
+    sdk.registerBadge({ id: "eta", title: "ETA", on: "task", component: () => null });
+  }`;
+  const l = await load("deploys", source);
+  const ids = () => renderHook(() => useBadges("task")).result.current.map((b) => b.id);
+  expect(ids()).toContain("deploys:eta");
+  l.dispose();
+  expect(ids()).not.toContain("deploys:eta");
 });
 
 it("isolates a failing plugin, undoing what it registered before throwing", async () => {

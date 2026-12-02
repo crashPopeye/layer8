@@ -1,3 +1,4 @@
+import { defaultFilter } from "cmdk";
 import { areaOf } from "@/dock/columns";
 import type { PanelDef, Slot } from "@/dock/registry";
 import { resolveMode, type Mode } from "./theme";
@@ -34,7 +35,15 @@ export interface Item {
   group: string;
   title: string;
   hint?: string;
+  page?: "archived";
   run: () => void;
+}
+
+/** Scores a row against the search so every matching action outranks every matching node to go to. */
+export function rank(value: string, search: string, keywords?: string[]): number {
+  const score = defaultFilter(value, search, keywords);
+  if (!score) return 0;
+  return value.startsWith("go:") ? score / 2 : 0.5 + score / 2;
 }
 
 /** What the palette is built from: the app, the focused node then its parents, the ui nodes, panels and commands. */
@@ -60,7 +69,7 @@ export interface PaletteDeps {
 
 const navigable = new Set(["project", "task", "session", "artifact"]);
 
-/** Builds the palette rows: nodes to focus, actions of the focused node and its parents, workflows, presets, themes, panels and commands. */
+/** Builds the palette rows: actions of the focused node and its parents, workflows, presets, themes, panels and commands, then nodes to focus, archived tasks on their own page. */
 export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   const items: Item[] = [];
   const seen = new Set<string>();
@@ -69,15 +78,6 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
     seen.add(item.id);
     items.push(item);
   };
-
-  const summaries: [Summary, Addr][] = [
-    ...(input.app?.children ?? []).flatMap((p): [Summary, Addr][] => [[p, "app"], ...(p.children ?? []).map((t): [Summary, Addr] => [t, p.addr])]),
-    ...input.chain.flatMap((n) => n.children.map((c): [Summary, Addr] => [c, n.addr])),
-  ];
-  for (const [s, parent] of summaries.filter(([s]) => navigable.has(s.kind))) {
-    const task = s.kind === "session" ? parent : undefined;
-    add({ id: `go:${s.addr}`, group: "Go to", title: s.title, hint: s.addr, run: () => deps.focus(s.addr, task) });
-  }
 
   for (const n of [...input.chain, ...(input.app ? [input.app] : [])]) {
     for (const a of n.actions) {
@@ -125,6 +125,17 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
 
   for (const c of input.commands) {
     add({ id: `cmd:${c.id}`, group: c.group ?? "Commands", title: c.title, hint: c.key ?? c.plugin, run: c.run });
+  }
+
+  const summaries: [Summary, Addr][] = [
+    ...(input.app?.children ?? []).flatMap((p): [Summary, Addr][] => [[p, "app"], ...(p.children ?? []).map((t): [Summary, Addr] => [t, p.addr])]),
+    ...input.chain.flatMap((n) => n.children.map((c): [Summary, Addr] => [c, n.addr])),
+  ];
+  for (const [s, parent] of summaries.filter(([s]) => navigable.has(s.kind))) {
+    const task = s.kind === "session" ? parent : undefined;
+    const run = () => deps.focus(s.addr, task);
+    if (s.status === "archived") add({ id: `go:${s.addr}`, group: "Archived tasks", title: s.title, hint: s.addr, page: "archived", run });
+    else add({ id: `go:${s.addr}`, group: "Go to", title: s.title, hint: s.addr, run });
   }
   return items;
 }

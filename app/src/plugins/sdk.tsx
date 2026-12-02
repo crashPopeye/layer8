@@ -8,6 +8,7 @@ import { registerPanel, type Slot } from "@/dock/registry";
 import { useFocus } from "@/lib/focus";
 import { registerCommand } from "@/lib/palette";
 import { useNode } from "@/lib/react";
+import { registerBadge, type Badge } from "@/panels/tasks/badges";
 import { openUrl } from "@/lib/tauri";
 import { token } from "@/lib/theme";
 import type { Addr, Client, Depth, Node, Op, Result } from "@/lib/types";
@@ -43,6 +44,8 @@ export interface PluginSegment {
   component: React.FunctionComponent;
 }
 
+export type PluginBadge = Omit<Badge, "plugin">;
+
 export interface PluginCommand {
   id: string;
   title: string;
@@ -77,6 +80,7 @@ export interface SDK {
   registerPanel(p: PluginPanel): void;
   registerCommand(c: PluginCommand): void;
   registerSegment(s: PluginSegment): void;
+  registerBadge(b: PluginBadge): void;
   openPanel(id: string): void;
   openUrl(url: string): void;
   notify(text: string, level?: string): void;
@@ -133,6 +137,9 @@ export function createSandbox(name: string, client: Client): Sandbox {
       },
       registerSegment(s) {
         cleanups.push(registerSegment({ ...s, id: `${name}:${s.id}`, plugin: name }));
+      },
+      registerBadge(b) {
+        cleanups.push(registerBadge({ ...b, id: `${name}:${b.id}`, plugin: name }));
       },
       openPanel: (id) => openPanel(id),
       openUrl,

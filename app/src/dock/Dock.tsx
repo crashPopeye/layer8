@@ -455,7 +455,7 @@ function TabMenuItems({ panel }: { panel: IDockviewPanel }) {
 
 const icons: Record<Kind, typeof FileText> = { session: MessageSquare, new: MessageSquarePlus, draft: MessageSquarePlus, artifact: FileText, diff: GitCompare, terminal: SquareTerminal };
 
-/** A tab's kind icon, status dot for a session and title: its node's title, which it also gives the panel, or a tool panel's own. */
+/** A tab's kind icon, status dot for a session and title, followed by its task's for a session: its node's title, which it also gives the panel, or a tool panel's own. */
 function TabLabel({ panel }: { panel: IDockviewPanel }) {
   const kind = kindOf(panel.id);
   const task = (panel.params as Params | undefined)?.task ?? "";
@@ -473,6 +473,7 @@ function TabLabel({ panel }: { panel: IDockviewPanel }) {
       {kind === "session" && <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", statusDot[String(own?.fields?.status)])} />}
       <span className="truncate" title={taskNode ? `${taskNode.title} (${task})` : task || undefined}>
         {title ?? panel.title}
+        {kind === "session" && taskNode && <span className="text-muted-foreground"> · {taskNode.title}</span>}
       </span>
     </>
   );

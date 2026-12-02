@@ -1,7 +1,0 @@
-{
-  "name": "layer8 examples",
-  "plugins": [
-    { "name": "linear", "description": "Your open Linear issues; start a task from one", "version": "1.0.0", "file": "examples/plugins/linear.js" },
-    { "name": "open-prs", "description": "Open pull requests across every active task", "version": "1.0.0", "file": "examples/plugins/open-prs.js" }
-  ]
-}
