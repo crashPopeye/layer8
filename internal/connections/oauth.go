@@ -140,7 +140,7 @@ func (s *Service) exchange(ctx context.Context, c *conn, form url.Values) (*gran
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return nil, fmt.Errorf("token exchange: %s %s", resp.Status, bytes.TrimSpace(body))
+		return nil, &exchangeError{resp.StatusCode, fmt.Sprintf("token exchange: %s %s", resp.Status, bytes.TrimSpace(body))}
 	}
 	var t struct {
 		AccessToken  string `json:"access_token"`
@@ -154,8 +154,70 @@ func (s *Service) exchange(ctx context.Context, c *conn, form url.Values) (*gran
 	if t.AccessToken == "" {
 		return nil, errors.New("token exchange: no access token")
 	}
-	return &grant{Access: t.AccessToken, Refresh: t.RefreshToken, Scopes: t.Scope,
-		Expiry: s.o.Now().Add(time.Duration(t.ExpiresIn) * time.Second)}, nil
+	g := &grant{Access: t.AccessToken, Refresh: t.RefreshToken, Scopes: t.Scope}
+	if t.ExpiresIn > 0 {
+		g.Expiry = s.o.Now().Add(time.Duration(t.ExpiresIn) * time.Second)
+	}
+	return g, nil
+}
+
+type exchangeError struct {
+	code int
+	msg  string
+}
+
+func (e *exchangeError) Error() string { return e.msg }
+
+// token returns the bearer for c. An OAuth grant is refreshed when it expires within a minute or when the caller saw stale rejected.
+func (s *Service) token(ctx context.Context, c *conn, stale string) (string, error) {
+	if c.OAuth == nil {
+		token, err := c.Token(ctx)
+		if err != nil {
+			return "", &notConnected{c.Name, disconnected}
+		}
+		return token, nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.state != connected {
+		return "", &notConnected{c.Name, c.state}
+	}
+	g := c.grant
+	if g.Access != stale && (g.Expiry.IsZero() || s.o.Now().Add(time.Minute).Before(g.Expiry)) {
+		return g.Access, nil
+	}
+	if g.Refresh == "" {
+		return "", s.lost(c)
+	}
+	fresh, err := s.exchange(ctx, c, url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {g.Refresh},
+		"client_id":     {c.OAuth.ClientID},
+	})
+	var rejected *exchangeError
+	if errors.As(err, &rejected) && (rejected.code == http.StatusBadRequest || rejected.code == http.StatusUnauthorized) {
+		return "", s.lost(c)
+	}
+	if err != nil {
+		return "", err
+	}
+	fresh.Account = g.Account
+	if fresh.Refresh == "" {
+		fresh.Refresh = g.Refresh
+	}
+	c.grant = fresh
+	raw, _ := json.Marshal(fresh)
+	if err := s.o.Vault.Save(c.Name, raw); err != nil {
+		slog.Error("refreshed connection credential not saved", "connection", c.Name, "err", err)
+	}
+	return fresh.Access, nil
+}
+
+// lost moves c, whose mutex is held, to reconnect after the provider refused its grant.
+func (s *Service) lost(c *conn) error {
+	c.state = reconnect
+	s.tree.Changed(tree.Addr("connection:"+c.Name), "connections")
+	return &notConnected{c.Name, reconnect}
 }
 
 func (s *Service) revoke(ctx context.Context, c *conn, token string) bool {
