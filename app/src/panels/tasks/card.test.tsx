@@ -62,7 +62,7 @@ it("sends set-autopilot, next-step and stop-workflow from the run's row", async 
   await waitFor(() => expect(sent()).toContainEqual(["stop-workflow", undefined]));
 });
 
-it("opens a done step's session, and lists only the other sessions below", async () => {
+it("opens a done step's session, leaving the task's other sessions to the tree", async () => {
   const { sessions } = await show([
     { target: T, action: "start-session", args: { title: "Side quest" } },
     { target: T, action: "run-workflow", args: { workflow: "quick-fix", autopilot: true } },
@@ -70,10 +70,8 @@ it("opens a done step's session, and lists only the other sessions below", async
   ]);
   const [side, implement] = sessions.map((s) => s.addr);
 
-  expect(await screen.findByText("Other sessions")).toBeTruthy();
-  await screen.findByText("Side quest");
-  expect(screen.queryAllByText("implement")).toHaveLength(1);
-  fireEvent.click(screen.getByText("implement"));
+  fireEvent.click(await screen.findByText("implement"));
   expect(getFocus()).toBe(implement);
   expect(side).not.toBe(implement);
+  expect(screen.queryByText("Side quest")).toBeNull();
 });

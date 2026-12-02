@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { demoSeed, mockClient } from "@/lib/mock";
-import { loadTree, menuActions, rows } from "./tree";
+import { collapsedSet, counts, loadTree, menuActions, rows, type Row, type TreeItem } from "./tree";
 
 it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", async () => {
   const client = mockClient([
@@ -36,7 +36,7 @@ it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", 
 it("flattens to rows, honouring collapsed nodes and hiding archived tasks unless asked", async () => {
   const client = mockClient([...demoSeed, { target: "task:eng-470", action: "archive" }]);
   const tree = await loadTree(client.getNode);
-  const show = (r: ReturnType<typeof rows>) => r.map(({ item, depth }) => `${"  ".repeat(depth)}${item.title}`);
+  const show = (r: Row[]) => r.filter((x) => x.kind === "item").map(({ item, depth }) => `${"  ".repeat(depth)}${item.title}`);
 
   expect(show(rows(tree, new Set(["task:eng-482"]), false))).toEqual([
     "api-gateway",
@@ -53,6 +53,52 @@ it("flattens to rows, honouring collapsed nodes and hiding archived tasks unless
     "    pr3-docs",
     "web-app",
   ]);
+});
+
+const task = (addr: string, children: TreeItem[], sessions: [string, string][], status = "active"): TreeItem => ({
+  addr,
+  kind: "task",
+  title: addr,
+  status,
+  children,
+  sessions: sessions.map(([id, st]) => ({ addr: `session:${id}`, kind: "session", title: id, status: st })),
+});
+
+const sample = () => [
+  task("task:a", [task("task:a/pr1", [], [["s2", "waiting"]]), task("task:a/pr2", [], [["s3", "done"]], "done")], [["s1", "running"], ["s0", "done"]]),
+];
+
+it("places a task's sessions after its sub-tasks, hiding done sessions unless archived are shown", () => {
+  const show = (r: Row[]) =>
+    r.map((x) => `${"  ".repeat(x.depth)}${x.kind === "item" ? x.item.addr : `${x.session.addr} of ${x.task}`}`);
+
+  expect(show(rows(sample(), new Set(), false))).toEqual([
+    "task:a",
+    "  task:a/pr1",
+    "    session:s2 of task:a/pr1",
+    "  task:a/pr2",
+    "  session:s1 of task:a",
+  ]);
+  expect(show(rows(sample(), new Set(["task:a/pr1"]), true))).toEqual([
+    "task:a",
+    "  task:a/pr1",
+    "  task:a/pr2",
+    "    session:s3 of task:a/pr2",
+    "  session:s1 of task:a",
+    "  session:s0 of task:a",
+  ]);
+  expect(show(rows(sample(), new Set(["task:a"]), true))).toEqual(["task:a"]);
+});
+
+it("counts live and total sessions across sub-tasks, and the sub-tasks", () => {
+  const [a] = sample();
+  expect(counts(a)).toEqual({ live: 2, sessions: 4, subtasks: 2 });
+  expect(counts(a.children[1])).toEqual({ live: 0, sessions: 1, subtasks: 0 });
+});
+
+it("collapses done tasks by default, unless the user toggled them", () => {
+  expect(collapsedSet(sample(), {})).toEqual(new Set(["task:a/pr2"]));
+  expect(collapsedSet(sample(), { "task:a/pr2": false, "task:a": true })).toEqual(new Set(["task:a"]));
 });
 
 it("lists only projects among the app's children", async () => {
