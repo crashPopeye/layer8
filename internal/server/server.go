@@ -24,6 +24,8 @@ type Options struct {
 	MCP     http.Handler
 	// Routes are extra token-protected handlers keyed by ServeMux pattern.
 	Routes map[string]http.Handler
+	// Public are extra handlers that answer without the token, still behind the host and origin checks.
+	Public map[string]http.Handler
 }
 
 // New returns the daemon's root handler.
@@ -39,6 +41,9 @@ func New(o Options) http.Handler {
 	mux.Handle("/mcp", requireToken(o.Token, o.MCP))
 	for pattern, h := range o.Routes {
 		mux.Handle(pattern, requireToken(o.Token, h))
+	}
+	for pattern, h := range o.Public {
+		mux.Handle(pattern, h)
 	}
 	return guard(mux)
 }
@@ -146,7 +151,7 @@ func guard(next http.Handler) http.Handler {
 		if origin != "" {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Layer8-Actor, Mcp-Session-Id, Mcp-Protocol-Version")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
 			w.Header().Set("Vary", "Origin")
 		}
 		if r.Method == http.MethodOptions {
