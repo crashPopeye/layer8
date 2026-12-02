@@ -1,5 +1,6 @@
-// Package ui provides the ui:layout, ui:theme, ui:plugins and ui:settings nodes: the window's dock layout
-// and presets, its theme, the JS plugins it loads, and the user's defaults and key bindings.
+// Package ui provides the ui:layout, ui:theme, ui:plugins, ui:settings and ui:marketplace nodes: the window's
+// dock layout and presets, its theme, the JS plugins it loads, the user's defaults and key bindings, and the
+// sources plugins are installed from.
 package ui
 
 import (
@@ -8,11 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/crashPopeye/layer8/internal/tree"
 )
@@ -23,6 +26,8 @@ type Options struct {
 	Home string
 	// Publish sends a live event such as ui or toast to the window.
 	Publish func(event string, data any)
+	// Client fetches marketplace indexes and plugin files; defaults to one with a 10s timeout.
+	Client *http.Client
 }
 
 // Service owns the ui kind and the files it persists.
@@ -31,6 +36,7 @@ type Service struct {
 	o       Options
 	mu      sync.Mutex
 	reports map[string]report
+	indexes map[string]index
 }
 
 type state struct {
@@ -44,7 +50,7 @@ type state struct {
 
 var (
 	namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 _-]{0,47}$`)
-	addrs       = []tree.Addr{"ui:layout", "ui:theme", "ui:plugins", "ui:settings"}
+	addrs       = []tree.Addr{"ui:layout", "ui:theme", "ui:plugins", "ui:settings", "ui:marketplace"}
 )
 
 // BuiltinPresets are the layouts the window knows how to build without a saved layout.
@@ -52,8 +58,11 @@ var BuiltinPresets = []string{"Default", "Focus", "Review", "Wide diff"}
 
 // Register adds the ui kind and lists its nodes as children of app.
 func Register(t *tree.Tree, o Options) *Service {
-	s := &Service{tree: t, o: o, reports: map[string]report{}}
-	actions := slices.Concat(s.layoutActions(), s.themeActions(), s.pluginActions(), s.settingsActions())
+	if o.Client == nil {
+		o.Client = &http.Client{Timeout: 10 * time.Second}
+	}
+	s := &Service{tree: t, o: o, reports: map[string]report{}, indexes: map[string]index{}}
+	actions := slices.Concat(s.layoutActions(), s.themeActions(), s.pluginActions(), s.settingsActions(), s.marketplaceActions())
 	t.Register(tree.Kind{Name: "ui", Get: s.get, Actions: actions})
 	t.AddChildren("app", func(context.Context, tree.Addr) ([]tree.Summary, error) {
 		out := make([]tree.Summary, len(addrs))
@@ -80,6 +89,8 @@ func (s *Service) get(_ context.Context, a tree.Addr) (tree.Node, error) {
 		fields, err = s.pluginFields()
 	case "settings":
 		fields = map[string]any{"defaults": st.Settings.Defaults, "keys": st.Settings.Keys, "statusBar": st.Settings.StatusBar, "shortcuts": st.Settings.shortcuts()}
+	case "marketplace":
+		fields = s.marketplaceFields(st)
 	default:
 		return tree.Node{}, fmt.Errorf("%w: %s", tree.ErrNotFound, a)
 	}

@@ -33,7 +33,9 @@ type env struct {
 	events []event
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
+
+func newEnvWith(t *testing.T, client *http.Client) *env {
 	home := t.TempDir()
 	db, err := store.Open(filepath.Join(home, "t.db"))
 	if err != nil {
@@ -42,7 +44,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() { db.Close() })
 	e := &env{t: t, tree: tree.New(db), home: home}
 	projects.Register(e.tree, db, "test")
-	e.svc = ui.Register(e.tree, ui.Options{Home: home, Publish: func(name string, data any) {
+	e.svc = ui.Register(e.tree, ui.Options{Home: home, Client: client, Publish: func(name string, data any) {
 		b, _ := json.Marshal(data)
 		e.mu.Lock()
 		e.events = append(e.events, event{name, string(b)})
@@ -103,7 +105,7 @@ func TestAppListsTheUINodes(t *testing.T) {
 	for _, c := range n.Children {
 		got = append(got, c.Addr)
 	}
-	if !slices.Equal(got, []tree.Addr{"ui:layout", "ui:theme", "ui:plugins", "ui:settings"}) {
+	if !slices.Equal(got, []tree.Addr{"ui:layout", "ui:theme", "ui:plugins", "ui:settings", "ui:marketplace"}) {
 		t.Fatalf("app children = %v", got)
 	}
 	if _, err := e.tree.Get(t.Context(), tree.Actor{Kind: "user"}, "ui:nope", 0); err == nil {

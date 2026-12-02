@@ -69,6 +69,32 @@ curl -o ~/.layer8/plugins/open-prs.js https://raw.githubusercontent.com/crashPop
 
 Or ask an agent: the `make-panel` skill writes the plugin from a plain-language request.
 
+### Plugin sources
+
+Settings → Plugins installs plugins from sources. A source is a GitHub repository, `owner/repo` or `owner/repo@ref`, or the `https://` URL of an index file. For a repository, the index is `layer8-plugins.json` at its root:
+
+```json
+{
+  "name": "Acme layer8 plugins",
+  "plugins": [
+    { "name": "linear", "description": "Linear issues panel", "version": "1.2.0", "file": "plugins/linear.js" }
+  ]
+}
+```
+
+- `name` is lowercase letters, digits and `-`; it becomes the file name, `~/.layer8/plugins/<name>.js`.
+- `file` is relative to the index, or an absolute `https://` URL. It is at most 1 MB.
+- When `version` changes, Settings offers an Update.
+
+This repository is a source for its examples:
+
+```sh
+layer8 do ui:marketplace add-source source=crashPopeye/layer8
+layer8 do ui:marketplace install source=crashPopeye/layer8 name=open-prs
+```
+
+Install refuses to replace a plugin you wrote yourself, and uninstall removes only plugins installed from a source.
+
 ## Links and Linear
 
 A task can point at something outside layer8, such as an issue in your tracker. The link shows as a pill in the top bar; an empty `url` clears it.

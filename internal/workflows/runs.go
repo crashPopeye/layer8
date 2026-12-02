@@ -60,6 +60,8 @@ func taskAddr(slug string) tree.Addr { return tree.Addr("task:" + strings.Replac
 
 func slugOf(a tree.Addr) string { return strings.ReplaceAll(a.Path(), "/", "--") }
 
+var runActions = []string{"run-workflow", "advance", "next-step", "set-autopilot", "stop-workflow"}
+
 func (s *Service) registerRuns() {
 	s.tree.Extend("task",
 		tree.Action{Name: "run-workflow", Help: "Run a workflow on this task, starting its first step", Run: s.runWorkflow,
@@ -239,7 +241,10 @@ func (s *Service) runWorkflow(ctx context.Context, n tree.Node, args json.RawMes
 		return tree.Result{}, err
 	}
 	r := &run{TaskID: id, Slug: slugOf(n.Addr), Workflow: w.Name, Steps: w.Steps, Status: stateRunning, Autopilot: a.Autopilot}
-	msg, err := s.startStep(ctx, r, by, a.Prompt)
+	if err := s.enterStep(ctx, r); err != nil {
+		return tree.Result{}, err
+	}
+	msg, err := s.proceed(ctx, r, by, a.Prompt)
 	if err != nil {
 		return tree.Result{}, err
 	}
@@ -266,8 +271,8 @@ func (s *Service) setAutopilot(ctx context.Context, n tree.Node, args json.RawMe
 	return tree.Result{Addr: r.owner(), Message: fmt.Sprintf("autopilot %t on workflow %s", a.Autopilot, r.Workflow)}, s.save(ctx, r, by)
 }
 
-// startStep keeps the previous step's entries, fills the current step's and starts the sessions that can start now.
-func (s *Service) startStep(ctx context.Context, r *run, by tree.Actor, prompt string) (string, error) {
+// enterStep keeps the previous step's entries and fills the current step's.
+func (s *Service) enterStep(ctx context.Context, r *run) error {
 	if r.Step > 0 {
 		for len(r.Past) < r.Step {
 			r.Past = append(r.Past, nil)
@@ -278,13 +283,13 @@ func (s *Service) startStep(ctx context.Context, r *run, by tree.Actor, prompt s
 	if r.step().Fanout == "subtasks" {
 		subs, err := s.subtasks(ctx, r.Slug)
 		if err != nil {
-			return "", err
+			return err
 		}
 		if len(subs) > 0 {
 			r.Entries = subs
 		}
 	}
-	return s.startReady(ctx, r, by, prompt), nil
+	return nil
 }
 
 // subtasks returns an entry per active direct sub-task of slug, each after the sibling whose branch it is stacked on.
@@ -312,23 +317,30 @@ func (s *Service) subtasks(ctx context.Context, slug string) ([]*entry, error) {
 	return list, rows.Err()
 }
 
-// startReady starts a session for every pending entry whose predecessor is done, in stack order.
+// startReady starts every pending entry whose predecessor is done, in stack order:
+// a session for a skill step, or the action itself, which finishes the entry, for an action step.
 func (s *Service) startReady(ctx context.Context, r *run, by tree.Actor, prompt string) string {
 	st := r.step()
-	args, _ := json.Marshal(map[string]string{"skill": st.Skill, "harness": st.Harness, "model": st.Model, "effort": st.Effort, "title": st.Name, "prompt": prompt})
 	var started []string
-	for _, e := range r.Entries {
-		if e.State != statePending || (e.After != "" && r.entry(e.After) != nil && r.entry(e.After).State != stateDone) {
-			continue
+	for more := true; more; {
+		more = false
+		for _, e := range r.Entries {
+			if e.State != statePending || (e.After != "" && r.entry(e.After) != nil && r.entry(e.After).State != stateDone) {
+				continue
+			}
+			res := s.tree.Do(ctx, by, []tree.Op{st.op(taskAddr(e.Task), prompt)})[0]
+			switch {
+			case !res.OK:
+				e.State, e.Error = stateFailed, res.Message
+				started = append(started, fmt.Sprintf("%s failed: %s", taskAddr(e.Task), res.Message))
+			case st.Action != "":
+				e.State, more = stateDone, true
+				started = append(started, st.Action+" on "+string(taskAddr(e.Task)))
+			default:
+				e.State, e.Session = stateRunning, res.Addr.Path()
+				started = append(started, string(res.Addr)+" in "+string(taskAddr(e.Task)))
+			}
 		}
-		res := s.tree.Do(ctx, by, []tree.Op{{Target: taskAddr(e.Task), Action: "start-session", Args: compact(args)}})[0]
-		if !res.OK {
-			e.State, e.Error = stateFailed, res.Message
-			started = append(started, fmt.Sprintf("%s failed: %s", taskAddr(e.Task), res.Message))
-			continue
-		}
-		e.State, e.Session = stateRunning, res.Addr.Path()
-		started = append(started, string(res.Addr)+" in "+string(taskAddr(e.Task)))
 	}
 	msg := "step " + st.Name
 	if len(started) > 0 {
@@ -338,6 +350,16 @@ func (s *Service) startReady(ctx context.Context, r *run, by tree.Actor, prompt 
 		msg += fmt.Sprintf("; %d waiting for the task they are stacked on", n)
 	}
 	return msg
+}
+
+// op is the operation that starts st on target.
+func (st Step) op(target tree.Addr, prompt string) tree.Op {
+	if st.Action != "" {
+		args, _ := json.Marshal(st.Args)
+		return tree.Op{Target: target, Action: st.Action, Args: args}
+	}
+	args, _ := json.Marshal(map[string]string{"skill": st.Skill, "harness": st.Harness, "model": st.Model, "effort": st.Effort, "title": st.Name, "prompt": prompt})
+	return tree.Op{Target: target, Action: "start-session", Args: compact(args)}
 }
 
 // compact drops empty string fields so start-session applies its own defaults.
@@ -363,14 +385,22 @@ func countState(r *run, state string) int {
 	return n
 }
 
-// finish marks entries done, starts what they unblock, and moves the run on when the whole step is done.
+// finish marks entries done and moves the run on.
 func (s *Service) finish(ctx context.Context, r *run, done []*entry, by tree.Actor) (string, error) {
 	for _, e := range done {
 		e.State = stateDone
 	}
-	msg := s.startReady(ctx, r, by, "")
-	if countState(r, stateDone) < len(r.Entries) {
-		return fmt.Sprintf("%s: %d of %d done", msg, countState(r, stateDone), len(r.Entries)), nil
+	return s.proceed(ctx, r, by, "")
+}
+
+// proceed starts what can start now, and moves the run on when the whole step is done.
+func (s *Service) proceed(ctx context.Context, r *run, by tree.Actor, prompt string) (string, error) {
+	msg := s.startReady(ctx, r, by, prompt)
+	if n := countState(r, stateDone); n < len(r.Entries) {
+		if n > 0 {
+			msg += fmt.Sprintf(": %d of %d done", n, len(r.Entries))
+		}
+		return msg, nil
 	}
 	finished := r.step().Name
 	switch {
@@ -379,8 +409,11 @@ func (s *Service) finish(ctx context.Context, r *run, done []*entry, by tree.Act
 		return fmt.Sprintf("step %s done; workflow %s is complete", finished, r.Workflow), nil
 	case r.Autopilot:
 		r.Step++
-		msg, err := s.startStep(ctx, r, by, "")
-		return fmt.Sprintf("step %s done; autopilot: %s", finished, msg), err
+		if err := s.enterStep(ctx, r); err != nil {
+			return "", err
+		}
+		next, err := s.proceed(ctx, r, by, "")
+		return fmt.Sprintf("step %s done; autopilot: %s", finished, next), err
 	default:
 		r.Status = stateWaiting
 		return fmt.Sprintf("step %s done; next step %s waits for next-step on %s", finished, r.Steps[r.Step+1].Name, r.owner()), nil
@@ -445,7 +478,10 @@ func (s *Service) nextStep(ctx context.Context, n tree.Node, _ json.RawMessage, 
 	}
 	r.Step++
 	r.Status = stateRunning
-	msg, err := s.startStep(ctx, r, by, "")
+	if err := s.enterStep(ctx, r); err != nil {
+		return tree.Result{}, err
+	}
+	msg, err := s.proceed(ctx, r, by, "")
 	if err != nil {
 		return tree.Result{}, err
 	}

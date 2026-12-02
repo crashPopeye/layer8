@@ -9,11 +9,11 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
-import { newDraft, show } from "@/dock/Dock";
-import { setFocus, taskOf, useFocus } from "@/lib/focus";
+import { newDraft, openPanel, show } from "@/dock/Dock";
+import { addProject } from "@/lib/add-project";
+import { taskOf, useFocus } from "@/lib/focus";
 import { useClient } from "@/lib/react";
 import { runAction } from "@/lib/run-action";
-import { pickFolder } from "@/lib/tauri";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { dots, TaskCard } from "./card";
@@ -187,12 +187,9 @@ export function TasksPanel() {
     setToggled(next);
   };
 
-  async function addProject() {
-    const path = await pickFolder();
-    if (!path) return;
-    const [result] = await client.doOps([{ target: "app", action: "add-project", args: { path } }]);
-    setMessage(result.ok ? null : (result.message ?? "add-project failed"));
-    if (result.ok) setFocus(result.addr);
+  async function add() {
+    const result = await addProject(client);
+    if (result) setMessage(result.ok ? null : (result.message ?? "add-project failed"));
   }
 
   return (
@@ -211,7 +208,7 @@ export function TasksPanel() {
         <Button variant="ghost" size="icon-xs" title="Quick session, outside any project" onClick={() => newDraft(quickProject)}>
           <Zap />
         </Button>
-        <Button variant="ghost" size="icon-xs" title="Add project" onClick={addProject}>
+        <Button variant="ghost" size="icon-xs" title="Add project" onClick={add}>
           <Plus />
         </Button>
       </div>
@@ -224,7 +221,15 @@ export function TasksPanel() {
           <TreeRow key={r.item.addr} item={r.item} depth={r.depth} open={!collapsed.has(r.item.addr)} onToggle={() => toggle(r.item.addr)} />
         ),
       )}
-      {tree.length === 0 && !error && <p className="px-2 text-muted-foreground">No projects yet. Add a git repository with +.</p>}
+      {tree.length === 0 && !error && (
+        <p className="px-2 text-muted-foreground">
+          No projects yet. Add a git repository with +, or{" "}
+          <button type="button" className="underline hover:text-foreground" onClick={() => openPanel("welcome")}>
+            open Welcome
+          </button>
+          .
+        </p>
+      )}
       <FocusedTask tree={tree} />
     </div>
   );

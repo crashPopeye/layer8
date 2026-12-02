@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useKeys } from "@/lib/keymap";
 import { getFocus, setFocus, taskOf, useFocus } from "@/lib/focus";
+import { lastSession, rememberSession } from "@/lib/last-session";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr, Client, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ import { SessionTab, statusDot } from "@/panels/session";
 import { DraftTask } from "@/panels/session/draft";
 import { latest, walk } from "@/panels/tasks/tree";
 import { currentTree } from "@/panels/tasks/use-tree";
+import { FirstRun } from "@/panels/welcome";
 import { getChrome, onChrome, setChrome } from "@/shell/chrome";
 import { toast } from "@/shell/Toasts";
 import { areaOf, rightColumn, type Area, type GridNode } from "./columns";
@@ -162,13 +164,30 @@ function sessionsOf(task: Addr) {
   return (client && walk(currentTree(client)).find((i) => i.addr === task)?.sessions) || [];
 }
 
-/** Focuses a task and shows it: one of its open tabs, else its newest live session, else a new-session tab. */
-export function openTask(task: Addr) {
+async function liveSessionsOf(task: Addr): Promise<Summary[]> {
+  if (!client) return [];
+  return client.getNode(task, 1).then(
+    (n) => (n.children ?? []).filter((c) => c.kind === "session"),
+    () => sessionsOf(task),
+  );
+}
+
+function focusComposer(session: Addr) {
+  requestAnimationFrame(() => dock?.getPanel(session)?.view.content.element.querySelector("textarea")?.focus());
+}
+
+/** Focuses a task and shows it: its last-opened session, else its newest live one, else one of its open tabs, else a new-session tab. */
+export async function openTask(task: Addr) {
   setFocus(task);
+  const sessions = await liveSessionsOf(task);
+  const session = sessions.find((s) => s.addr === lastSession(task))?.addr ?? latest(sessions)?.addr;
+  if (session) {
+    openSession(session, task);
+    return focusComposer(session);
+  }
   const mine = dock?.panels.find((p) => p.params?.task === task);
   if (mine) return mine.api.setActive();
-  const session = latest(sessionsOf(task))?.addr;
-  openContent(session ? sessionTab(session, task) : newTab(task));
+  openContent(newTab(task));
 }
 
 /** Opens a session's tab; replacing names the tab it takes the place of, like the new-session tab it was started from. */
@@ -559,10 +578,12 @@ function GroupAdd({ group }: IDockviewHeaderActionsProps) {
 
 function Watermark() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground">
-      <p>Pick a task or session on the left to open it here.</p>
-      <p className="text-[12px]">Artifacts and changes open from the panels on the right; ⌘K does everything else.</p>
-    </div>
+    <FirstRun>
+      <div className="flex h-full flex-col items-center justify-center gap-1 text-muted-foreground">
+        <p>Pick a task or session on the left to open it here.</p>
+        <p className="text-[12px]">Artifacts and changes open from the panels on the right; ⌘K does everything else.</p>
+      </div>
+    </FirstRun>
   );
 }
 
@@ -612,6 +633,7 @@ export function Dock() {
         api.onDidActivePanelChange(({ panel }) => {
           const addr = panel && focusOf(panel.id, panel.params);
           if (addr) setFocus(addr, panel.params?.task);
+          if (panel && kindOf(panel.id) === "session" && panel.params?.task) rememberSession(panel.params.task, panel.id);
         });
         const saved = await c.getNode("ui:layout", 0).then(
           (n) => n.fields?.layout,

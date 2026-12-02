@@ -17,7 +17,17 @@ type StatusBar struct {
 }
 
 // Settings are the user's preferences: Defaults for new sessions (harness, model, effort, permissionMode),
-// Keys, the key bound to a window command when it differs from the built-in one, and the StatusBar layout.
+// Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
+// the task Shortcuts rules, the marketplace Sources, and the plugins Installed from them by name.
+type Settings struct {
+	Defaults  map[string]string    `json:"defaults,omitempty"`
+	Keys      map[string]string    `json:"keys,omitempty"`
+	StatusBar *StatusBar           `json:"statusBar,omitempty"`
+	Shortcuts *[]Shortcut          `json:"shortcuts,omitempty"`
+	Sources   []string             `json:"sources,omitempty"`
+	Installed map[string]Installed `json:"installed,omitempty"`
+}
+
 // Shortcut is a rule that shows a shortcut on every task or session whose fields match When.
 type Shortcut struct {
 	Label string `json:"label"`
@@ -31,13 +41,6 @@ type Shortcut struct {
 var DefaultShortcuts = []Shortcut{
 	{Label: "{link.label}", On: "task", When: "link", URL: "{link.url}"},
 	{Label: "PR #{pr.number}", On: "task", When: "pr", Panel: "pr"},
-}
-
-type Settings struct {
-	Defaults  map[string]string `json:"defaults,omitempty"`
-	Keys      map[string]string `json:"keys,omitempty"`
-	StatusBar *StatusBar        `json:"statusBar,omitempty"`
-	Shortcuts *[]Shortcut       `json:"shortcuts,omitempty"`
 }
 
 func (st Settings) shortcuts() []Shortcut {

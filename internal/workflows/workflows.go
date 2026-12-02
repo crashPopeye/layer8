@@ -29,20 +29,23 @@ var builtin embed.FS
 
 var namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
-// Step is one stage of a workflow: a skill run in a fresh session, on the task or on each of its sub-tasks.
+// Step is one stage of a workflow, on the task or on each of its sub-tasks:
+// a skill run in a fresh session, or a task action run directly.
 type Step struct {
-	Name    string `yaml:"name" json:"name"`
-	Skill   string `yaml:"skill" json:"skill"`
-	Harness string `yaml:"harness,omitempty" json:"harness,omitempty"`
-	Model   string `yaml:"model,omitempty" json:"model,omitempty"`
-	Effort  string `yaml:"effort,omitempty" json:"effort,omitempty"`
-	Fanout  string `yaml:"fanout,omitempty" json:"fanout,omitempty"`
+	Name    string         `yaml:"name" json:"name"`
+	Skill   string         `yaml:"skill,omitempty" json:"skill,omitempty"`
+	Action  string         `yaml:"action,omitempty" json:"action,omitempty"`
+	Args    map[string]any `yaml:"args,omitempty" json:"args,omitempty"`
+	Harness string         `yaml:"harness,omitempty" json:"harness,omitempty"`
+	Model   string         `yaml:"model,omitempty" json:"model,omitempty"`
+	Effort  string         `yaml:"effort,omitempty" json:"effort,omitempty"`
+	Fanout  string         `yaml:"fanout,omitempty" json:"fanout,omitempty"`
 }
 
 // Workflow is a named list of steps, read from builtin/<name>.yaml or <dir>/<name>.yaml.
 type Workflow struct {
 	Name        string `yaml:"-"`
-	Description string `yaml:"description"`
+	Description string `yaml:"description,omitempty"`
 	Steps       []Step `yaml:"steps"`
 	Source      string `yaml:"-"`
 	Err         error  `yaml:"-"`
@@ -76,8 +79,13 @@ func (w Workflow) validate() error {
 			errs = append(errs, fmt.Errorf("step %d: name %q is used twice", i+1, s.Name))
 		}
 		seen[s.Name] = true
-		if s.Skill == "" {
-			errs = append(errs, fmt.Errorf("step %s: skill is required", s.Name))
+		switch {
+		case (s.Skill == "") == (s.Action == ""):
+			errs = append(errs, fmt.Errorf("step %s: needs exactly one of skill and action", s.Name))
+		case s.Action != "" && s.Harness+s.Model+s.Effort != "":
+			errs = append(errs, fmt.Errorf("step %s: harness, model and effort apply to skill steps only", s.Name))
+		case slices.Contains(runActions, s.Action):
+			errs = append(errs, fmt.Errorf("step %s: action %q drives workflows and cannot be a step", s.Name, s.Action))
 		}
 		if !slices.Contains([]string{"", "claude", "codex"}, s.Harness) {
 			errs = append(errs, fmt.Errorf("step %s: harness %q is not claude or codex", s.Name, s.Harness))
@@ -112,7 +120,15 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 	s := &Service{db: db, tree: t, o: o}
 	t.Register(tree.Kind{Name: "workflow", Get: s.get})
 	t.AddChildren("app", s.list)
-	t.Extend("app", tree.Action{Name: "reload-workflows", Help: "Re-read the workflow files", Run: s.reload})
+	t.Extend("app",
+		tree.Action{Name: "reload-workflows", Help: "Re-read the workflow files", Run: s.reload},
+		tree.Action{Name: "save-workflow", Help: "Create or replace a user workflow in the workflows folder; one named like a built-in replaces it", Run: s.saveWorkflow,
+			Args: json.RawMessage(`{"type":"object","required":["name","steps"],"properties":{
+				"name":{"type":"string","description":"Lowercase letters, digits and dashes"},
+				"description":{"type":"string"},
+				"steps":{"type":"array","items":{"type":"object"},"description":"[{name, skill or action, args?, harness?, model?, effort?, fanout?}]; an action step runs that task action with args"}}}`)})
+	t.Extend("workflow", tree.Action{Name: "delete-workflow", Help: "Delete this user workflow; a built-in of the same name shows again", Run: s.deleteWorkflow,
+		When: func(n tree.Node) bool { return n.Fields["source"] != "builtin" }})
 	s.registerRuns()
 	return s
 }
@@ -191,6 +207,50 @@ func (s *Service) reload(_ context.Context, _ tree.Node, _ json.RawMessage, _ tr
 	}
 	s.tree.Changed(addrs...)
 	return tree.Result{Message: fmt.Sprintf("%d workflow(s) loaded", len(list))}, nil
+}
+
+func (s *Service) saveWorkflow(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	var a struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Steps       []Step `json:"steps"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(args))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
+		return tree.Result{}, err
+	}
+	data, err := yaml.Marshal(Workflow{Description: a.Description, Steps: a.Steps})
+	if err != nil {
+		return tree.Result{}, err
+	}
+	if _, err := Parse(a.Name, data); err != nil {
+		return tree.Result{}, err
+	}
+	if s.o.Dir == "" {
+		return tree.Result{}, errors.New("no workflows folder is configured")
+	}
+	if err := os.MkdirAll(s.o.Dir, 0o755); err != nil {
+		return tree.Result{}, err
+	}
+	path := filepath.Join(s.o.Dir, a.Name+".yaml")
+	if err := os.WriteFile(path+".tmp", data, 0o644); err != nil {
+		return tree.Result{}, err
+	}
+	if err := os.Rename(path+".tmp", path); err != nil {
+		return tree.Result{}, err
+	}
+	s.tree.Changed("app", addr(a.Name))
+	return tree.Result{Addr: addr(a.Name), Message: "saved workflow " + a.Name + " to " + path}, nil
+}
+
+func (s *Service) deleteWorkflow(_ context.Context, n tree.Node, _ json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	path, _ := n.Fields["source"].(string)
+	if err := os.Remove(path); err != nil {
+		return tree.Result{}, err
+	}
+	s.tree.Changed("app", n.Addr)
+	return tree.Result{Addr: "app", Message: "deleted " + path}, nil
 }
 
 // Watch publishes a change to app and the workflows whose files changed, every interval, until ctx ends.
