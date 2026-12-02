@@ -132,3 +132,22 @@ it("ignores the armed workflow in a composer bound to a session", async () => {
   await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: session, action: "say", args: { text: "Use a token bucket" } }]));
   expect(doOps.mock.calls.some(([ops]) => ops.some((op) => op.action === "run-workflow"))).toBe(false);
 });
+
+it("scrolls the selected suggestion into view", async () => {
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  render(
+    <ClientProvider client={uploads()}>
+      <Composer task="task:uploads" session={null} sessions={[]} />
+    </ClientProvider>,
+  );
+
+  const box = screen.getByLabelText("Message");
+  fireEvent.change(box, { target: { value: "/", selectionStart: 1 } });
+  await waitFor(() => expect(screen.getAllByRole("option").length).toBeGreaterThan(4));
+  for (let i = 0; i < 3; i++) fireEvent.keyDown(box, { key: "ArrowDown" });
+
+  await waitFor(() => expect(scroll.mock.contexts.at(-1)).toBe(screen.getAllByRole("option")[3]));
+  for (let i = 0; i < 4; i++) fireEvent.keyDown(box, { key: "ArrowUp" });
+  await waitFor(() => expect(scroll.mock.contexts.at(-1)).toBe(screen.getAllByRole("option").at(-1)));
+});
