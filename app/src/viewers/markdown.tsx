@@ -56,24 +56,24 @@ function Mermaid({ text }: { text: string }) {
   );
 }
 
+const fenced: Components = {
+  pre: ({ children }) => <>{children}</>,
+  code: ({ className, children }) => {
+    const lang = /language-([\w-]+)/.exec(className ?? "")?.[1];
+    const text = String(children).replace(/\n$/, "");
+    if (!lang && !String(children).includes("\n")) return <code>{children}</code>;
+    return lang === "mermaid" ? <Mermaid text={text} /> : <Code text={text} lang={lang ?? "text"} />;
+  },
+};
+
+const plugins = [remarkGfm];
+
 /** Renders GitHub-flavoured markdown with highlighted code blocks and Mermaid diagrams, highlighting blocks the marks cover. */
 export function MarkdownView({ text, marks = none }: { text: string; marks?: Lines[] }) {
-  const markedBlocks = useMemo(() => marked(marks), [marks]);
+  const components = useMemo(() => ({ ...marked(marks), ...fenced }), [marks]);
   return (
     <div className="markdown select-text">
-      <Markdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          ...markedBlocks,
-          pre: ({ children }) => <>{children}</>,
-          code: ({ className, children }) => {
-            const lang = /language-([\w-]+)/.exec(className ?? "")?.[1];
-            const text = String(children).replace(/\n$/, "");
-            if (!lang && !String(children).includes("\n")) return <code>{children}</code>;
-            return lang === "mermaid" ? <Mermaid text={text} /> : <Code text={text} lang={lang ?? "text"} />;
-          },
-        }}
-      >
+      <Markdown remarkPlugins={plugins} components={components}>
         {text}
       </Markdown>
     </div>
