@@ -273,7 +273,7 @@ func (t *Tree) children(ctx context.Context, addr Addr, depth int) ([]Summary, e
 	return list, nil
 }
 
-// Do applies each op independently, records it in actions_log, and returns one Result per op.
+// Do applies each op independently, records it in actions_log (except layout saves), and returns one Result per op.
 func (t *Tree) Do(ctx context.Context, by Actor, ops []Op) []Result {
 	results := make([]Result, len(ops))
 	for i, op := range ops {
@@ -325,6 +325,9 @@ func (t *Tree) do(ctx context.Context, by Actor, op Op) (Result, error) {
 }
 
 func (t *Tree) log(by Actor, op Op, res Result) {
+	if op.Action == "save-layout" {
+		return
+	}
 	args := string(op.Args)
 	if args == "" {
 		args = "{}"

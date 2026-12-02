@@ -44,7 +44,7 @@ func Build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version string, stop func()) (*tree.Tree, http.Handler) {
 	t := tree.New(db)
 	hub := server.NewHub()
-	t.OnChange = func(addrs []tree.Addr) { hub.Publish("node", server.NodeChange{Addrs: addrs}) }
+	t.OnChange = server.NewCoalescer(hub, 100*time.Millisecond).Add
 	projects.Register(t, db, version)
 	ts := tasks.Register(t, db, tasks.Options{Home: cfg.Home, Apps: cfg.Apps})
 	go ts.Watch(ctx, 2*time.Second)

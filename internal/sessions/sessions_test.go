@@ -663,3 +663,44 @@ func TestEventsArePublishedInIDOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestPartialDeltasAreBatchedAndPrecedeTheFinalEvent(t *testing.T) {
+	e := newEnv(t, sessions.Options{})
+	_, p := e.start(`{"prompt":"hi"}`)
+	p.take(t)
+	for len(e.events) > 0 {
+		<-e.events
+	}
+	var want strings.Builder
+	for i := range 100 {
+		chunk := fmt.Sprintf("t%d ", i)
+		want.WriteString(chunk)
+		p.sink.OnEvent(harness.Event{Type: harness.EventText, Partial: true, Data: map[string]any{"text": chunk}})
+	}
+	p.sink.OnEvent(harness.Event{Type: harness.EventText, Data: map[string]any{"text": want.String()}})
+
+	var publishes int
+	var partial strings.Builder
+	for final := false; !final; {
+		b, _ := json.Marshal(recv(t, e.events))
+		publishes++
+		var msg struct{ Events []sessions.Event }
+		json.Unmarshal(b, &msg)
+		for _, ev := range msg.Events {
+			if !ev.Partial {
+				final = ev.Type == harness.EventText
+				continue
+			}
+			if final {
+				t.Fatal("partial event after the final text")
+			}
+			partial.WriteString(ev.Data.(map[string]any)["text"].(string))
+		}
+	}
+	if partial.String() != want.String() {
+		t.Fatalf("partial text = %q, want %q", partial.String(), want.String())
+	}
+	if publishes >= 100 {
+		t.Fatalf("%d session publishes for 100 deltas", publishes)
+	}
+}

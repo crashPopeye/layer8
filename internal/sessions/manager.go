@@ -297,7 +297,58 @@ func (m *Manager) record(id8 string, typ harness.EventType, data map[string]any)
 		return
 	}
 	id, _ := res.LastInsertId()
+	m.flush(id8)
 	m.publish(id8, Event{ID: id, Type: typ, At: at, Data: json.RawMessage(raw)})
+}
+
+const deltaWindow = 50 * time.Millisecond
+
+// deltas holds a session's partial events until the next flush.
+type deltas struct {
+	events []Event
+	timer  *time.Timer
+}
+
+// stream buffers a partial event; the buffer goes out after deltaWindow or before the next stored event.
+func (m *Manager) stream(id8 string, e Event) {
+	m.recordMu.Lock()
+	defer m.recordMu.Unlock()
+	d := m.deltas[id8]
+	if d == nil {
+		d = &deltas{timer: time.AfterFunc(deltaWindow, func() {
+			m.recordMu.Lock()
+			defer m.recordMu.Unlock()
+			m.flush(id8)
+		})}
+		m.deltas[id8] = d
+	}
+	if n := len(d.events); n == 0 || !merge(&d.events[n-1], e) {
+		d.events = append(d.events, e)
+	}
+}
+
+// flush publishes the session's buffered partial events. The caller holds recordMu.
+func (m *Manager) flush(id8 string) {
+	d := m.deltas[id8]
+	if d == nil {
+		return
+	}
+	d.timer.Stop()
+	delete(m.deltas, id8)
+	m.publish(id8, d.events...)
+}
+
+// merge appends e's text to last when both are text fragments of the same type and parent.
+func merge(last *Event, e Event) bool {
+	a, _ := last.Data.(map[string]any)
+	b, _ := e.Data.(map[string]any)
+	at, aok := a["text"].(string)
+	bt, bok := b["text"].(string)
+	if last.Type != e.Type || !aok || !bok || a["parentToolUseId"] != b["parentToolUseId"] {
+		return false
+	}
+	a["text"] = at + bt
+	return true
 }
 
 func (m *Manager) publish(id8 string, events ...Event) {
@@ -401,7 +452,7 @@ func (s *sink) OnEvent(e harness.Event) {
 		return
 	}
 	if e.Partial {
-		m.publish(id8, Event{Type: e.Type, Partial: true, Data: e.Data})
+		m.stream(id8, Event{Type: e.Type, Partial: true, Data: e.Data})
 		return
 	}
 	m.record(id8, e.Type, e.Data)
