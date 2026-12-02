@@ -1,6 +1,6 @@
 import { FileText } from "lucide-react";
 import { expect, it, vi } from "vitest";
-import { buildPalette, type PaletteInput } from "./palette";
+import { buildPalette, rank, type PaletteInput } from "./palette";
 import type { Node } from "./types";
 
 const node = (n: Partial<Node> & Pick<Node, "addr" | "kind" | "title">): Node => ({ children: [], actions: [], ...n });
@@ -12,7 +12,11 @@ const input: PaletteInput = {
     title: "layer8",
     actions: [{ name: "add-project", help: "Add a project" }],
     children: [
-      { addr: "project:api", kind: "project", title: "api", children: [{ addr: "task:eng-1", kind: "task", title: "Rate limits" }] },
+      { addr: "project:api", kind: "project", title: "api", children: [
+          { addr: "task:eng-1", kind: "task", title: "Rate limits" },
+          { addr: "task:eng-2", kind: "task", title: "Old spike", status: "archived" },
+        ],
+      },
       { addr: "workflow:plan", kind: "workflow", title: "plan" },
       { addr: "workflow:broken", kind: "workflow", title: "broken", status: "invalid" },
       { addr: "ui:theme", kind: "ui", title: "theme" },
@@ -62,6 +66,21 @@ it("groups nodes, actions, workflows, layouts, themes, panels and commands", () 
   expect(by("Theme")).toEqual(["Theme: layer8", "Theme: ocean", "Toggle light / dark", "Mode: dark", "Mode: light", "Mode: system"]);
   expect(by("Panels")).toEqual(["Open panel: Open PRs", "Open panel: Open PRs in the center"]);
   expect(by("Commands")).toEqual(["Show open PRs"]);
+});
+
+it("lists every action before the nodes to go to, and archived tasks only on their own page", () => {
+  const { items } = build();
+  const groups = [...new Set(items.map((i) => i.group))];
+  expect(groups.slice(-2)).toEqual(["Go to", "Archived tasks"]);
+  expect(items.filter((i) => i.page === "archived").map((i) => i.title)).toEqual(["Old spike"]);
+  expect(items.filter((i) => !i.page).map((i) => i.title)).not.toContain("Old spike");
+});
+
+it("ranks any matching action above any matching node to go to", () => {
+  expect(rank("go:task:eng-1", "rate", ["Rate limits"])).toBeLessThanOrEqual(0.5);
+  expect(rank("panel:rates", "rate", ["Open panel: Rates"])).toBeGreaterThan(0.5);
+  expect(rank("go:task:eng-1", "zzz", ["Rate limits"])).toBe(0);
+  expect(rank("panel:rates", "zzz", ["Open panel: Rates"])).toBe(0);
 });
 
 it("runs each item through the right dependency", () => {
