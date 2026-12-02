@@ -110,6 +110,7 @@ export function Composer({
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const nextCaret = useRef<number | null>(null);
   const lastEsc = useRef(0);
   const created = useRef<Result | null>(null);
@@ -147,6 +148,7 @@ export function Composer({
     return rank(referenceItems(String(fields.artifacts ?? ""), (fields.artifactFiles ?? []) as Summary[], nodes, worktree ?? []), open.query);
   }, [open?.char, open?.query, caps, taskNode, tree, worktree]);
   useEffect(() => setIndex(0), [open?.char, open?.query]);
+  useEffect(() => list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }), [index, items]);
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -310,7 +312,7 @@ export function Composer({
       onDrop={onDrop}
     >
       {open && (
-        <div role="listbox" className="max-h-56 overflow-auto border-b p-1">
+        <div ref={list} role="listbox" className="max-h-56 overflow-auto border-b p-1">
           {items.map((item, i) => (
             <div
               key={item.label + item.group}

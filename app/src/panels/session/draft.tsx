@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { draftTab } from "@/dock/content";
 import { closeTab, newDraft } from "@/dock/Dock";
 import { useArmed } from "@/lib/armed";
+import { greeting } from "@/lib/greetings";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -50,6 +51,7 @@ export function DraftTask({ project }: { project: Addr }) {
   const projects = useNode("app", 1).node?.children.filter((c) => c.kind === "project") ?? [];
   const node = useNode(project, 0).node;
   const armed = useArmed(project);
+  const [greet] = useState(() => greeting());
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [base, setBase] = useState("");
@@ -71,9 +73,9 @@ export function DraftTask({ project }: { project: Addr }) {
     <div className="flex h-full flex-col overflow-auto">
       <div className="m-auto flex w-full max-w-[720px] flex-col gap-2 py-10">
         <header className="px-4 pb-2">
-          <h1 className="text-2xl font-semibold tracking-tight">New task</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{greet}</h1>
           <p className="flex items-center gap-1 text-muted-foreground">
-            in
+            New task in
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button

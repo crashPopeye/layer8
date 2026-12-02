@@ -73,7 +73,3 @@ export function armedRows(steps: Step[]): StepRow[] {
   return steps.map((s) => ({ name: s.name, skill: s.skill ?? s.action ?? "", model: s.model, mark: "next" }));
 }
 
-/** The sessions a task ran for the steps of its run. */
-export function stepSessions(wf: WorkflowField, task: Addr): Set<Addr> {
-  return new Set(stepRows(wf, task).flatMap((r) => (r.session ? [r.session] : [])));
-}
