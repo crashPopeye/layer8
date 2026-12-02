@@ -5,6 +5,8 @@ import { panel } from "@/dock/registry";
 import { commands } from "@/lib/palette";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
+import type { Client, Node, Op } from "@/lib/types";
+import { syncPlugins } from "./host";
 import { loadPlugin, type Importer, type Loaded } from "./loader";
 
 const importer: Importer = (source) => import(/* @vite-ignore */ "data:text/javascript," + encodeURIComponent(source));
@@ -35,26 +37,72 @@ it("loads the sample plugin, whose panel renders through the SDK", async () => {
   expect(await screen.findByText("No open pull requests.")).toBeTruthy();
 });
 
-it("loads the Linear example, which lists the issues of the API key it is given", async () => {
+function withConnection(state: string, fetch = vi.fn(async (_path: string, _init?: RequestInit, _actor?: string) => new Response())) {
+  const base = mockClient();
+  const client: Client = {
+    ...base,
+    fetch,
+    getNode: async (addr, depth) =>
+      addr === "connection:linear"
+        ? ({ addr, kind: "connection", title: "Linear", fields: { state, account: "ada@acme.dev" }, children: [], actions: [] } as Node)
+        : base.getNode(addr, depth),
+  };
+  return { client, fetch };
+}
+
+it("loads the Linear example, which lists your issues through the Linear connection", async () => {
   const issue = { id: "1", identifier: "ENG-482", title: "Rate-limit uploads", url: "https://linear.app/a/issue/ENG-482", state: { name: "Todo" } };
-  const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ data: { viewer: { name: "Ada", assignedIssues: { nodes: [issue] } } } }));
-  vi.stubGlobal("fetch", fetch);
-  const l = await load("linear", readFileSync("../examples/plugins/linear.js", "utf8"));
-  expect([l.panels, l.commands, l.error]).toEqual([["linear"], ["linear.show"], undefined]);
+  const { client, fetch } = withConnection(
+    "connected",
+    vi.fn(async (_path: string, _init?: RequestInit, _actor?: string) => Response.json({ data: { viewer: { name: "Ada", assignedIssues: { nodes: [issue] } } } })),
+  );
+  const l = await load("linear", readFileSync("../examples/plugins/linear.js", "utf8"), client);
+  expect([l.panels, l.commands, l.connections, l.error]).toEqual([["linear"], ["linear.show"], ["linear"], undefined]);
   const def = panel("linear")!;
 
   render(
-    <ClientProvider client={mockClient()}>
+    <ClientProvider client={client}>
       <def.component />
     </ClientProvider>,
   );
-  fireEvent.change(screen.getByLabelText("Linear API key"), { target: { value: "lin_api_x" } });
-  fireEvent.click(screen.getByText("Connect"));
   expect(await screen.findByText("Rate-limit uploads")).toBeTruthy();
   expect(screen.getByText("Linear · Ada")).toBeTruthy();
-  expect(fetch.mock.calls[0][1]).toMatchObject({ headers: { Authorization: "lin_api_x" } });
-  localStorage.clear();
-  vi.unstubAllGlobals();
+  expect(fetch.mock.calls[0]).toEqual(["/api/connections/linear/graphql", expect.objectContaining({ method: "POST" }), "plugin:linear"]);
+});
+
+it("offers to connect Linear when the connection is not signed in", async () => {
+  const { client } = withConnection("reconnect");
+  const actors: (string | undefined)[] = [];
+  const spy = { ...client, doOps: (ops: Op[], actor?: string) => (actors.push(actor), Promise.resolve(ops.map((o) => ({ ok: true, addr: o.target })))) };
+  await load("linear", readFileSync("../examples/plugins/linear.js", "utf8"), spy);
+  const def = panel("linear")!;
+  render(
+    <ClientProvider client={spy}>
+      <def.component />
+    </ClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("Reconnect Linear"));
+  expect(actors).toEqual(["plugin:linear"]);
+});
+
+it("rejects a connection call without a daemon", async () => {
+  const source = `export default async (sdk) => {
+    const err = await sdk.connection("linear").fetch("/graphql").catch((e) => e.message);
+    if (err !== "connections need the daemon") throw new Error(String(err));
+  }`;
+  const l = await load("offline", source);
+  expect([l.connections, l.error]).toEqual([["linear"], undefined]);
+});
+
+it("reports the connections a plugin declares", async () => {
+  const doOps = vi.fn(async (ops: Op[]) => ops.map((o) => ({ ok: true, addr: o.target })));
+  const source = `export default (sdk) => { sdk.connection("linear"); sdk.connection("linear") }`;
+  const client = { ...mockClient(), raw: async () => new Blob([source]), doOps };
+  await syncPlugins(client, [{ name: "uses-linear", url: "/p", stamp: "1", status: "pending" }], false, importer);
+  expect(doOps).toHaveBeenCalledWith([
+    { target: "ui:plugins", action: "report", args: { plugin: "uses-linear", error: undefined, panels: [], commands: [], connections: ["linear"] } },
+  ]);
+  await syncPlugins(client, [], false, importer);
 });
 
 it("removes what a plugin registered when it is disposed", async () => {

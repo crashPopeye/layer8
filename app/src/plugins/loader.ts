@@ -18,6 +18,7 @@ export const importSource: Importer = async (source) => {
 export interface Loaded {
   panels: string[];
   commands: string[];
+  connections: string[];
   error?: string;
   dispose(): void;
 }
@@ -32,6 +33,6 @@ export async function loadPlugin(name: string, source: string, client: Client, i
     return box;
   } catch (e) {
     box.dispose();
-    return { panels: [], commands: [], error: e instanceof Error ? e.message : String(e), dispose: () => {} };
+    return { panels: [], commands: [], connections: [], error: e instanceof Error ? e.message : String(e), dispose: () => {} };
   }
 }

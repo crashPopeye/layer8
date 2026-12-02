@@ -59,6 +59,22 @@ describe("httpClient", () => {
     expect(init!.headers).toMatchObject({ Authorization: "Bearer s3cret" });
   });
 
+  it("fetches a raw response with the token and the actor, keeping the caller's headers", async () => {
+    const fetch = fakeFetch(409, { error: "not connected: linear" });
+    const init = { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer stolen" }, body: "{}" };
+    const res = await httpClient(info).fetch!("/api/connections/linear/graphql", init, "plugin:linear");
+    expect(res.status).toBe(409);
+    const [url, sent] = fetch.mock.calls[0];
+    expect(url).toBe("http://127.0.0.1:7979/api/connections/linear/graphql");
+    const h = sent!.headers as Headers;
+    expect([h.get("Authorization"), h.get("X-Layer8-Actor"), h.get("Content-Type"), sent!.method]).toEqual([
+      "Bearer s3cret",
+      "plugin:linear",
+      "application/json",
+      "POST",
+    ]);
+  });
+
   it("throws the daemon's error message", async () => {
     fakeFetch(404, { error: "not found: task:nope" });
     await expect(httpClient(info).getNode("task:nope")).rejects.toThrow("not found: task:nope");

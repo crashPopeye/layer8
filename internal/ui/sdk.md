@@ -39,8 +39,31 @@ export default function setup(sdk) {
 | `openUrl(url)` | Opens an https link in the default browser |
 | `notify(text, level = "info")` | Shows a toast; `level` is info, success, warning or error |
 | `theme.mode()` / `theme.token(name)` | The current colour scheme (`dark` or `light`) / the current value of a CSS token such as `primary` |
+| `connection(name)` | Declares that the plugin uses a service layer8 signs in to (`linear`, `github`; see the `connections` node) and returns `{fetch(path, init?), use(), connect()}`. Call it in `setup`. `fetch` calls the service's API through layer8, which adds the credential: `path` is relative to the API, such as `/graphql`. `use()` is a React hook returning `{state, account?}`, `state` being `disconnected`, `connecting`, `connected` or `reconnect`. `connect()` opens the browser sign-in |
 
 `Node` is `{addr, kind, title, fields, children: [{addr, kind, title, status?, children?}], actions: [{name, help, args}]}`, the same JSON as `layer8://` resources. With depth 2, `app` lists projects with their tasks; a `task` node has `branch`, `status`, `pr` (`{number, url, state, checks…}` once opened), `link` (`{url, label}`, set with the task's `set-link` action), `shortcuts` (`[{label, url?, panel?}]` pinned with `add-shortcut`) and `worktree` fields.
+
+## Connections
+
+A plugin never holds a token. It asks layer8 to call the service, and shows a sign-in button until the user has connected it:
+
+```js
+const linear = sdk.connection("linear");
+function Issues() {
+  const { state } = linear.use();
+  const [issues, setIssues] = React.useState(null);
+  React.useEffect(() => {
+    if (state !== "connected") return;
+    linear.fetch("/graphql", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query: "{ viewer { assignedIssues(first: 20) { nodes { identifier title } } } }" }) })
+      .then((r) => r.json()).then((j) => setIssues(j.data.viewer.assignedIssues.nodes));
+  }, [state]);
+  if (state !== "connected") return h(ui.Button, { onClick: linear.connect }, state === "reconnect" ? "Reconnect Linear" : "Connect Linear");
+  return h("ul", null, (issues ?? []).map((i) => h("li", { key: i.identifier }, `${i.identifier} ${i.title}`)));
+}
+```
+
+A call while the service is not connected answers 409 with `{"error", "state"}`. Settings › Connections lists each service, its account and the plugins that use it.
 
 ## Styling
 
