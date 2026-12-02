@@ -1,5 +1,6 @@
 import { Archive, ChevronDown, ChevronRight, FolderGit2, Plus, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ErrorBoundary } from "@/components/error-card";
 import { ShortcutIcons } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +17,7 @@ import { useClient } from "@/lib/react";
 import { runAction } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { type Badge, useBadges } from "./badges";
 import { dots, TaskCard } from "./card";
 import { collapsedSet, counts, liveStatus, menuActions, quickProject, rows, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
@@ -45,7 +47,7 @@ function NodeActions({ addr }: { addr: Addr }) {
   );
 }
 
-const indent = (depth: number) => ({ paddingLeft: 4 + Math.max(0, depth - 1) * 14 });
+const indent = (depth: number) => ({ paddingLeft: 4 + depth * 14 });
 const dot = (status?: string) => <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", dots[status ?? ""])} />;
 
 /** What a task row shows on its right: its state when not plain active, then its live/total sessions and, collapsed, its sub-tasks. */
@@ -63,6 +65,15 @@ function TaskBadge({ item, status, open }: { item: TreeItem; status?: string; op
       ))}
     </span>
   );
+}
+
+/** The badges registered for rows of kind on, each isolated so one that throws shows ⚠ instead of breaking the tree. */
+function Badges({ addr, on }: { addr: Addr; on: Badge["on"] }) {
+  return useBadges(on).map((b) => (
+    <ErrorBoundary key={b.id} title={b.title} fallback={(e) => <span title={`${b.title}: ${e.message}`}>⚠</span>}>
+      <b.component addr={addr} />
+    </ErrorBoundary>
+  ));
 }
 
 function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: number; open: boolean; onToggle: () => void }) {
@@ -119,6 +130,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
             ) : (
               <span className="flex items-center gap-1.5">
                 {hover && <ShortcutIcons addr={item.addr} go={() => show(item.addr)} />}
+                <Badges addr={item.addr} on="task" />
                 <TaskBadge item={item} status={status} open={open} />
               </span>
             )}
@@ -151,6 +163,7 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
           <span className="truncate text-muted-foreground">{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
             {hover && <ShortcutIcons addr={session.addr} go={() => show(session.addr, task)} />}
+            <Badges addr={session.addr} on="session" />
             {session.status === "waiting" ? <span className="text-wait">approve</span> : session.status}
           </span>
         </div>

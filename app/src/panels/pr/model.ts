@@ -93,3 +93,16 @@ export const toneText: Record<Tone, string> = {
 
 /** The tone of a check state. */
 export const checkTone: Record<Check["state"], Tone> = { failure: "bad", pending: "wait", success: "ok", skipped: "muted" };
+
+/** The one word a task row shows for its PR: whatever most needs attention, coloured by tone. */
+export function prStatus(pr: PR): Label {
+  if (pr.state === "merged") return { text: "merged", tone: "primary" };
+  if (pr.state === "closed") return { text: "closed", tone: "muted" };
+  if (pr.mergeable === "conflicting") return { text: "conflicts", tone: "bad" };
+  if (pr.checksState === "failure") return { text: "failing", tone: "bad" };
+  if (pr.reviewDecision === "changes_requested") return { text: "changes", tone: "bad" };
+  if (pr.draft) return { text: "draft", tone: "muted" };
+  if (pr.checksState === "pending") return { text: "checks", tone: "wait" };
+  if (pr.reviewDecision === "approved") return { text: "approved", tone: "ok" };
+  return { text: "review", tone: "wait" };
+}

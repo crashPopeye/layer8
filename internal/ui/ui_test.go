@@ -339,7 +339,7 @@ func TestShortcutRules(t *testing.T) {
 		b, _ := json.Marshal(e.fields("ui:settings")["shortcuts"])
 		return string(b)
 	}
-	defaults := `[{"label":"{link.label}","on":"task","url":"{link.url}","when":"link"},{"label":"PR #{pr.number}","on":"task","panel":"pr","when":"pr"}]`
+	defaults := `[{"label":"{link.label}","on":"task","url":"{link.url}","when":"link"}]`
 	if got := rules(); got != defaults {
 		t.Fatalf("default rules = %s", got)
 	}

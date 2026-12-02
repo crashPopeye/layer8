@@ -3,6 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import { getFocus, setFocus } from "@/lib/focus";
 import { demoSeed, mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
+import { registerBadge } from "./badges";
 import { TasksPanel } from "./panel";
 
 afterEach(() => {
@@ -35,4 +36,23 @@ it("hides a collapsed task's sessions and remembers the choice", async () => {
   fireEvent.click(row.querySelector("[aria-label=Collapse]")!);
   expect(screen.queryByText("Implement")).toBeNull();
   expect(JSON.parse(localStorage.getItem("layer8:collapsed")!)).toEqual({ "task:eng-482/pr2-middleware": true });
+});
+
+it("shows registered badges on the rows of their kind, a throwing one as ⚠ without breaking the tree", async () => {
+  const offs = [
+    registerBadge({ id: "t:hello", title: "Hello", on: "task", component: ({ addr }) => (addr === "task:eng-482/pr2-middleware" ? <i>hi</i> : null) }),
+    registerBadge({
+      id: "t:boom",
+      title: "Boom",
+      on: "session",
+      component: () => {
+        throw new Error("boom");
+      },
+    }),
+  ];
+  await renderPanel();
+  expect(await screen.findByText("hi")).toBeTruthy();
+  expect((await screen.findAllByTitle("Boom: boom")).length).toBeGreaterThan(0);
+  expect(screen.getByText("Implement")).toBeTruthy();
+  offs.forEach((off) => off());
 });

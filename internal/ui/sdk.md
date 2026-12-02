@@ -35,6 +35,7 @@ export default function setup(sdk) {
 | `registerPanel({id, title, icon?, component, defaultPosition?})` | Adds a panel the center workspace opens as a tab. `icon` is a lucide name or component; `defaultPosition` is `center` (default), or `left`, `right`, `right-bottom` to split the workspace that way |
 | `registerCommand({id, title, group?, run})` | Adds a ⌘K command |
 | `registerSegment({id, title, component})` | Adds a status bar segment, saved as `<plugin>:<id>`. It starts hidden; the user shows it in Settings › Status bar. `component` renders `null` when it has nothing to show |
+| `registerBadge({id, title, on, component})` | Adds a badge to the right of every sidebar row of kind `on` (`task` or `session`), after the built-in ones such as the task's PR. `component` receives `{addr}` and renders `null` when it has nothing to show; call `e.stopPropagation()` in its click handlers so the row isn't opened too |
 | `openPanel(id)` | Shows a panel |
 | `openUrl(url)` | Opens an https link in the default browser |
 | `notify(text, level = "info")` | Shows a toast; `level` is info, success, warning or error |
@@ -48,4 +49,4 @@ Use Tailwind classes with the theme tokens (`bg-card`, `text-muted-foreground`, 
 
 ## Errors
 
-A plugin that throws while loading, or a panel that throws while rendering, shows an error card in its place; a status bar segment that throws shows ⚠ in the bar, its error in the tooltip. The rest of the window keeps working. The `plugins` field of `ui:plugins` gives each plugin's `status` (`pending`, `loaded` or `failed`), its `error`, and the `panels` and `commands` it registered. Plugins register panels, ⌘K commands and status bar segments only; they cannot add node actions.
+A plugin that throws while loading, or a panel that throws while rendering, shows an error card in its place; a status bar segment that throws shows ⚠ in the bar, its error in the tooltip. The rest of the window keeps working. The `plugins` field of `ui:plugins` gives each plugin's `status` (`pending`, `loaded` or `failed`), its `error`, and the `panels` and `commands` it registered. Plugins register panels, ⌘K commands, status bar segments and sidebar badges only; they cannot add node actions.

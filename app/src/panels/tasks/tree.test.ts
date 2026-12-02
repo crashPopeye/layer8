@@ -69,24 +69,24 @@ const sample = () => [
   task("task:a", [task("task:a/pr1", [], [["s2", "waiting"]]), task("task:a/pr2", [], [["s3", "done"]], "done")], [["s1", "running"], ["s0", "done"]]),
 ];
 
-it("places a task's sessions after its sub-tasks, hiding done sessions unless archived are shown", () => {
+it("places a task's sessions before its sub-tasks, hiding done sessions unless archived are shown", () => {
   const show = (r: Row[]) =>
     r.map((x) => `${"  ".repeat(x.depth)}${x.kind === "item" ? x.item.addr : `${x.session.addr} of ${x.task}`}`);
 
   expect(show(rows(sample(), new Set(), false))).toEqual([
     "task:a",
+    "  session:s1 of task:a",
     "  task:a/pr1",
     "    session:s2 of task:a/pr1",
     "  task:a/pr2",
-    "  session:s1 of task:a",
   ]);
   expect(show(rows(sample(), new Set(["task:a/pr1"]), true))).toEqual([
     "task:a",
+    "  session:s1 of task:a",
+    "  session:s0 of task:a",
     "  task:a/pr1",
     "  task:a/pr2",
     "    session:s3 of task:a/pr2",
-    "  session:s1 of task:a",
-    "  session:s0 of task:a",
   ]);
   expect(show(rows(sample(), new Set(["task:a"]), true))).toEqual(["task:a"]);
 });
