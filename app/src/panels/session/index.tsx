@@ -13,7 +13,7 @@ import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
 import { ItemView, type Answer } from "./transcript";
 
-const page = 1000;
+const page = 5000;
 const window0 = 200;
 
 /** Reads a session's stored events, then follows its live ones, deltas included, catching up on what a dropped stream missed. */
@@ -27,11 +27,19 @@ export function useTranscript(addr: Addr | null): Transcript {
     let loaded = false;
     let cur = empty;
     let buffered: SessionEvent[] = [];
-    const apply = (events: SessionEvent[]) => {
-      cur = reduceAll(events, cur);
-      if (live) setT({ addr, t: cur });
+    let queue: SessionEvent[] = [];
+    let frame = 0;
+    const show = () => live && setT({ addr, t: cur });
+    const flush = () => {
+      frame = 0;
+      const next = reduceAll(queue, cur);
+      queue = [];
+      if (next === cur) return;
+      cur = next;
+      show();
     };
     const catchUp = async () => {
+      flush();
       loaded = false;
       try {
         for (;;) {
@@ -40,19 +48,22 @@ export function useTranscript(addr: Addr | null): Transcript {
           if (events.length < page) break;
         }
       } catch {}
-      loaded = true;
-      apply(buffered);
+      cur = reduceAll(buffered, cur);
       buffered = [];
+      loaded = true;
+      show();
     };
     let syncing = catchUp();
     const off = client.subscribe((e) => {
       if (e.type === "resync") syncing = syncing.then(catchUp);
       if (e.type !== "session" || e.data.session !== id8) return;
-      if (loaded) apply(e.data.events);
-      else buffered.push(...e.data.events.filter((x) => !x.partial));
+      if (!loaded) return void buffered.push(...e.data.events.filter((x) => !x.partial));
+      queue.push(...e.data.events);
+      frame ||= requestAnimationFrame(flush);
     });
     return () => {
       live = false;
+      cancelAnimationFrame(frame);
       off();
     };
   }, [client, addr]);

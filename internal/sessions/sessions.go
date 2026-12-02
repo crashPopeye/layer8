@@ -62,6 +62,7 @@ type Manager struct {
 	limits map[[2]string]limit
 
 	recordMu sync.Mutex
+	deltas   map[string]*deltas
 }
 
 // Event is one transcript entry as stored and streamed. Partial events have no id.
@@ -87,7 +88,7 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 	if o.Defaults == nil {
 		o.Defaults = func() map[string]string { return nil }
 	}
-	m := &Manager{db: db, tree: t, tasks: ts, o: o, runs: map[string]*run{}, probes: map[string]*probe{}, limits: map[[2]string]limit{}}
+	m := &Manager{db: db, tree: t, tasks: ts, o: o, runs: map[string]*run{}, probes: map[string]*probe{}, limits: map[[2]string]limit{}, deltas: map[string]*deltas{}}
 	db.Exec(`UPDATE sessions SET status = 'idle' WHERE status IN ('queued', 'starting', 'running', 'waiting')`)
 	db.Exec(`UPDATE approvals SET status = 'expired' WHERE status = 'pending'`)
 

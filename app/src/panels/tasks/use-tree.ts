@@ -14,6 +14,7 @@ interface Store {
 }
 
 const stores = new WeakMap<Client, Store>();
+const reloadDelay = 100;
 
 function storeFor(client: Client): Store {
   let store = stores.get(client);
@@ -21,6 +22,7 @@ function storeFor(client: Client): Store {
   const subscribers = new Set<() => void>();
   let latest = 0;
   let off: (() => void) | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const set = (state: State) => {
     store!.state = state;
     subscribers.forEach((s) => s());
@@ -39,7 +41,10 @@ function storeFor(client: Client): Store {
       if (!off) {
         load();
         off = client.subscribe((e) => {
-          if (e.type === "node" && e.data.addrs.some((a) => a === "app" || a.startsWith("project:") || a.startsWith("task:"))) load();
+          if (e.type === "node" && e.data.addrs.some((a) => a === "app" || a.startsWith("project:") || a.startsWith("task:"))) {
+            clearTimeout(timer);
+            timer = setTimeout(load, reloadDelay);
+          }
         });
       }
       return () => {
@@ -47,6 +52,7 @@ function storeFor(client: Client): Store {
         if (subscribers.size === 0) {
           off?.();
           off = null;
+          clearTimeout(timer);
         }
       };
     },

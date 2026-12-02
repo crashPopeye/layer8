@@ -37,7 +37,7 @@ export function ChangesList() {
 
 function FileList({ addr }: { addr: Addr }) {
   const { node } = useNode(addr, 0);
-  const { diff, error } = useDiff(addr, "all", node, 0);
+  const { diff, error } = useDiff(addr, "all", gitStamp(node?.fields), 0);
   return (
     <div className="h-full overflow-auto py-1">
       <Button variant="ghost" size="xs" className="mx-1.5 mb-1" onClick={() => openDiff(addr)}>
@@ -67,8 +67,14 @@ function FileList({ addr }: { addr: Addr }) {
   );
 }
 
-/** Reads a task's diff in a mode, again whenever its node or reload changes. */
-function useDiff(addr: Addr, mode: DiffMode, node: unknown, reload: number) {
+/** What the task node says about its worktree: it changes only when the diff may have. */
+function gitStamp(fields: Record<string, unknown> | undefined): string {
+  const f = fields as { git?: { head?: string; changed?: number }; changes?: unknown } | undefined;
+  return JSON.stringify([f?.git?.head, f?.git?.changed, f?.changes]);
+}
+
+/** Reads a task's diff in a mode, again whenever its git stamp or reload changes. */
+function useDiff(addr: Addr, mode: DiffMode, stamp: string, reload: number) {
   const client = useClient();
   const [diff, setDiff] = useState<Diff | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +87,7 @@ function useDiff(addr: Addr, mode: DiffMode, node: unknown, reload: number) {
     return () => {
       live = false;
     };
-  }, [client, addr, mode, node, reload]);
+  }, [client, addr, mode, stamp, reload]);
   return { diff, error };
 }
 
@@ -118,7 +124,7 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
   }
   const threads: Threads = { comments, draft, setDraft, saveComment };
 
-  const { diff, error } = useDiff(addr, mode, node, reload);
+  const { diff, error } = useDiff(addr, mode, gitStamp(node?.fields), reload);
   const loaded = !!diff;
   useEffect(() => {
     if (file && loaded) document.getElementById(fileId({ path: file } as DiffFile))?.scrollIntoView({ block: "start" });

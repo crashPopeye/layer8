@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/crashPopeye/layer8/internal/diff"
+	"github.com/crashPopeye/layer8/internal/gitx"
 	"github.com/crashPopeye/layer8/internal/testkit"
 	"github.com/crashPopeye/layer8/internal/tree"
 )
@@ -81,6 +82,42 @@ func TestComputeModes(t *testing.T) {
 	}
 	if !testkit.Has(n, "commit") || !testkit.Has(n, "push") {
 		t.Errorf("actions = %v", n.Actions)
+	}
+}
+
+func TestProbe(t *testing.T) {
+	_, wt := setup(t)
+	testkit.Write(t, wt, "a.txt", "one\nTWO\nthree\n")
+	testkit.Git(t, wt, "commit", "-q", "-am", "shout")
+	testkit.Write(t, wt, "c.txt", "changed\n")
+	testkit.Write(t, wt, "new.txt", "fresh\n")
+
+	st, err := diff.Probe(t.Context(), wt, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats, _ := diff.Summarize(t.Context(), wt, "main")
+	ahead, behind, _ := diff.AheadBehind(t.Context(), wt, "main")
+	if st.Files != 3 || st.Ahead != 1 || st.Behind != 0 || st.Stats != stats || st.Ahead != ahead || st.Behind != behind {
+		t.Fatalf("probe = %+v, summarize = %+v, ahead/behind = %d/%d", st, stats, ahead, behind)
+	}
+	if _, err := diff.Probe(t.Context(), wt, "nope"); err == nil {
+		t.Fatal("probe against a missing base must fail")
+	}
+}
+
+func TestCommitRefreshesFields(t *testing.T) {
+	e, wt := setup(t)
+	testkit.Git(t, wt, "config", "user.name", "t")
+	testkit.Git(t, wt, "config", "user.email", "t@t")
+	testkit.Write(t, wt, "new.txt", "fresh\n")
+	if n := e.Get(task); n.Fields["changes"].(diff.Stats).Files != 1 {
+		t.Fatalf("before commit: %v", n.Fields["changes"])
+	}
+	e.OK(task, "commit", map[string]any{"message": "add"})
+	n := e.Get(task)
+	if n.Fields["git"].(gitx.Status).Changed != 0 || n.Fields["ahead"] != 1 {
+		t.Fatalf("after commit: git = %+v, ahead = %v", n.Fields["git"], n.Fields["ahead"])
 	}
 }
 
