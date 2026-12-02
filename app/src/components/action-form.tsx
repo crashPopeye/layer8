@@ -1,12 +1,10 @@
-import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { show } from "@/dock/Dock";
-import { useClient } from "@/lib/react";
+import { actionTitle } from "@/lib/palette";
 import { argsFrom, fieldsOf, type Values } from "@/lib/schema";
-import type { Action, Addr } from "@/lib/types";
+import type { Action } from "@/lib/types";
 
 /** A form for one action's args, generated from its JSON Schema. */
 export function ActionForm({
@@ -74,81 +72,8 @@ export function ActionForm({
       ))}
       {error && <p className="text-[12px] text-bad">{error}</p>}
       <Button type="submit" size="sm" disabled={busy} autoFocus={fields.length === 0}>
-        {action.name}
+        {actionTitle(action.name)}
       </Button>
     </form>
-  );
-}
-
-interface Request {
-  targets: Addr[];
-  action: string;
-}
-
-let request: Request | null = null;
-const subscribers = new Set<() => void>();
-
-/** Opens the action dialog for action on the first of targets, the others offered as alternatives. */
-export function openAction(targets: Addr | Addr[], action: string) {
-  request = { targets: ([] as Addr[]).concat(targets), action };
-  subscribers.forEach((s) => s());
-}
-
-function closeAction() {
-  request = null;
-  subscribers.forEach((s) => s());
-}
-
-/** The one dialog that runs an action picked from a menu or a shortcut, refocusing on the node it creates. */
-export function ActionDialog() {
-  const req = useSyncExternalStore(
-    (s) => {
-      subscribers.add(s);
-      return () => subscribers.delete(s);
-    },
-    () => request,
-  );
-  return (
-    <Dialog open={!!req} onOpenChange={(open) => !open && closeAction()}>
-      <DialogContent>{req && <ActionRequest key={req.targets.join() + req.action} req={req} />}</DialogContent>
-    </Dialog>
-  );
-}
-
-function ActionRequest({ req }: { req: Request }) {
-  const client = useClient();
-  const [target, setTarget] = useState(req.targets[0]);
-  const [action, setAction] = useState<Action | null | undefined>(undefined);
-
-  useEffect(() => {
-    setAction(undefined);
-    client.getNode(target, 0).then(
-      (n) => setAction(n.actions.find((a) => a.name === req.action) ?? null),
-      () => setAction(null),
-    );
-  }, [client, target, req.action]);
-
-  async function run(args: Record<string, unknown>) {
-    const [r] = await client.doOps([{ target, action: req.action, args }]);
-    if (!r.ok) return r.message ?? `${req.action} failed`;
-    if (r.addr !== target) show(r.addr);
-    closeAction();
-    return null;
-  }
-
-  return (
-    <>
-      <DialogTitle className="font-mono text-sm">{req.action}</DialogTitle>
-      <DialogDescription className="text-[12px] text-muted-foreground">{action?.help ?? target}</DialogDescription>
-      {req.targets.length > 1 && (
-        <Select aria-label="target" value={target} options={req.targets} onValueChange={setTarget} />
-      )}
-      {action === null && (
-        <p className="text-[12px] text-bad">
-          {target} offers no {req.action} right now.
-        </p>
-      )}
-      {action && <ActionForm key={target} action={action} onSubmit={(args) => run(args)} />}
-    </>
   );
 }

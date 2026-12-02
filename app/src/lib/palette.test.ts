@@ -30,6 +30,9 @@ const input: PaletteInput = {
       actions: [
         { name: "start-session", help: "Start an agent session here" },
         { name: "run-workflow", help: "Run a workflow" },
+        { name: "open-pr", help: "Open the pull request" },
+        { name: "set-link", help: "Link an issue" },
+        { name: "advance", help: "Called by workflow skills" },
       ],
       children: [
         { addr: "session:9c41e0aa", kind: "session", title: "Implement" },
@@ -46,7 +49,7 @@ const input: PaletteInput = {
 };
 
 function build() {
-  const deps = { focus: vi.fn(), openAction: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn() };
+  const deps = { focus: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn() };
   const items = buildPalette(input, deps);
   const pick = (title: string, group?: string) => {
     const item = items.find((i) => i.title === title && (!group || i.group === group));
@@ -60,12 +63,22 @@ it("groups nodes, actions, workflows, layouts, themes, panels and commands", () 
   const { items } = build();
   const by = (group: string) => items.filter((i) => i.group === group).map((i) => i.title);
   expect(by("Go to")).toEqual(["api", "Rate limits", "Implement", "plan.md"]);
-  expect(by("Actions")).toEqual(["start-session", "run-workflow", "create-task", "add-project"]);
+  expect(by("Task · Rate limits")).toEqual(["Open pull request", "Link an issue or URL"]);
+  expect(by("Project · api")).toEqual([]);
+  expect(by("layer8")).toEqual(["Add project"]);
   expect(by("Workflows")).toEqual(["Run plan"]);
   expect(by("Layout")).toEqual(["Layout: Default", "Layout: Mine", "Save layout as preset…", "Delete a layout preset…"]);
-  expect(by("Theme")).toEqual(["Theme: layer8", "Theme: ocean", "Toggle light / dark", "Mode: dark", "Mode: light", "Mode: system"]);
-  expect(by("Panels")).toEqual(["Open panel: Open PRs", "Open panel: Open PRs in the center"]);
+  expect(by("Theme")).toEqual(["Theme: layer8", "Theme: ocean", "Switch to light mode", "Follow the system's light / dark"]);
+  expect(by("Panels")).toEqual(["Open PRs"]);
   expect(by("Commands")).toEqual(["Show open PRs"]);
+});
+
+it("names actions for people, keeps their help for the footer, and hides internal and duplicated ones", () => {
+  const { items } = build();
+  const pr = items.find((i) => i.id === "do:task:eng-1:open-pr")!;
+  expect(pr).toMatchObject({ title: "Open pull request", help: "Open the pull request" });
+  const ids = items.map((i) => i.id);
+  for (const name of ["advance", "run-workflow", "start-session", "create-task"]) expect(ids.some((id) => id.endsWith(`:${name}`))).toBe(false);
 });
 
 it("lists every action before the nodes to go to, and archived tasks only on their own page", () => {
@@ -84,21 +97,23 @@ it("ranks any matching action above any matching node to go to", () => {
 });
 
 it("runs each item through the right dependency", () => {
-  const { deps, pick } = build();
+  const { items, deps, pick } = build();
   pick("Implement");
   expect(deps.focus).toHaveBeenCalledWith("session:9c41e0aa", "task:eng-1");
   pick("api");
   expect(deps.focus).toHaveBeenLastCalledWith("project:api", undefined);
-  pick("create-task");
-  expect(deps.act).toHaveBeenCalledWith("project:api", expect.objectContaining({ name: "create-task" }));
+  pick("Open pull request");
+  expect(deps.act).toHaveBeenCalledWith("task:eng-1", expect.objectContaining({ name: "open-pr" }));
   pick("Run plan");
   expect(deps.run).toHaveBeenLastCalledWith({ target: "task:eng-1", action: "run-workflow", args: { workflow: "plan" } });
   pick("Layout: Mine");
   expect(deps.run).toHaveBeenLastCalledWith({ target: "ui:layout", action: "preset", args: { name: "Mine" } });
-  pick("Mode: system");
+  pick("Follow the system's light / dark");
   expect(deps.run).toHaveBeenLastCalledWith({ target: "ui:theme", action: "set", args: { mode: "system" } });
-  pick("Open panel: Open PRs");
+  pick("Open PRs");
   expect(deps.openPanel).toHaveBeenCalledWith("open-prs");
+  items.find((i) => i.id === "panel:open-prs")!.alt!.run();
+  expect(deps.openPanel).toHaveBeenLastCalledWith("open-prs", "center");
   pick("Save layout as preset…");
   expect(deps.savePreset).toHaveBeenCalled();
   pick("Show open PRs");
@@ -108,7 +123,7 @@ it("runs each item through the right dependency", () => {
 it("offers no workflows, layouts or themes when their nodes are missing", () => {
   const items = buildPalette(
     { app: null, chain: [], layout: null, theme: null, prefersDark: false, panels: [], commands: [] },
-    { focus: vi.fn(), openAction: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn() },
+    { focus: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn() },
   );
   expect(items).toEqual([]);
 });
@@ -117,7 +132,7 @@ it("toggles to the scheme opposite the one showing, resolving system mode", () =
   const toggle = (mode: string, prefersDark: boolean) => {
     const run = vi.fn();
     const theme = { ...input.theme!, fields: { mode } };
-    buildPalette({ ...input, theme, prefersDark }, { focus: vi.fn(), openAction: vi.fn(), act: vi.fn(), run, openPanel: vi.fn(), savePreset: vi.fn() })
+    buildPalette({ ...input, theme, prefersDark }, { focus: vi.fn(), act: vi.fn(), run, openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn() })
       .find((i) => i.id === "mode:toggle")!
       .run();
     return run.mock.calls[0][0].args.mode;

@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { openAction } from "@/components/action-form";
-import { newDraft } from "@/dock/Dock";
+import { newDraft, show } from "@/dock/Dock";
+import { openAction } from "@/shell/Palette";
 import { toast } from "@/shell/Toasts";
 import { mockClient } from "./mock";
 import { runAction } from "./run-action";
 
-vi.mock("@/components/action-form", () => ({ openAction: vi.fn() }));
-vi.mock("@/dock/Dock", () => ({ newDraft: vi.fn() }));
+vi.mock("@/shell/Palette", () => ({ openAction: vi.fn() }));
+vi.mock("@/dock/Dock", () => ({ newDraft: vi.fn(), show: vi.fn() }));
 vi.mock("@/shell/Toasts", () => ({ toast: vi.fn() }));
 
 afterEach(() => vi.clearAllMocks());
@@ -19,16 +19,24 @@ const seeded = () =>
     { target: "task:eng-482/api", action: "done" },
   ]);
 
-it("runs an action without args at once and opens the form of one with args", async () => {
+it("runs an action at once unless it needs input, which it asks for in the palette", async () => {
   const client = seeded();
   const doOps = vi.spyOn(client, "doOps");
+
+  await runAction(client, "task:eng-482", { name: "start-session", args: { type: "object", properties: { prompt: { type: "string" } } } });
+  expect(doOps).toHaveBeenLastCalledWith([{ target: "task:eng-482", action: "start-session" }]);
+  expect(show).toHaveBeenCalledWith(expect.stringMatching(/^session:/));
 
   await runAction(client, "task:eng-482", { name: "done" });
   expect(doOps).toHaveBeenCalledWith([{ target: "task:eng-482", action: "done" }]);
   expect(openAction).not.toHaveBeenCalled();
 
-  await runAction(client, "task:eng-482", { name: "open", args: { type: "object" } });
+  await runAction(client, "task:eng-482", { name: "open", args: { type: "object", required: ["target"], properties: { target: { enum: ["editor"] } } } });
   expect(openAction).toHaveBeenCalledWith("task:eng-482", "open");
+
+  await runAction(client, "task:eng-482", { name: "set-link", args: { type: "object", properties: { url: { type: "string" } } } });
+  expect(openAction).toHaveBeenLastCalledWith("task:eng-482", "set-link");
+
 
   await runAction(client, "project:api", { name: "create-task", args: { type: "object" } });
   expect(newDraft).toHaveBeenCalledWith("project:api");

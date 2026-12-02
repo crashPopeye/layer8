@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { ActionDialog } from "@/components/action-form";
 import { closeActive, Dock, focusPanel, newDraft, newSession, newTerminal, reopenTab } from "@/dock/Dock";
 import { newSubtask, newTask } from "@/lib/commands";
 import { quickProject } from "@/panels/tasks/tree";
@@ -43,7 +42,7 @@ export function App() {
       e.preventDefault();
       run[id]();
     };
-    const off = shortcuts.filter((s) => s.id !== "palette").map((s) => registerCommand({ id: s.id, title: s.title, group: "Window", key: keys[s.id], run: run[s.id] }));
+    const off = shortcuts.filter((s) => s.id !== "palette" && !s.id.startsWith("tab-")).map((s) => registerCommand({ id: s.id, title: s.title, group: "Window", key: keys[s.id], run: run[s.id] }));
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
@@ -60,7 +59,6 @@ export function App() {
         </main>
       </div>
       <Footer />
-      <ActionDialog />
       <Palette />
       <SettingsDialog />
       <Toasts />
