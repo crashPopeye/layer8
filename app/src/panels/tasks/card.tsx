@@ -62,32 +62,38 @@ function StepLine({ row, task }: { row: StepRow; task: Addr }) {
   );
 }
 
-/** The task's title; double-click to edit it, Enter renames, Escape cancels. */
-function Title({ title, canRename, onRename }: { title: string; canRename: boolean; onRename: (title: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  if (draft === null) {
-    return (
-      <span className="truncate font-medium" title={canRename ? "Double-click to rename" : undefined} onDoubleClick={() => canRename && setDraft(title)}>
-        {title}
-      </span>
-    );
-  }
+/** An input holding the task's title: Enter renames it when changed, Escape or blur cancels. */
+export function TitleInput({ title, onRename, onClose, className }: { title: string; onRename: (title: string) => void; onClose: () => void; className?: string }) {
+  const [draft, setDraft] = useState(title);
   return (
     <Input
       autoFocus
+      onFocus={(e) => e.target.select()}
       aria-label="Task title"
-      className="h-6 min-w-0 flex-1 px-1.5 font-medium"
+      className={cn("h-6 min-w-0 flex-1 px-1.5 font-medium", className)}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => setDraft(null)}
+      onClick={(e) => e.stopPropagation()}
+      onBlur={onClose}
       onKeyDown={(e) => {
-        if (e.key === "Escape") setDraft(null);
+        if (e.key === "Escape") onClose();
         if (e.key !== "Enter") return;
         const next = draft.trim();
         if (next && next !== title) onRename(next);
-        setDraft(null);
+        onClose();
       }}
     />
+  );
+}
+
+/** The task's title; double-click to edit it. */
+function Title({ title, canRename, onRename }: { title: string; canRename: boolean; onRename: (title: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) return <TitleInput title={title} onRename={onRename} onClose={() => setEditing(false)} />;
+  return (
+    <span className="truncate font-medium" title={canRename ? "Double-click to rename" : undefined} onDoubleClick={() => canRename && setEditing(true)}>
+      {title}
+    </span>
   );
 }
 
