@@ -29,15 +29,11 @@ func fields(ctx context.Context, n tree.Node) (map[string]any, error) {
 		return nil, nil
 	}
 	dir, base := str(n, "worktree"), str(n, "base")
-	stats, err := Summarize(ctx, dir, base)
+	st, err := gitx.Memo(dir, "diff:"+base, func() (State, error) { return Probe(context.WithoutCancel(ctx), dir, base) })
 	if err != nil {
 		return nil, nil
 	}
-	ahead, behind, err := AheadBehind(ctx, dir, base)
-	if err != nil {
-		return nil, nil
-	}
-	return map[string]any{"changes": stats, "ahead": ahead, "behind": behind}, nil
+	return map[string]any{"changes": st.Stats, "ahead": st.Ahead, "behind": st.Behind}, nil
 }
 
 func str(n tree.Node, field string) string {
@@ -65,6 +61,7 @@ func commit(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor
 		return tree.Result{}, fmt.Errorf("commit message is empty")
 	}
 	dir := str(n, "worktree")
+	defer gitx.Forget(dir)
 	paths := append([]string{"--"}, a.Paths...)
 	if _, err := gitx.Run(ctx, dir, append([]string{"add", "--all"}, paths...)...); err != nil {
 		return tree.Result{}, err
@@ -80,8 +77,9 @@ func commit(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor
 }
 
 func push(ctx context.Context, n tree.Node, _ json.RawMessage, _ tree.Actor) (tree.Result, error) {
-	branch := str(n, "branch")
-	if err := Push(ctx, str(n, "worktree"), branch); err != nil {
+	branch, dir := str(n, "branch"), str(n, "worktree")
+	defer gitx.Forget(dir)
+	if err := Push(ctx, dir, branch); err != nil {
 		return tree.Result{}, err
 	}
 	return tree.Result{Message: "pushed " + branch + " to origin"}, nil

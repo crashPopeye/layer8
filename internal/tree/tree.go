@@ -287,8 +287,13 @@ func (t *Tree) Do(ctx context.Context, by Actor, ops []Op) []Result {
 	return results
 }
 
+type freshKey struct{}
+
+// Fresh reports whether ctx reads a node to check an action against it, so the read must bypass caches.
+func Fresh(ctx context.Context) bool { return ctx.Value(freshKey{}) != nil }
+
 func (t *Tree) do(ctx context.Context, by Actor, op Op) (Result, error) {
-	n, err := t.Get(ctx, by, op.Target, 1)
+	n, err := t.Get(context.WithValue(ctx, freshKey{}, true), by, op.Target, 1)
 	if err != nil {
 		return Result{}, err
 	}
