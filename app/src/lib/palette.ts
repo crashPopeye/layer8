@@ -29,14 +29,67 @@ export function commands(): Command[] {
   return [...registry.values()];
 }
 
-/** One row of the palette. */
+/** One row of the palette: a title always shown, the help shown in the footer while selected, and an optional ⌘↵ alternative. */
 export interface Item {
   id: string;
   group: string;
   title: string;
   hint?: string;
+  help?: string;
   page?: "archived";
+  alt?: { label: string; run: () => void };
   run: () => void;
+}
+
+const labels: Record<string, string> = {
+  open: "Open worktree in…",
+  "open-pr": "Open pull request",
+  "refresh-pr": "Refresh pull request",
+  done: "Mark done",
+  set: "Change model, effort or mode",
+  "set-link": "Link an issue or URL",
+  say: "Send a message",
+  "send-now": "Send queued message now",
+  interrupt: "Stop the current turn",
+  allow: "Allow tool call",
+  deny: "Deny tool call",
+  fork: "Fork into a new session",
+  "open-terminal": "Open in terminal",
+  commit: "Commit changes",
+  push: "Push branch",
+  "send-comments": "Send comments to agent",
+  "next-step": "Start next workflow step",
+  "stop-workflow": "Stop workflow",
+  "set-autopilot": "Autopilot",
+  "reload-workflows": "Reload workflows",
+  "add-shortcut": "Pin a shortcut",
+  "remove-shortcut": "Unpin a shortcut",
+};
+
+/** The human name of an action: a curated label, else its name in sentence case. */
+export function actionTitle(name: string): string {
+  return labels[name] ?? name[0].toUpperCase() + name.slice(1).replaceAll("-", " ");
+}
+
+const hidden = new Set([
+  "advance",
+  "report",
+  "save-layout",
+  "notify",
+  "write",
+  "focus",
+  "open-panel",
+  "save-workflow",
+  "run-workflow",
+  "create-task",
+  "create-subtask",
+  "start-session",
+  "quick-task",
+]);
+
+/** The palette group of a node's actions: the node's kind and title, or layer8 for the app. */
+export function scopeOf(n: Pick<Node, "kind" | "title">): string {
+  return n.kind === "app" ? "layer8" : `${n.kind[0].toUpperCase()}${n.kind.slice(1)} · ${n.title}`;
 }
 
 /** Scores a row against the search so every matching action outranks every matching node to go to. */
@@ -60,16 +113,16 @@ export interface PaletteInput {
 /** What palette items do when picked. */
 export interface PaletteDeps {
   focus: (addr: Addr, task?: Addr) => void;
-  openAction: (addr: Addr, action: string) => void;
   act: (addr: Addr, action: Action) => void;
   run: (op: Op) => void;
   openPanel: (id: string, slot?: Slot) => void;
   savePreset: () => void;
+  deletePreset: () => void;
 }
 
 const navigable = new Set(["project", "task", "session", "artifact"]);
 
-/** Builds the palette rows: actions of the focused node and its parents, workflows, presets, themes, panels and commands, then nodes to focus, archived tasks on their own page. */
+/** Builds the palette rows: actions of the focused node and its parents grouped by node, workflows, commands, panels, presets and themes, then nodes to focus, archived tasks on their own page. */
 export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   const items: Item[] = [];
   const seen = new Set<string>();
@@ -80,8 +133,8 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   };
 
   for (const n of [...input.chain, ...(input.app ? [input.app] : [])]) {
-    for (const a of n.actions) {
-      add({ id: `do:${n.addr}:${a.name}`, group: "Actions", title: a.name, hint: `${n.title} · ${a.help}`, run: () => deps.act(n.addr, a) });
+    for (const a of n.actions.filter((a) => !hidden.has(a.name))) {
+      add({ id: `do:${n.addr}:${a.name}`, group: scopeOf(n), title: actionTitle(a.name), help: a.help, run: () => deps.act(n.addr, a) });
     }
   }
 
@@ -89,8 +142,18 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   if (task) {
     for (const w of input.app?.children.filter((c) => c.kind === "workflow" && c.status !== "invalid") ?? []) {
       const op = { target: task.addr, action: "run-workflow", args: { workflow: w.title } };
-      add({ id: `workflow:${w.title}`, group: "Workflows", title: `Run ${w.title}`, hint: task.title, run: () => deps.run(op) });
+      add({ id: `workflow:${w.title}`, group: "Workflows", title: `Run ${w.title}`, help: `Run the ${w.title} workflow on ${task.title}`, run: () => deps.run(op) });
     }
+  }
+
+  for (const c of input.commands) {
+    add({ id: `cmd:${c.id}`, group: c.group ?? "Commands", title: c.title, hint: c.key, help: c.plugin && `From the ${c.plugin} plugin`, run: c.run });
+  }
+
+  for (const p of input.panels) {
+    const other = areaOf(p.defaultPosition) === "right" ? "center" : "right";
+    const alt = { label: other === "right" ? "open on the right" : "open in the center", run: () => deps.openPanel(p.id, other) };
+    add({ id: `panel:${p.id}`, group: "Panels", title: p.title, help: p.plugin && `From the ${p.plugin} plugin`, alt, run: () => deps.openPanel(p.id) });
   }
 
   for (const name of (input.layout?.fields?.presets as string[] | undefined) ?? []) {
@@ -99,7 +162,7 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   }
   if (input.layout) {
     add({ id: "preset:save", group: "Layout", title: "Save layout as preset…", run: deps.savePreset });
-    add({ id: "preset:delete", group: "Layout", title: "Delete a layout preset…", run: () => deps.openAction("ui:layout", "delete-preset") });
+    add({ id: "preset:delete", group: "Layout", title: "Delete a layout preset…", run: deps.deletePreset });
   }
 
   for (const theme of Object.keys((input.theme?.fields?.themes as object | undefined) ?? {})) {
@@ -109,22 +172,9 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   if (input.theme) {
     const dark = resolveMode((input.theme.fields?.mode as Mode | undefined) ?? "dark", input.prefersDark) === "dark";
     const op = { target: "ui:theme", action: "set", args: { mode: dark ? "light" : "dark" } };
-    add({ id: "mode:toggle", group: "Theme", title: "Toggle light / dark", hint: dark ? "light" : "dark", run: () => deps.run(op) });
-    for (const mode of ["dark", "light", "system"]) {
-      const op = { target: "ui:theme", action: "set", args: { mode } };
-      add({ id: `mode:${mode}`, group: "Theme", title: `Mode: ${mode}`, run: () => deps.run(op) });
-    }
-  }
-
-  for (const p of input.panels) {
-    add({ id: `panel:${p.id}`, group: "Panels", title: `Open panel: ${p.title}`, hint: p.plugin, run: () => deps.openPanel(p.id) });
-    const other = areaOf(p.defaultPosition) === "right" ? "center" : "right";
-    const where = other === "right" ? "on the right" : "in the center";
-    add({ id: `panel:${p.id}:${other}`, group: "Panels", title: `Open panel: ${p.title} ${where}`, hint: p.plugin, run: () => deps.openPanel(p.id, other) });
-  }
-
-  for (const c of input.commands) {
-    add({ id: `cmd:${c.id}`, group: c.group ?? "Commands", title: c.title, hint: c.key ?? c.plugin, run: c.run });
+    add({ id: "mode:toggle", group: "Theme", title: `Switch to ${dark ? "light" : "dark"} mode`, run: () => deps.run(op) });
+    const system = { target: "ui:theme", action: "set", args: { mode: "system" } };
+    add({ id: "mode:system", group: "Theme", title: "Follow the system's light / dark", run: () => deps.run(system) });
   }
 
   const summaries: [Summary, Addr][] = [
@@ -134,8 +184,8 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   for (const [s, parent] of summaries.filter(([s]) => navigable.has(s.kind))) {
     const task = s.kind === "session" ? parent : undefined;
     const run = () => deps.focus(s.addr, task);
-    if (s.status === "archived") add({ id: `go:${s.addr}`, group: "Archived tasks", title: s.title, hint: s.addr, page: "archived", run });
-    else add({ id: `go:${s.addr}`, group: "Go to", title: s.title, hint: s.addr, run });
+    if (s.status === "archived") add({ id: `go:${s.addr}`, group: "Archived tasks", title: s.title, hint: s.kind, help: s.addr, page: "archived", run });
+    else add({ id: `go:${s.addr}`, group: "Go to", title: s.title, hint: s.kind, help: s.addr, run });
   }
   return items;
 }

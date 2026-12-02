@@ -1,4 +1,4 @@
-import { openAction } from "@/components/action-form";
+import { openAction } from "@/shell/Palette";
 import { newDraft } from "@/dock/Dock";
 import { crumbTrail } from "./crumbs";
 import { getFocus, taskOf } from "./focus";

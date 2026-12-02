@@ -1,7 +1,15 @@
-import { openAction } from "@/components/action-form";
-import { newDraft } from "@/dock/Dock";
+import { newDraft, show } from "@/dock/Dock";
+import { openAction } from "@/shell/Palette";
 import { toast } from "@/shell/Toasts";
+import { fieldsOf } from "./schema";
 import type { Addr, Client } from "./types";
+
+const asks = new Set(["set", "set-link"]);
+
+/** Reports whether an action must ask for args before it runs: it has a required one, or running it bare would do nothing or clear something. */
+export function needsInput(action: { name: string; args?: unknown }): boolean {
+  return asks.has(action.name) || fieldsOf(action.args).some((f) => f.required);
+}
 
 interface Archived {
   addr: Addr;
@@ -20,12 +28,13 @@ async function unarchive(client: Client, archived: Archived[]) {
   toast("success", archived.length === 1 ? `Restored ${archived[0].addr}` : `Restored ${archived.length} tasks`);
 }
 
-/** Runs an action on addr: create-task opens a draft, an action without args runs at once (archive offers Undo), any other opens its form. */
+/** Runs an action on addr: create-task opens a draft, one that needs input asks for it in the palette, any other runs at once with its defaults, showing what it creates (archive offers Undo). */
 export async function runAction(client: Client, addr: Addr, action: { name: string; args?: unknown }) {
   if (action.name === "create-task") return newDraft(addr);
-  if (action.args) return openAction(addr, action.name);
+  if (needsInput(action)) return openAction(addr, action.name);
   const [r] = await client.doOps([{ target: addr, action: action.name }]);
   if (!r.ok) return toast("error", r.message ?? `${action.name} failed`);
+  if (r.addr !== addr) show(r.addr);
   if (action.name !== "archive") return;
   const archived = (r.data as { archived?: Archived[] } | undefined)?.archived ?? [];
   const text = archived.length === 1 ? `Archived ${archived[0].addr}` : `Archived ${archived.length} tasks`;
