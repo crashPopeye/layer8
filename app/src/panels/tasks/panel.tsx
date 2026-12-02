@@ -13,10 +13,10 @@ import { setFocus, taskOf, useFocus } from "@/lib/focus";
 import { useClient } from "@/lib/react";
 import { runAction } from "@/lib/run-action";
 import { pickFolder } from "@/lib/tauri";
-import type { Action, Addr } from "@/lib/types";
+import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { dots, TaskCard } from "./card";
-import { liveStatus, menuActions, rows, walk, type TreeItem } from "./tree";
+import { collapsedSet, counts, liveStatus, menuActions, rows, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
 
 /** The actions a node offers right now, read when its menu opens. */
@@ -44,12 +44,33 @@ function NodeActions({ addr }: { addr: Addr }) {
   );
 }
 
+const indent = (depth: number) => ({ paddingLeft: 4 + Math.max(0, depth - 1) * 14 });
+const dot = (status?: string) => <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", dots[status ?? ""])} />;
+
+/** What a task row shows on its right: its state when not plain active, then its live/total sessions and, collapsed, its sub-tasks. */
+function TaskBadge({ item, status, open }: { item: TreeItem; status?: string; open: boolean }) {
+  const c = counts(item);
+  const parts = [
+    status === "waiting" ? <span className="text-wait">approve</span> : status !== "active" && status !== "running" && status,
+    c.sessions > 0 && (c.live > 0 ? `▶${c.live} · ${c.sessions}` : `${c.sessions}`),
+    !open && c.subtasks > 0 && `↳${c.subtasks}`,
+  ].filter(Boolean);
+  return (
+    <span className="flex gap-1.5">
+      {parts.map((p, i) => (
+        <span key={i}>{p}</span>
+      ))}
+    </span>
+  );
+}
+
 function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: number; open: boolean; onToggle: () => void }) {
   const focus = useFocus();
   const project = item.kind === "project";
   const status = liveStatus(item);
   const Chevron = open ? ChevronDown : ChevronRight;
-  const selected = focus === item.addr || (focus.startsWith("session:") && taskOf(focus) === item.addr);
+  const selected = focus === item.addr;
+  const expandable = item.children.length > 0 || item.sessions.length > 0;
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -57,7 +78,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           role="treeitem"
           aria-selected={selected}
           onClick={() => show(item.addr)}
-          style={{ paddingLeft: 4 + Math.max(0, depth - 1) * 14 }}
+          style={indent(depth)}
           className={cn(
             "group flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted",
             project && "mt-2 text-[11px] text-muted-foreground",
@@ -67,7 +88,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
         >
           <button
             aria-label={open ? "Collapse" : "Expand"}
-            className={cn("grid size-4 place-items-center text-muted-foreground", !item.children.length && "invisible")}
+            className={cn("grid size-4 place-items-center text-muted-foreground", !expandable && "invisible")}
             onClick={(e) => {
               e.stopPropagation();
               onToggle();
@@ -75,13 +96,9 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           >
             <Chevron className="size-3" />
           </button>
-          {project ? (
-            <FolderGit2 className="size-3.5" />
-          ) : (
-            <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", dots[status ?? ""])} />
-          )}
+          {project ? <FolderGit2 className="size-3.5" /> : dot(status)}
           <span className="truncate">{item.title}</span>
-          <span className="ml-auto font-mono text-[11px] text-muted-foreground">
+          <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
             {project ? (
               <Button
                 variant="ghost"
@@ -95,13 +112,9 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
               >
                 <Plus />
               </Button>
-            ) : status === "waiting" ? (
-              <span className="text-wait">approve</span>
-            ) : !open && item.children.length ? (
-              item.children.length
-            ) : status !== "active" ? (
-              status
-            ) : null}
+            ) : (
+              <TaskBadge item={item} status={status} open={open} />
+            )}
           </span>
         </div>
       </ContextMenuTrigger>
@@ -112,20 +125,56 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   );
 }
 
-/** Projects, tasks and sub-tasks with their status; click to open, right-click for every action the node offers. */
+function SessionRow({ session, task, depth }: { session: Summary; task: Addr; depth: number }) {
+  const selected = useFocus() === session.addr;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div
+          role="treeitem"
+          aria-selected={selected}
+          onClick={() => show(session.addr, task)}
+          style={indent(depth)}
+          className={cn("flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted", selected && "bg-muted text-foreground")}
+        >
+          <span className="grid size-4 place-items-center">{dot(session.status)}</span>
+          <span className="truncate text-muted-foreground">{session.title}</span>
+          <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
+            {session.status === "waiting" ? <span className="text-wait">approve</span> : session.status}
+          </span>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <NodeActions addr={session.addr} />
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+const collapsedKey = "layer8:collapsed";
+
+function readToggled(): Record<Addr, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(collapsedKey) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+/** Projects, tasks, sub-tasks and sessions with their status and counts; click to open, right-click for every action the node offers. */
 export function TasksPanel() {
   const client = useClient();
   const { tree, error } = useTree();
-  const [collapsed, setCollapsed] = useState<Set<Addr>>(new Set());
+  const [toggled, setToggled] = useState(readToggled);
   const [archived, setArchived] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const toggle = (addr: Addr) =>
-    setCollapsed((old) => {
-      const next = new Set(old);
-      if (!next.delete(addr)) next.add(addr);
-      return next;
-    });
+  const collapsed = collapsedSet(tree, toggled);
+  const toggle = (addr: Addr) => {
+    const next = { ...toggled, [addr]: !collapsed.has(addr) };
+    localStorage.setItem(collapsedKey, JSON.stringify(next));
+    setToggled(next);
+  };
 
   async function addProject() {
     const path = await pickFolder();
@@ -154,9 +203,13 @@ export function TasksPanel() {
       </div>
       {error && <p className="px-2 text-bad">{error.message}</p>}
       {message && <p className="px-2 text-bad">{message}</p>}
-      {rows(tree, collapsed, archived).map(({ item, depth }) => (
-        <TreeRow key={item.addr} item={item} depth={depth} open={!collapsed.has(item.addr)} onToggle={() => toggle(item.addr)} />
-      ))}
+      {rows(tree, collapsed, archived).map((r) =>
+        r.kind === "session" ? (
+          <SessionRow key={r.session.addr} session={r.session} task={r.task} depth={r.depth} />
+        ) : (
+          <TreeRow key={r.item.addr} item={r.item} depth={r.depth} open={!collapsed.has(r.item.addr)} onToggle={() => toggle(r.item.addr)} />
+        ),
+      )}
       {tree.length === 0 && !error && <p className="px-2 text-muted-foreground">No projects yet. Add a git repository with +.</p>}
       <FocusedTask tree={tree} />
     </div>
