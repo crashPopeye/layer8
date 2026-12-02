@@ -18,6 +18,7 @@ import (
 	"github.com/crashPopeye/layer8/internal/config"
 	"github.com/crashPopeye/layer8/internal/gitx"
 	"github.com/crashPopeye/layer8/internal/projects"
+	"github.com/crashPopeye/layer8/internal/shortcuts"
 	"github.com/crashPopeye/layer8/internal/tree"
 )
 
@@ -49,6 +50,7 @@ type Task struct {
 	ProjectPath string
 	CreatedBy   string
 	Link, PR    json.RawMessage
+	Shortcuts   []shortcuts.Shortcut
 	// Artifacts is the folder shared by every task in the tree.
 	Artifacts string
 }
@@ -90,7 +92,7 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 		Name:     "task",
 		Get:      s.get,
 		Children: s.children,
-		Actions: []tree.Action{
+		Actions: slices.Concat([]tree.Action{
 			{Name: "create-subtask", Help: "Create a child task stacked on this one", When: statusIn("active"), Run: s.createSubtask,
 				Args: json.RawMessage(`{"type":"object","required":["name"],"properties":{
 					"name":{"type":"string","description":"Short name, becomes the last part of the address"},
@@ -106,7 +108,7 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 				Args: json.RawMessage(`{"type":"object","properties":{
 					"url":{"type":"string"},
 					"label":{"type":"string","description":"Short text shown for the link, such as an issue id; defaults to the url"}}}`)},
-		},
+		}, shortcuts.Actions(db, "tasks", "slug", "slug", statusIn("active", "done"))),
 	})
 	t.Register(tree.Kind{
 		Name: "artifact",
@@ -139,7 +141,7 @@ func statusIn(statuses ...string) func(tree.Node) bool {
 	return func(n tree.Node) bool { return slices.Contains(statuses, n.Fields["status"].(string)) }
 }
 
-const taskQuery = `SELECT t.id, t.slug, t.title, t.branch, t.base_ref, t.worktree, t.status, t.created_by, t.link, t.pr, p.name, p.path
+const taskQuery = `SELECT t.id, t.slug, t.title, t.branch, t.base_ref, t.worktree, t.status, t.created_by, t.link, t.pr, t.shortcuts, p.name, p.path
 	FROM tasks t JOIN projects p ON p.id = t.project_id `
 
 func (s *Service) query(ctx context.Context, where string, args ...any) ([]Task, error) {
@@ -152,7 +154,8 @@ func (s *Service) query(ctx context.Context, where string, args ...any) ([]Task,
 	for rows.Next() {
 		var t Task
 		var link, pr sql.NullString
-		if err := rows.Scan(&t.ID, &t.Slug, &t.Title, &t.Branch, &t.Base, &t.Worktree, &t.Status, &t.CreatedBy, &link, &pr, &t.Project, &t.ProjectPath); err != nil {
+		var pinned string
+		if err := rows.Scan(&t.ID, &t.Slug, &t.Title, &t.Branch, &t.Base, &t.Worktree, &t.Status, &t.CreatedBy, &link, &pr, &pinned, &t.Project, &t.ProjectPath); err != nil {
 			return nil, err
 		}
 		if link.Valid {
@@ -161,6 +164,7 @@ func (s *Service) query(ctx context.Context, where string, args ...any) ([]Task,
 		if pr.Valid {
 			t.PR = json.RawMessage(pr.String)
 		}
+		t.Shortcuts = shortcuts.Parse(pinned)
 		t.Artifacts = s.artifactsDir(t.Root())
 		list = append(list, t)
 	}
@@ -239,7 +243,7 @@ func (s *Service) get(ctx context.Context, a tree.Addr) (tree.Node, error) {
 	fields := map[string]any{
 		"slug": t.Slug, "branch": t.Branch, "base": t.Base, "status": t.Status, "worktree": t.Worktree,
 		"artifacts": t.Artifacts, "artifactFiles": files, "project": "project:" + t.Project, "parent": t.parent(),
-		"createdBy": t.CreatedBy, "link": t.Link, "pr": t.PR,
+		"createdBy": t.CreatedBy, "link": t.Link, "pr": t.PR, "shortcuts": t.Shortcuts,
 	}
 	if t.Status != "archived" {
 		if tree.Fresh(ctx) {

@@ -24,7 +24,7 @@ flowchart TD
 |---|---|---|
 | `app` | the app: projects and workflows | `add-project` |
 | `project:<name>` | a git repository | `create-task`, `rename`, `remove` |
-| `task:<slug>` / `task:<slug>/<sub>` | a task or sub-task | `start-session`, `create-subtask`, `run-workflow`, `commit`, `push`, `open-pr`, `set-link`, `done`, `archive` |
+| `task:<slug>` / `task:<slug>/<sub>` | a task or sub-task | `start-session`, `create-subtask`, `run-workflow`, `commit`, `push`, `open-pr`, `set-link`, `add-shortcut`, `done`, `archive` |
 | `session:<id8>` | one agent conversation | `say`, `send-now`, `allow`, `deny`, `interrupt`, `fork`, `close` |
 | `artifact:<task>/<file>` | a file in the artifacts folder | `write`, `delete`, `add-comment` |
 | `comment:<id8>` | a comment to the agent | `resolve`, `reopen`, `edit`, `delete` |

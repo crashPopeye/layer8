@@ -117,7 +117,7 @@ func TestTaskLifecycle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.home, "tasks", "eng-482")); err != nil {
 		t.Fatal("artifacts folder missing")
 	}
-	if got := names(root); got != "create-subtask done archive open rename set-link" {
+	if got := names(root); got != "create-subtask done archive open rename set-link add-shortcut" {
 		t.Fatalf("actions = %q", got)
 	}
 	if p := e.get("project:api-gateway"); len(p.Children) != 1 || p.Children[0].Addr != "task:eng-482" || !slices.ContainsFunc(p.Actions, func(a tree.Action) bool { return a.Name == "create-task" }) {
@@ -170,7 +170,7 @@ func TestTaskLifecycle(t *testing.T) {
 	}
 
 	e.ok("task:eng-482/pr1-store", "done", "")
-	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive open rename set-link" {
+	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive open rename set-link add-shortcut" {
 		t.Fatalf("done actions = %q", got)
 	}
 	r = e.ok("task:eng-482", "archive", "")
@@ -277,6 +277,38 @@ func TestSetLink(t *testing.T) {
 	e.ok("task:eng-482", "set-link", `{}`)
 	if got := e.get("task:eng-482").Fields["link"].(json.RawMessage); got != nil {
 		t.Fatalf("cleared link = %s", got)
+	}
+}
+
+func TestPinnedShortcuts(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Rate-limit uploads","slug":"eng-482"}`)
+	pinned := func() string {
+		b, _ := json.Marshal(e.get("task:eng-482").Fields["shortcuts"])
+		return string(b)
+	}
+	if got := pinned(); got != `[]` {
+		t.Fatalf("new task shortcuts = %s", got)
+	}
+
+	e.ok("task:eng-482", "add-shortcut", `{"label":"Spec","url":"https://notion.so/spec"}`)
+	e.ok("task:eng-482", "add-shortcut", `{"label":"Review","panel":"pr"}`)
+	e.ok("task:eng-482", "add-shortcut", `{"label":"Spec","url":"https://notion.so/spec-v2"}`)
+	if got := pinned(); got != `[{"label":"Review","panel":"pr"},{"label":"Spec","url":"https://notion.so/spec-v2"}]` {
+		t.Fatalf("shortcuts = %s", got)
+	}
+
+	if r := e.do("task:eng-482", "add-shortcut", `{"label":"Empty"}`); r.OK {
+		t.Fatal("added a shortcut with no target")
+	}
+	if r := e.do("task:eng-482", "remove-shortcut", `{"label":"Nope"}`); r.OK {
+		t.Fatal("removed a missing shortcut")
+	}
+
+	e.ok("task:eng-482", "remove-shortcut", `{"label":"Review"}`)
+	e.ok("task:eng-482", "remove-shortcut", `{"label":"Spec"}`)
+	if got := pinned(); got != `[]` {
+		t.Fatalf("shortcuts after removal = %s", got)
 	}
 }
 

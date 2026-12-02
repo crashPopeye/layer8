@@ -283,7 +283,9 @@ func TestSettings(t *testing.T) {
 	e.ok("ui:settings", "bind", `{"command":"palette","key":""}`)
 	e.fails("ui:settings", "bind", `{"command":"","key":"⌘P"}`, "command is required")
 
-	b, _ := json.Marshal(e.fields("ui:settings"))
+	fields := e.fields("ui:settings")
+	delete(fields, "shortcuts")
+	b, _ := json.Marshal(fields)
 	want := `{"defaults":{"harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"},"statusBar":null}`
 	if string(b) != want {
 		t.Fatalf("settings = %s, want %s", b, want)
@@ -328,5 +330,35 @@ func TestStatusBar(t *testing.T) {
 	}
 	if strings.Contains(uiJSON(), "statusBar") {
 		t.Fatalf("ui.json after reset = %s", uiJSON())
+	}
+}
+
+func TestShortcutRules(t *testing.T) {
+	e := newEnv(t)
+	rules := func() string {
+		b, _ := json.Marshal(e.fields("ui:settings")["shortcuts"])
+		return string(b)
+	}
+	defaults := `[{"label":"{link.label}","on":"task","url":"{link.url}","when":"link"},{"label":"PR #{pr.number}","on":"task","panel":"pr","when":"pr"}]`
+	if got := rules(); got != defaults {
+		t.Fatalf("default rules = %s", got)
+	}
+
+	linear := `[{"label":"Linear","on":"task","url":"{link.url}","when":"link.url~linear.app"}]`
+	e.ok("ui:settings", "set-shortcuts", `{"shortcuts":`+linear+`}`)
+	if got := rules(); got != linear {
+		t.Fatalf("rules = %s", got)
+	}
+	e.ok("ui:settings", "set-shortcuts", `{"shortcuts":[]}`)
+	if got := rules(); got != `[]` {
+		t.Fatalf("rules after clearing = %s", got)
+	}
+
+	e.fails("ui:settings", "set-shortcuts", `{"shortcuts":[{"label":"Nowhere","on":"task"}]}`, "needs a url or a panel")
+	e.fails("ui:settings", "set-shortcuts", `{"shortcuts":[{"label":"X","on":"project","url":"u"}]}`, "")
+
+	e.ok("ui:settings", "set-shortcuts", `{}`)
+	if got := rules(); got != defaults {
+		t.Fatalf("rules after reset = %s", got)
 	}
 }

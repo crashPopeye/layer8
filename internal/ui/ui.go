@@ -88,7 +88,7 @@ func (s *Service) get(_ context.Context, a tree.Addr) (tree.Node, error) {
 	case "plugins":
 		fields, err = s.pluginFields()
 	case "settings":
-		fields = map[string]any{"defaults": st.Settings.Defaults, "keys": st.Settings.Keys, "statusBar": st.Settings.StatusBar}
+		fields = map[string]any{"defaults": st.Settings.Defaults, "keys": st.Settings.Keys, "statusBar": st.Settings.StatusBar, "shortcuts": st.Settings.shortcuts()}
 	case "marketplace":
 		fields = s.marketplaceFields(st)
 	default:

@@ -1,39 +1,14 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { ArrowUpCircle, PanelLeft, PanelRight, Search, Settings } from "lucide-react";
+import { ShortcutPills } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Strip } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
-import { useNode } from "@/lib/react";
-import { openUrl } from "@/lib/tauri";
-import type { Addr } from "@/lib/types";
 import { showUpdate, useUpdate } from "@/lib/updater";
 import { cn } from "@/lib/utils";
 import { setChrome, useChrome } from "./chrome";
 import { togglePalette } from "./Palette";
 import { setSettingsOpen } from "./Settings";
-
-/** The task's `link` field, set with the task's set-link action. */
-interface Link {
-  url: string;
-  label: string;
-}
-
-/** The link of the focused task or of its root task, as a pill that opens it. */
-function TaskLink({ addr }: { addr: Addr }) {
-  const own = useNode(addr, 0).node?.fields?.link as Link | null | undefined;
-  const root = useNode(addr.split("/")[0], 0).node?.fields?.link as Link | null | undefined;
-  const link = own ?? root;
-  if (!link) return null;
-  return (
-    <button
-      className="max-w-48 shrink-0 truncate rounded-full border px-2 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
-      title={`Open ${link.url}`}
-      onClick={() => openUrl(link.url)}
-    >
-      {link.label}
-    </button>
-  );
-}
 
 /** A pill announcing an available update; it opens the changelog and install dialog. */
 function UpdateAvailable() {
@@ -47,9 +22,10 @@ function UpdateAvailable() {
   );
 }
 
-/** The window's title bar: area toggles, the tab strip, the focused task's link, an available update, ⌘K and settings; empty room drags the window. */
+/** The window's title bar: area toggles, the tab strip, the focused session's and task's shortcuts, an available update, ⌘K and settings; empty room drags the window. */
 export function TopBar() {
-  const task = taskOf(useFocus());
+  const focus = useFocus();
+  const task = taskOf(focus);
   const chrome = useChrome();
   return (
     <header
@@ -67,7 +43,8 @@ export function TopBar() {
       </Button>
       <Strip />
       <div data-tauri-drag-region className="min-w-6 flex-1 self-stretch" />
-      {task && <TaskLink key={task} addr={task} />}
+      {focus.startsWith("session:") && <ShortcutPills key={focus} addr={focus} />}
+      {task && <ShortcutPills key={task} addr={task} fallback={task.split("/")[0]} />}
       <UpdateAvailable />
       <Button variant="outline" size="sm" className="h-7 text-muted-foreground" title="Command palette" onClick={togglePalette}>
         <Search />

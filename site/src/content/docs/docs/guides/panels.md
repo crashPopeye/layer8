@@ -103,6 +103,15 @@ A task can point at something outside layer8, such as an issue in your tracker. 
 layer8 do task:fix-invoice-rounding set-link url=https://linear.app/acme/issue/ENG-482 label=ENG-482
 ```
 
+## Shortcuts
+
+Shortcuts are buttons on a task or session that open a URL or a dock panel. They show in the top bar, on hover in the sidebar, and on the task card. Rules in **Settings → Task shortcuts** add them wherever a node's fields match: `when: link.url~linear.app` shows a rule only for Linear links, and `url: {link.url}` fills in a field. The defaults show the task's link and its PR. A task or session can also pin its own:
+
+```sh
+layer8 do task:fix-invoice-rounding add-shortcut label=Spec url=https://notion.so/acme/spec
+layer8 do task:fix-invoice-rounding remove-shortcut label=Spec
+```
+
 Tracker integrations ship as plugins, not in the core. `examples/plugins/linear.js` lists your open Linear issues with your own API key and starts a task from one:
 
 ```sh
