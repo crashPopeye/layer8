@@ -1,4 +1,5 @@
-import { useSyncExternalStore, type FunctionComponent } from "react";
+import type { FunctionComponent } from "react";
+import { createRegistry } from "@/lib/registry";
 
 /** A piece of the status bar; its component renders null when it has nothing to show. */
 export interface Segment {
@@ -10,32 +11,10 @@ export interface Segment {
   plugin?: string;
 }
 
-let registry = new Map<string, Segment>();
-const subscribers = new Set<() => void>();
-
-function changed(next: Map<string, Segment>) {
-  registry = next;
-  subscribers.forEach((s) => s());
-}
+const segments = createRegistry<Segment>();
 
 /** Adds a segment, replacing any segment with the same id, and returns the function that removes it. */
-export function registerSegment(s: Segment): () => void {
-  changed(new Map(registry).set(s.id, s));
-  return () => {
-    if (registry.get(s.id) !== s) return;
-    const next = new Map(registry);
-    next.delete(s.id);
-    changed(next);
-  };
-}
+export const registerSegment = segments.register;
 
 /** Returns every registered segment by id and re-renders when one is added or removed. */
-export function useSegments(): Map<string, Segment> {
-  return useSyncExternalStore(
-    (s) => {
-      subscribers.add(s);
-      return () => subscribers.delete(s);
-    },
-    () => registry,
-  );
-}
+export const useSegments = segments.use;

@@ -40,7 +40,6 @@ type Shortcut struct {
 // DefaultShortcuts are the rules used until the user sets their own.
 var DefaultShortcuts = []Shortcut{
 	{Label: "{link.label}", On: "task", When: "link", URL: "{link.url}"},
-	{Label: "PR #{pr.number}", On: "task", When: "pr", Panel: "pr"},
 }
 
 func (st Settings) shortcuts() []Shortcut {

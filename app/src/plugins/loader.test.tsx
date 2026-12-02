@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { render, renderHook, screen } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { panel } from "@/dock/registry";
 import { commands } from "@/lib/palette";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
+import { useBadges } from "@/panels/tasks/badges";
 import { loadPlugin, type Importer, type Loaded } from "./loader";
 
 const importer: Importer = (source) => import(/* @vite-ignore */ "data:text/javascript," + encodeURIComponent(source));
@@ -47,6 +48,17 @@ it("removes what a plugin registered when it is disposed", async () => {
   l.dispose();
   expect(panel("open-prs")).toBeUndefined();
   expect(commands().some((c) => c.id === "open-prs.show")).toBe(false);
+});
+
+it("registers a plugin's sidebar badge under its name, and removes it on dispose", async () => {
+  const source = `export default function (sdk) {
+    sdk.registerBadge({ id: "eta", title: "ETA", on: "task", component: () => null });
+  }`;
+  const l = await load("deploys", source);
+  const ids = () => renderHook(() => useBadges("task")).result.current.map((b) => b.id);
+  expect(ids()).toContain("deploys:eta");
+  l.dispose();
+  expect(ids()).not.toContain("deploys:eta");
 });
 
 it("isolates a failing plugin, undoing what it registered before throwing", async () => {

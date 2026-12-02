@@ -74,10 +74,10 @@ export function rows(items: TreeItem[], collapsed: Set<Addr>, archived: boolean,
       ...(collapsed.has(item.addr)
         ? []
         : [
-            ...rows(item.children, collapsed, archived, depth + 1),
             ...item.sessions
               .filter((s) => archived || s.status !== "done")
               .map((session): Row => ({ kind: "session", session, task: item.addr, depth: depth + 1 })),
+            ...rows(item.children, collapsed, archived, depth + 1),
           ]),
     ]);
 }

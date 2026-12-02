@@ -5,6 +5,8 @@ import { ChangesList } from "./changes";
 import { FilesPanel } from "./files";
 import { PluginsPanel } from "./plugins";
 import { PRPanel } from "./pr";
+import { PRBadge } from "./pr/badge";
+import { registerBadge } from "./tasks/badges";
 import { ThemePanel } from "./theme";
 import { Welcome } from "./welcome";
 import { WorkflowsPanel } from "./workflows";
@@ -17,3 +19,5 @@ registerPanel({ id: "theme", title: "Theme", icon: Palette, component: ThemePane
 registerPanel({ id: "plugins", title: "Plugins", icon: Puzzle, component: PluginsPanel, defaultPosition: "right" });
 registerPanel({ id: "workflows", title: "Workflows", icon: Workflow, component: WorkflowsPanel, defaultPosition: "center" });
 registerPanel({ id: "welcome", title: "Welcome", icon: Hand, component: Welcome, defaultPosition: "center" });
+
+registerBadge({ id: "pr", title: "Pull request", on: "task", component: PRBadge });
