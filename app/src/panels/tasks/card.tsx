@@ -1,7 +1,6 @@
 import { GitBranch, Play, Plus, Square, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
 import { newSession, openSession } from "@/dock/Dock";
 import { arm, useArmed, type Armed } from "@/lib/armed";
 import { useFocus } from "@/lib/focus";
@@ -11,6 +10,7 @@ import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { prOf } from "@/panels/pr/model";
 import { armedRows, stepRows, stepSessions, type Mark, type Step, type StepRow, type WorkflowField } from "./steps";
+import { WorkflowMenu } from "./workflow-menu";
 import type { TreeItem } from "./tree";
 
 export const dots: Record<string, string> = {
@@ -118,7 +118,6 @@ export function TaskCard({ item }: { item: TreeItem }) {
   const client = useClient();
   const task = item.addr;
   const { node } = useNode(task, 0);
-  const workflows = useNode("app").node?.children.filter((c) => c.kind === "workflow" && c.status !== "invalid") ?? [];
   const armed = useArmed(task);
   const [error, setError] = useState<string | null>(null);
 
@@ -178,17 +177,11 @@ export function TaskCard({ item }: { item: TreeItem }) {
         )
       )}
       {!armed && can("run-workflow") && (
-        <Select
-          aria-label="Run a workflow"
-          className="mx-1.5 h-7 w-auto px-2 text-[12px]"
-          value=""
-          placeholder="Run a workflow…"
-          options={workflows.map((w) => w.title)}
-          onValueChange={(workflow) => {
-            arm(task, { workflow, autopilot: false });
-            newSession();
-          }}
-        />
+        <WorkflowMenu task={task} onPick={() => newSession()}>
+          <Button variant="outline" size="xs" aria-label="Run a workflow" className="mx-1.5 justify-start font-normal text-muted-foreground">
+            ⟳ Run a workflow…
+          </Button>
+        </WorkflowMenu>
       )}
       {error && (
         <p className="truncate px-2 text-[12px] text-bad" title={error}>

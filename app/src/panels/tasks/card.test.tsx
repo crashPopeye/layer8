@@ -37,7 +37,7 @@ afterEach(() => {
 it("arms the picked workflow without sending anything, and lists its steps", async () => {
   const { doOps } = await show();
   fireEvent.keyDown(await screen.findByRole("button", { name: "Run a workflow" }), { key: "Enter" });
-  fireEvent.click(await screen.findByRole("menuitemradio", { name: "quick-fix" }));
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: /^quick-fix/ }));
 
   expect(getArmed(T)).toEqual({ workflow: "quick-fix", autopilot: false });
   expect(await screen.findByText("Starts with your next message.")).toBeTruthy();

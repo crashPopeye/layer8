@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { openSession } from "@/dock/Dock";
+import { arm, getArmed } from "@/lib/armed";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
 import { DraftTask } from "./draft";
@@ -15,6 +16,7 @@ globalThis.ResizeObserver ??= class {
 
 afterEach(() => {
   cleanup();
+  act(() => arm("project:api", null));
   vi.clearAllMocks();
 });
 
@@ -33,6 +35,17 @@ function setup() {
   return { client, doOps, send };
 }
 
+const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+it("shows labelled chips, keeps title and slug behind Options and focuses the composer", async () => {
+  setup();
+  expect(await screen.findByRole("button", { name: /from\s*main/ })).toBeTruthy();
+  expect(screen.getByRole("button", { name: /Workflow:\s*none/ })).toBeTruthy();
+  expect(screen.queryByLabelText("Title")).toBeNull();
+  expect(screen.queryByLabelText("Slug")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByLabelText("Message"));
+});
+
 it("creates the task from the first message, starts its session and replaces the draft tab", async () => {
   const { doOps, send } = setup();
   expect(doOps).not.toHaveBeenCalled();
@@ -47,11 +60,33 @@ it("creates the task from the first message, starts its session and replaces the
   await waitFor(() => expect(openSession).toHaveBeenCalledWith(expect.stringMatching(/^session:/), start.target, "draft:project:api"));
 });
 
+it("runs the picked workflow on the new task with the first message as its prompt", async () => {
+  const { doOps, send } = setup();
+  fireEvent.keyDown(await screen.findByRole("button", { name: /Workflow:/ }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: /^quick-fix/ }));
+  fireEvent.keyDown(screen.getByRole("button", { name: /Workflow:/ }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: /Autopilot/ }));
+  expect(getArmed("project:api")).toEqual({ workflow: "quick-fix", autopilot: true });
+  expect(doOps).not.toHaveBeenCalled();
+
+  send("Fix the upload crash");
+
+  await waitFor(() => expect(doOps).toHaveBeenCalledTimes(2));
+  const [[[create]], [[run]]] = doOps.mock.calls;
+  expect(create.action).toBe("create-task");
+  expect(run).toMatchObject({ action: "run-workflow", args: { workflow: "quick-fix", autopilot: true, prompt: "Fix the upload crash" } });
+  expect(run.target).toMatch(/^task:/);
+  await waitFor(() => expect(openSession).toHaveBeenCalledWith(expect.stringMatching(/^session:/), run.target, "draft:project:api"));
+  expect(getArmed("project:api")).toBeUndefined();
+});
+
 it("passes the filled fields through", async () => {
   const { doOps, send } = setup();
-  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Upload crash" } });
-  fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "eng-9" } });
-  fireEvent.change(screen.getByLabelText("Base branch"), { target: { value: "develop" } });
+  fireEvent.click(await screen.findByRole("button", { name: /Options/ }));
+  type("Title", "Upload crash");
+  type("Slug", "eng-9");
+  fireEvent.click(screen.getByRole("button", { name: /^from/ }));
+  type("Base branch", "develop");
 
   send("Fix it");
 
@@ -63,7 +98,8 @@ it("passes the filled fields through", async () => {
 it("shows a create-task error in place and keeps the text", async () => {
   const { client, send } = setup();
   await client.doOps([{ target: "project:api", action: "create-task", args: { title: "x", slug: "taken" } }]);
-  fireEvent.change(screen.getByLabelText("Slug"), { target: { value: "taken" } });
+  fireEvent.click(await screen.findByRole("button", { name: /Options/ }));
+  type("Slug", "taken");
 
   send("Do the thing");
 
