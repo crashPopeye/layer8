@@ -5,10 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
@@ -16,6 +18,7 @@ import (
 
 	"github.com/crashPopeye/layer8/internal/comments"
 	"github.com/crashPopeye/layer8/internal/config"
+	"github.com/crashPopeye/layer8/internal/connections"
 	"github.com/crashPopeye/layer8/internal/diff"
 	"github.com/crashPopeye/layer8/internal/github"
 	"github.com/crashPopeye/layer8/internal/harness"
@@ -65,6 +68,10 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	ghToken := github.GHToken(cfg.GitHubToken)
 	gh := github.Register(t, db, &github.Client{API: cfg.GitHubAPI, HTTP: &http.Client{Timeout: 30 * time.Second}, Token: ghToken})
 	go gh.Poll(ctx, 90*time.Second)
+	cs := connections.Register(t, connections.Options{
+		Providers: connections.Providers(cfg, ghToken), Callback: cfg.URL() + "/oauth/callback",
+		HTTP: &http.Client{Timeout: 30 * time.Second}, Vault: connections.Keychain{}, Open: openURL, UsedBy: uis.UsedBy,
+	})
 	wf := workflows.Register(t, db, workflows.Options{Dir: cfg.Path("workflows")})
 	go wf.Watch(ctx, 2*time.Second)
 	up := &update.Proxy{API: cfg.GitHubAPI, Repo: cfg.UpdateRepo, Base: cfg.URL(), HTTP: &http.Client{}, Token: ghToken}
@@ -72,19 +79,28 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	return t, server.New(server.Options{
 		Tree: t, Hub: hub, Token: token, Version: version, MCP: mcp.New(t, hub, version),
 		Routes: map[string]http.Handler{
-			"GET /api/artifact":              http.HandlerFunc(ts.ServeArtifact),
-			"GET /api/file":                  http.HandlerFunc(ts.ServeFile),
-			"GET /api/files":                 http.HandlerFunc(ts.ServeFiles),
-			"GET /api/diff":                  diff.Handler(t),
-			"GET /api/sessions/{id8}/events": http.HandlerFunc(ss.ServeEvents),
-			"GET /api/terminals/{id}/ws":     http.HandlerFunc(terms.ServeWS),
-			"GET /api/capabilities":          http.HandlerFunc(ss.ServeCapabilities),
-			"GET /api/plugins/{file}":        http.HandlerFunc(uis.ServePlugin),
-			"GET /api/update/latest.json":    http.HandlerFunc(up.ServeManifest),
-			"GET /api/update/asset/{id}":     http.HandlerFunc(up.ServeAsset),
-			"POST /api/restart":              restart,
+			"GET /api/artifact":                 http.HandlerFunc(ts.ServeArtifact),
+			"GET /api/file":                     http.HandlerFunc(ts.ServeFile),
+			"GET /api/files":                    http.HandlerFunc(ts.ServeFiles),
+			"GET /api/diff":                     diff.Handler(t),
+			"GET /api/sessions/{id8}/events":    http.HandlerFunc(ss.ServeEvents),
+			"GET /api/terminals/{id}/ws":        http.HandlerFunc(terms.ServeWS),
+			"GET /api/capabilities":             http.HandlerFunc(ss.ServeCapabilities),
+			"GET /api/plugins/{file}":           http.HandlerFunc(uis.ServePlugin),
+			"GET /api/update/latest.json":       http.HandlerFunc(up.ServeManifest),
+			"GET /api/update/asset/{id}":        http.HandlerFunc(up.ServeAsset),
+			"POST /api/restart":                 restart,
+			"/api/connections/{name}/{path...}": http.HandlerFunc(cs.ServeProxy),
 		},
+		Public: map[string]http.Handler{"GET /oauth/callback": http.HandlerFunc(cs.ServeCallback)},
 	})
+}
+
+func openURL(ctx context.Context, url string) error {
+	if out, err := exec.CommandContext(ctx, "open", url).CombinedOutput(); err != nil {
+		return fmt.Errorf("open: %v %s", err, out)
+	}
+	return nil
 }
 
 // Serve runs the daemon until SIGINT or SIGTERM.

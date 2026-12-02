@@ -23,10 +23,11 @@ var sdkDoc string
 var pluginFile = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*\.js$`)
 
 type report struct {
-	stamp    string
-	Error    string   `json:"error,omitempty"`
-	Panels   []string `json:"panels,omitempty"`
-	Commands []string `json:"commands,omitempty"`
+	stamp       string
+	Error       string   `json:"error,omitempty"`
+	Panels      []string `json:"panels,omitempty"`
+	Commands    []string `json:"commands,omitempty"`
+	Connections []string `json:"connections,omitempty"`
 }
 
 // Plugin is one file of the plugins folder, with what the window reported after loading it.
@@ -80,7 +81,8 @@ func (s *Service) pluginActions() []tree.Action {
 		{Name: "report", Help: "Record what a plugin registered or why it failed; the window calls this after loading it", When: when, Run: s.report,
 			Args: json.RawMessage(`{"type":"object","required":["plugin"],"properties":{
 				"plugin":{"type":"string"},"error":{"type":"string"},
-				"panels":{"type":"array","items":{"type":"string"}},"commands":{"type":"array","items":{"type":"string"}}}}`)},
+				"panels":{"type":"array","items":{"type":"string"}},"commands":{"type":"array","items":{"type":"string"}},
+				"connections":{"type":"array","items":{"type":"string"}}}}`)},
 	}
 }
 
@@ -98,9 +100,24 @@ func (s *Service) report(_ context.Context, _ tree.Node, args json.RawMessage, _
 	}
 	a.report.stamp = stamp
 	s.mu.Lock()
+	touched := append(slices.Clone(s.reports[a.Plugin].Connections), a.Connections...)
 	s.reports[a.Plugin] = a.report
 	s.mu.Unlock()
+	for _, name := range touched {
+		s.tree.Changed(tree.Addr("connection:" + name))
+	}
 	return tree.Result{Message: "recorded"}, nil
+}
+
+// UsedBy lists the plugins whose last report names the provider.
+func (s *Service) UsedBy(provider string) []string {
+	var names []string
+	for _, p := range s.Plugins() {
+		if slices.Contains(p.Connections, provider) {
+			names = append(names, p.Name)
+		}
+	}
+	return names
 }
 
 // ServePlugin serves GET /api/plugins/{file}: the plugin's JavaScript source.

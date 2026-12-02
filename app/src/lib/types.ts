@@ -80,4 +80,6 @@ export interface Client {
   raw(path: string): Promise<Blob>;
   /** Opens a WebSocket to a daemon path such as `/api/terminals/{id}/ws`; the mock has none. */
   socket?(path: string): WebSocket;
+  /** Fetches a daemon path with the bearer token, as actor; the mock has none. */
+  fetch?(path: string, init?: RequestInit, actor?: string): Promise<Response>;
 }
