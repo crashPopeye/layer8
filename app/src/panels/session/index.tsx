@@ -122,6 +122,7 @@ const menuActions = ["interrupt", "fork", "open-terminal", "close"];
 
 function Header({ node, task, onMessage }: { node: Node; task: Addr; onMessage: (m: string | null) => void }) {
   const client = useClient();
+  const taskNode = useNode(task, 0).node;
   const f = node.fields ?? {};
   const actions = node.actions.filter((a) => menuActions.includes(a.name));
   async function run(action: string) {
@@ -132,7 +133,10 @@ function Header({ node, task, onMessage }: { node: Node; task: Addr; onMessage: 
   return (
     <div className="flex h-9 shrink-0 items-center gap-2 border-b px-3">
       <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", statusDot[String(f.status)])} />
-      <b className="truncate font-semibold">{node.title}</b>
+      <b className="truncate font-semibold">
+        {node.title}
+        {taskNode && <span className="font-normal text-muted-foreground"> · {taskNode.title}</span>}
+      </b>
       <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
         {[f.harness, f.model, f.status, Number(f.costUsd) > 0 && `$${Number(f.costUsd).toFixed(2)}`].filter(Boolean).join(" · ")}
       </span>
