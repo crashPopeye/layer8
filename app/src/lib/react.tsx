@@ -1,5 +1,6 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import type { Addr, Client, Depth, Node, Result } from "./types";
+import { createContext, useCallback, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
+import { nodeStore, type NodeState } from "./node-store";
+import type { Addr, Client, Depth, Result } from "./types";
 
 const ClientContext = createContext<Client | null>(null);
 
@@ -15,34 +16,11 @@ export function useClient(): Client {
   return client;
 }
 
-export interface NodeState {
-  node: Node | null;
-  error: Error | null;
-}
-
-/** Reads the node at addr and reads it again whenever a `node` event names it. */
+/** Reads the node at addr and reads it again whenever a `node` event names it; callers of the same addr and depth share one read. */
 export function useNode(addr: Addr, depth: Depth = 1): NodeState {
-  const client = useClient();
-  const [state, setState] = useState<NodeState>({ node: null, error: null });
-
-  useEffect(() => {
-    let live = true;
-    const load = () =>
-      client.getNode(addr, depth).then(
-        (node) => live && setState({ node, error: null }),
-        (error: Error) => live && setState({ node: null, error }),
-      );
-    load();
-    const off = client.subscribe((e) => {
-      if (e.type === "resync" || (e.type === "node" && e.data.addrs.includes(addr))) load();
-    });
-    return () => {
-      live = false;
-      off();
-    };
-  }, [client, addr, depth]);
-
-  return state;
+  const store = nodeStore(useClient());
+  const subscribe = useCallback((notify: () => void) => store.subscribe(addr, depth, notify), [store, addr, depth]);
+  return useSyncExternalStore(subscribe, () => store.get(addr, depth));
 }
 
 /** Runs actions on addr one at a time, tracking which one is running and the last result. */
