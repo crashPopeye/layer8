@@ -70,7 +70,7 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	go gh.Poll(ctx, 90*time.Second)
 	cs := connections.Register(t, connections.Options{
 		Providers: connections.Providers(cfg, ghToken), Callback: cfg.URL() + "/oauth/callback",
-		HTTP: &http.Client{Timeout: 30 * time.Second}, Vault: connections.Keychain{}, Open: openURL,
+		HTTP: &http.Client{Timeout: 30 * time.Second}, Vault: connections.Keychain{}, Open: openURL, UsedBy: uis.UsedBy,
 	})
 	wf := workflows.Register(t, db, workflows.Options{Dir: cfg.Path("workflows")})
 	go wf.Watch(ctx, 2*time.Second)
@@ -79,17 +79,18 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	return t, server.New(server.Options{
 		Tree: t, Hub: hub, Token: token, Version: version, MCP: mcp.New(t, hub, version),
 		Routes: map[string]http.Handler{
-			"GET /api/artifact":              http.HandlerFunc(ts.ServeArtifact),
-			"GET /api/file":                  http.HandlerFunc(ts.ServeFile),
-			"GET /api/files":                 http.HandlerFunc(ts.ServeFiles),
-			"GET /api/diff":                  diff.Handler(t),
-			"GET /api/sessions/{id8}/events": http.HandlerFunc(ss.ServeEvents),
-			"GET /api/terminals/{id}/ws":     http.HandlerFunc(terms.ServeWS),
-			"GET /api/capabilities":          http.HandlerFunc(ss.ServeCapabilities),
-			"GET /api/plugins/{file}":        http.HandlerFunc(uis.ServePlugin),
-			"GET /api/update/latest.json":    http.HandlerFunc(up.ServeManifest),
-			"GET /api/update/asset/{id}":     http.HandlerFunc(up.ServeAsset),
-			"POST /api/restart":              restart,
+			"GET /api/artifact":                 http.HandlerFunc(ts.ServeArtifact),
+			"GET /api/file":                     http.HandlerFunc(ts.ServeFile),
+			"GET /api/files":                    http.HandlerFunc(ts.ServeFiles),
+			"GET /api/diff":                     diff.Handler(t),
+			"GET /api/sessions/{id8}/events":    http.HandlerFunc(ss.ServeEvents),
+			"GET /api/terminals/{id}/ws":        http.HandlerFunc(terms.ServeWS),
+			"GET /api/capabilities":             http.HandlerFunc(ss.ServeCapabilities),
+			"GET /api/plugins/{file}":           http.HandlerFunc(uis.ServePlugin),
+			"GET /api/update/latest.json":       http.HandlerFunc(up.ServeManifest),
+			"GET /api/update/asset/{id}":        http.HandlerFunc(up.ServeAsset),
+			"POST /api/restart":                 restart,
+			"/api/connections/{name}/{path...}": http.HandlerFunc(cs.ServeProxy),
 		},
 		Public: map[string]http.Handler{"GET /oauth/callback": http.HandlerFunc(cs.ServeCallback)},
 	})

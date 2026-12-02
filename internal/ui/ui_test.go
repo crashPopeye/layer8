@@ -247,6 +247,34 @@ func TestPlugins(t *testing.T) {
 	}
 }
 
+func TestUsedBy(t *testing.T) {
+	e := newEnv(t)
+	dir := filepath.Join(e.home, "plugins")
+	os.MkdirAll(dir, 0o755)
+	for _, name := range []string{"triage", "linear-issues", "notes"} {
+		os.WriteFile(filepath.Join(dir, name+".js"), []byte("export default () => {}"), 0o644)
+	}
+	var changed []tree.Addr
+	e.tree.OnChange = func(addrs []tree.Addr) { changed = append(changed, addrs...) }
+	e.ok("ui:plugins", "report", `{"plugin":"triage","connections":["linear","github"]}`)
+	e.ok("ui:plugins", "report", `{"plugin":"linear-issues","connections":["linear"]}`)
+	e.ok("ui:plugins", "report", `{"plugin":"notes"}`)
+	if got := e.svc.UsedBy("linear"); !slices.Equal(got, []string{"linear-issues", "triage"}) {
+		t.Fatalf("UsedBy(linear) = %v", got)
+	}
+	if got := e.svc.UsedBy("jira"); len(got) != 0 {
+		t.Fatalf("UsedBy(jira) = %v", got)
+	}
+	if !slices.Contains(changed, "connection:github") {
+		t.Fatalf("changed = %v, want connection:github", changed)
+	}
+	changed = nil
+	e.ok("ui:plugins", "report", `{"plugin":"triage","connections":["linear"]}`)
+	if !slices.Contains(changed, "connection:github") || len(e.svc.UsedBy("github")) != 0 {
+		t.Fatalf("dropping github: changed %v, usedBy %v", changed, e.svc.UsedBy("github"))
+	}
+}
+
 func TestServePlugin(t *testing.T) {
 	e := newEnv(t)
 	os.MkdirAll(filepath.Join(e.home, "plugins"), 0o755)

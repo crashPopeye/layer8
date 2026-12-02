@@ -106,7 +106,7 @@ func newEnv(t *testing.T, stored map[string][]byte) *env {
 	if stored == nil {
 		stored = map[string][]byte{}
 	}
-	e := &env{t: t, tree: tree.New(db), vault: &mapVault{items: stored}, linear: newFakeLinear(t), now: time.Date(2026, 12, 2, 10, 0, 0, 0, time.UTC)}
+	e := &env{t: t, tree: tree.New(db), vault: &mapVault{items: stored}, linear: newFakeLinear(t), now: testNow}
 	api := e.linear.URL
 	e.svc = Register(e.tree, Options{
 		Providers: []Provider{
