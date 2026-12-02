@@ -4,7 +4,7 @@ import { openAction } from "@/components/action-form";
 import { flushLayout, openPanel, show } from "@/dock/Dock";
 import { usePanels } from "@/dock/registry";
 import { useFocus } from "@/lib/focus";
-import { buildPalette, commands, paletteNodes, type Item } from "@/lib/palette";
+import { buildPalette, commands, paletteNodes, rank, type Item } from "@/lib/palette";
 import { useClient } from "@/lib/react";
 import { runAction } from "@/lib/run-action";
 import { usePrefersDark } from "@/lib/theme";
@@ -38,6 +38,8 @@ export function Palette() {
     () => open,
   );
   const [items, setItems] = useState<Item[]>([]);
+  const [page, setPage] = useState<Item["page"]>();
+  const [search, setSearch] = useState("");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -64,17 +66,35 @@ export function Palette() {
     };
   }, [client, focus, panels, prefersDark, isOpen]);
 
-  const groups = [...new Set(items.map((i) => i.group))];
+  useEffect(() => {
+    if (isOpen) return;
+    setPage(undefined);
+    setSearch("");
+  }, [isOpen]);
+
+  const visible = items.filter((i) => i.page === page);
+  const archived = items.filter((i) => i.page === "archived").length;
+  const groups = [...new Set(visible.map((i) => i.group))];
+  const openPage = (next: Item["page"]) => {
+    setPage(next);
+    setSearch("");
+  };
   return (
     <Command.Dialog
       open={isOpen}
       onOpenChange={setPaletteOpen}
       label="Command palette"
+      filter={rank}
+      onKeyDown={(e) => {
+        if (page && !search && e.key === "Backspace") openPage(undefined);
+      }}
       overlayClassName="fixed inset-0 z-50 bg-black/40"
       contentClassName="fixed top-[14%] left-1/2 z-50 w-[560px] -translate-x-1/2 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl"
     >
       <Command.Input
-        placeholder="Go to, run an action, switch layout or theme…"
+        value={search}
+        onValueChange={setSearch}
+        placeholder={page ? "Search archived tasks… (⌫ to go back)" : "Run an action, go to a task, switch layout or theme…"}
         className="h-11 w-full border-b bg-transparent px-3 text-[13px] outline-none placeholder:text-muted-foreground"
       />
       <Command.List className="max-h-[50vh] overflow-auto p-1 text-[13px]">
@@ -85,7 +105,7 @@ export function Palette() {
             heading={g}
             className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:text-muted-foreground"
           >
-            {items
+            {visible
               .filter((i) => i.group === g)
               .map((i) => (
                 <Command.Item
@@ -104,6 +124,17 @@ export function Palette() {
               ))}
           </Command.Group>
         ))}
+        {!page && archived > 0 && (
+          <Command.Item
+            value="archived"
+            keywords={["archived tasks"]}
+            onSelect={() => openPage("archived")}
+            className="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 data-[selected=true]:bg-accent"
+          >
+            <span className="truncate">Archived tasks…</span>
+            <span className="ml-auto text-[11px] text-muted-foreground">{archived}</span>
+          </Command.Item>
+        )}
       </Command.List>
     </Command.Dialog>
   );
