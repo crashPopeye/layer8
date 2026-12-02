@@ -1,5 +1,5 @@
 import { Archive, ChevronDown, ChevronRight, FolderGit2, Plus, Zap } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/components/error-card";
 import { ShortcutIcons } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
@@ -17,13 +17,14 @@ import { useClient } from "@/lib/react";
 import { runAction } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { toast } from "@/shell/Toasts";
 import { type Badge, useBadges } from "./badges";
-import { dots, TaskCard } from "./card";
+import { dots, TaskCard, TitleInput } from "./card";
 import { collapsedSet, counts, liveStatus, menuActions, quickProject, rows, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
 
-/** The actions a node offers right now, read when its menu opens. */
-function NodeActions({ addr }: { addr: Addr }) {
+/** The actions a node offers right now, read when its menu opens; rename edits in place when onRename is given. */
+function NodeActions({ addr, onRename }: { addr: Addr; onRename?: () => void }) {
   const client = useClient();
   const [actions, setActions] = useState<Action[] | null>(null);
   useEffect(() => {
@@ -39,7 +40,7 @@ function NodeActions({ addr }: { addr: Addr }) {
       {actions === null && <ContextMenuItem disabled>Loading…</ContextMenuItem>}
       {actions?.length === 0 && <ContextMenuItem disabled>No actions</ContextMenuItem>}
       {actions?.map((a) => (
-        <ContextMenuItem key={a.name} title={a.help} onSelect={() => runAction(client, addr, a)}>
+        <ContextMenuItem key={a.name} title={a.help} onSelect={() => (a.name === "rename" && onRename ? onRename() : runAction(client, addr, a))}>
           {a.name}
         </ContextMenuItem>
       ))}
@@ -84,6 +85,11 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   const selected = focus === item.addr;
   const expandable = item.children.length > 0 || item.sessions.length > 0;
   const [hover, setHover] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const renameOnClose = useRef(false);
+  const client = useClient();
+  const rename = (title: string) =>
+    client.doOps([{ target: item.addr, action: "rename", args: { title } }]).then(([r]) => !r.ok && toast("error", r.message ?? "rename failed"));
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -112,7 +118,11 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
             <Chevron className="size-3" />
           </button>
           {project ? <FolderGit2 className="size-3.5" /> : dot(status)}
-          <span className="truncate">{item.title}</span>
+          {renaming ? (
+            <TitleInput title={item.title} onRename={rename} onClose={() => setRenaming(false)} className="font-normal" />
+          ) : (
+            <span className="truncate">{item.title}</span>
+          )}
           <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
             {project ? (
               <Button
@@ -137,8 +147,15 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           </span>
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent>
-        <NodeActions addr={item.addr} />
+      <ContextMenuContent
+        onCloseAutoFocus={(e) => {
+          if (!renameOnClose.current) return;
+          renameOnClose.current = false;
+          e.preventDefault();
+          setRenaming(true);
+        }}
+      >
+        <NodeActions addr={item.addr} onRename={() => (renameOnClose.current = true)} />
       </ContextMenuContent>
     </ContextMenu>
   );

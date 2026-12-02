@@ -56,3 +56,16 @@ it("shows registered badges on the rows of their kind, a throwing one as ⚠ wit
   expect(screen.getByText("Implement")).toBeTruthy();
   offs.forEach((off) => off());
 });
+
+it("renames a task inline from its right-click menu, starting from the current title", async () => {
+  await renderPanel();
+  fireEvent.contextMenu(await screen.findByText("pr2-middleware"));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "rename" }));
+  const input = (await screen.findByLabelText("Task title")) as HTMLInputElement;
+  expect(input.value).toBe("pr2-middleware");
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  fireEvent.change(input, { target: { value: "middleware" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(await screen.findByText("middleware")).toBeTruthy();
+});
