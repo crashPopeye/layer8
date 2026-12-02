@@ -7,10 +7,12 @@ export interface Progress {
   error: string;
 }
 
-/** A workflow step as a workflow node lists it. */
+/** A workflow step as a workflow node lists it: a skill run in a session, or a task action run directly. */
 export interface Step {
   name: string;
-  skill: string;
+  skill?: string;
+  action?: string;
+  args?: Record<string, unknown>;
   harness?: string;
   model?: string;
   effort?: string;
@@ -54,7 +56,7 @@ export function stepRows(wf: WorkflowField, task: Addr): StepRow[] {
   return wf.steps.map((s, i) => {
     const mine = s.progress[task];
     const all = Object.entries(s.progress);
-    const row: StepRow = { name: s.name, skill: s.skill, model: s.model, mark: mark(wf, i, current, mine) };
+    const row: StepRow = { name: s.name, skill: s.skill ?? s.action ?? "", model: s.model, mark: mark(wf, i, current, mine) };
     if (mine?.session) row.session = `session:${mine.session}`;
     if (all.length > 1 || all.some(([t]) => t !== task))
       row.fanout = {
@@ -68,6 +70,6 @@ export function stepRows(wf: WorkflowField, task: Addr): StepRow[] {
 
 /** The steps of a workflow armed on a task, none started yet. */
 export function armedRows(steps: Step[]): StepRow[] {
-  return steps.map((s) => ({ name: s.name, skill: s.skill, model: s.model, mark: "next" }));
+  return steps.map((s) => ({ name: s.name, skill: s.skill ?? s.action ?? "", model: s.model, mark: "next" }));
 }
 

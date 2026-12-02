@@ -3,12 +3,14 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { openPanel } from "@/dock/Dock";
 import { arm, useArmed } from "@/lib/armed";
 import { useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
@@ -65,6 +67,8 @@ export function WorkflowMenu({ task, children, onPick }: { task: Addr; children:
         >
           Autopilot <span className="text-muted-foreground">· start each step when the last ends</span>
         </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => openPanel("workflows")}>Edit workflows…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
