@@ -69,12 +69,47 @@ curl -o ~/.layer8/plugins/open-prs.js https://raw.githubusercontent.com/crashPop
 
 Or ask an agent: the `make-panel` skill writes the plugin from a plain-language request.
 
+### Plugin sources
+
+Settings → Plugins installs plugins from sources. A source is a GitHub repository, `owner/repo` or `owner/repo@ref`, or the `https://` URL of an index file. For a repository, the index is `layer8-plugins.json` at its root:
+
+```json
+{
+  "name": "Acme layer8 plugins",
+  "plugins": [
+    { "name": "linear", "description": "Linear issues panel", "version": "1.2.0", "file": "plugins/linear.js" }
+  ]
+}
+```
+
+- `name` is lowercase letters, digits and `-`; it becomes the file name, `~/.layer8/plugins/<name>.js`.
+- `file` is relative to the index, or an absolute `https://` URL. It is at most 1 MB.
+- When `version` changes, Settings offers an Update.
+
+This repository is a source for its examples:
+
+```sh
+layer8 do ui:marketplace add-source source=crashPopeye/layer8
+layer8 do ui:marketplace install source=crashPopeye/layer8 name=open-prs
+```
+
+Install refuses to replace a plugin you wrote yourself, and uninstall removes only plugins installed from a source.
+
 ## Links and Linear
 
 A task can point at something outside layer8, such as an issue in your tracker. The link shows as a pill in the top bar; an empty `url` clears it.
 
 ```sh
 layer8 do task:fix-invoice-rounding set-link url=https://linear.app/acme/issue/ENG-482 label=ENG-482
+```
+
+## Shortcuts
+
+Shortcuts are buttons on a task or session that open a URL or a dock panel. They show in the top bar, on hover in the sidebar, and on the task card. Rules in **Settings → Task shortcuts** add them wherever a node's fields match: `when: link.url~linear.app` shows a rule only for Linear links, and `url: {link.url}` fills in a field. The defaults show the task's link and its PR. A task or session can also pin its own:
+
+```sh
+layer8 do task:fix-invoice-rounding add-shortcut label=Spec url=https://notion.so/acme/spec
+layer8 do task:fix-invoice-rounding remove-shortcut label=Spec
 ```
 
 Tracker integrations ship as plugins, not in the core. `examples/plugins/linear.js` lists your open Linear issues with your own API key and starts a task from one:

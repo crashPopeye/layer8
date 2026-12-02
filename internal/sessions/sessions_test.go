@@ -704,3 +704,17 @@ func TestPartialDeltasAreBatchedAndPrecedeTheFinalEvent(t *testing.T) {
 		t.Fatalf("%d session publishes for 100 deltas", publishes)
 	}
 }
+
+func TestSessionPinnedShortcuts(t *testing.T) {
+	e := newEnv(t, sessions.Options{})
+	s := e.ok(e.task, "start-session", `{}`).Addr
+	e.ok(s, "add-shortcut", `{"label":"Logs","url":"https://grafana.example/logs"}`)
+	b, _ := json.Marshal(e.get(s).Fields["shortcuts"])
+	if string(b) != `[{"label":"Logs","url":"https://grafana.example/logs"}]` {
+		t.Fatalf("shortcuts = %s", b)
+	}
+	e.ok(s, "remove-shortcut", `{"label":"Logs"}`)
+	if b, _ := json.Marshal(e.get(s).Fields["shortcuts"]); string(b) != `[]` {
+		t.Fatalf("shortcuts after removal = %s", b)
+	}
+}

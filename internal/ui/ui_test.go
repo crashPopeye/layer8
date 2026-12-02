@@ -33,7 +33,9 @@ type env struct {
 	events []event
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
+
+func newEnvWith(t *testing.T, client *http.Client) *env {
 	home := t.TempDir()
 	db, err := store.Open(filepath.Join(home, "t.db"))
 	if err != nil {
@@ -42,7 +44,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(func() { db.Close() })
 	e := &env{t: t, tree: tree.New(db), home: home}
 	projects.Register(e.tree, db, "test")
-	e.svc = ui.Register(e.tree, ui.Options{Home: home, Publish: func(name string, data any) {
+	e.svc = ui.Register(e.tree, ui.Options{Home: home, Client: client, Publish: func(name string, data any) {
 		b, _ := json.Marshal(data)
 		e.mu.Lock()
 		e.events = append(e.events, event{name, string(b)})
@@ -103,7 +105,7 @@ func TestAppListsTheUINodes(t *testing.T) {
 	for _, c := range n.Children {
 		got = append(got, c.Addr)
 	}
-	if !slices.Equal(got, []tree.Addr{"ui:layout", "ui:theme", "ui:plugins", "ui:settings"}) {
+	if !slices.Equal(got, []tree.Addr{"ui:layout", "ui:theme", "ui:plugins", "ui:settings", "ui:marketplace"}) {
 		t.Fatalf("app children = %v", got)
 	}
 	if _, err := e.tree.Get(t.Context(), tree.Actor{Kind: "user"}, "ui:nope", 0); err == nil {
@@ -281,7 +283,9 @@ func TestSettings(t *testing.T) {
 	e.ok("ui:settings", "bind", `{"command":"palette","key":""}`)
 	e.fails("ui:settings", "bind", `{"command":"","key":"⌘P"}`, "command is required")
 
-	b, _ := json.Marshal(e.fields("ui:settings"))
+	fields := e.fields("ui:settings")
+	delete(fields, "shortcuts")
+	b, _ := json.Marshal(fields)
 	want := `{"defaults":{"harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"},"statusBar":null}`
 	if string(b) != want {
 		t.Fatalf("settings = %s, want %s", b, want)
@@ -326,5 +330,35 @@ func TestStatusBar(t *testing.T) {
 	}
 	if strings.Contains(uiJSON(), "statusBar") {
 		t.Fatalf("ui.json after reset = %s", uiJSON())
+	}
+}
+
+func TestShortcutRules(t *testing.T) {
+	e := newEnv(t)
+	rules := func() string {
+		b, _ := json.Marshal(e.fields("ui:settings")["shortcuts"])
+		return string(b)
+	}
+	defaults := `[{"label":"{link.label}","on":"task","url":"{link.url}","when":"link"},{"label":"PR #{pr.number}","on":"task","panel":"pr","when":"pr"}]`
+	if got := rules(); got != defaults {
+		t.Fatalf("default rules = %s", got)
+	}
+
+	linear := `[{"label":"Linear","on":"task","url":"{link.url}","when":"link.url~linear.app"}]`
+	e.ok("ui:settings", "set-shortcuts", `{"shortcuts":`+linear+`}`)
+	if got := rules(); got != linear {
+		t.Fatalf("rules = %s", got)
+	}
+	e.ok("ui:settings", "set-shortcuts", `{"shortcuts":[]}`)
+	if got := rules(); got != `[]` {
+		t.Fatalf("rules after clearing = %s", got)
+	}
+
+	e.fails("ui:settings", "set-shortcuts", `{"shortcuts":[{"label":"Nowhere","on":"task"}]}`, "needs a url or a panel")
+	e.fails("ui:settings", "set-shortcuts", `{"shortcuts":[{"label":"X","on":"project","url":"u"}]}`, "")
+
+	e.ok("ui:settings", "set-shortcuts", `{}`)
+	if got := rules(); got != defaults {
+		t.Fatalf("rules after reset = %s", got)
 	}
 }

@@ -1,5 +1,6 @@
 import type { StatusBarLayout } from "@/shell/statusbar/layout";
 import { useNode } from "./react";
+import type { Rule } from "./shortcuts";
 
 /** A window command reachable by a key; key is its built-in binding, written like `⌘⇧N`. */
 export interface Shortcut {
@@ -13,6 +14,7 @@ export const shortcuts: Shortcut[] = [
   { id: "palette", title: "Command palette", key: "⌘K" },
   { id: "new-task", title: "New task", key: "⌘N" },
   { id: "new-subtask", title: "New sub-task", key: "⌘⇧N" },
+  { id: "quick-session", title: "Quick session", key: "⌘⌥N" },
   { id: "new-session", title: "New session", key: "⌘T" },
   { id: "settings", title: "Settings", key: "⌘," },
   { id: "new-terminal", title: "New terminal", key: "⌃`" },
@@ -49,6 +51,7 @@ export interface UiSettings {
   defaults?: Record<string, string> | null;
   keys?: Record<string, string> | null;
   statusBar?: StatusBarLayout | null;
+  shortcuts?: Rule[];
 }
 
 /** The key of every shortcut, following the bindings saved in ui:settings. */

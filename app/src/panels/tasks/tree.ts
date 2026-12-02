@@ -12,10 +12,16 @@ export interface TreeItem {
 
 type Get = (addr: Addr, depth: Depth) => Promise<Node>;
 
-/** Reads every project with its tasks and sub-tasks, two levels per request. */
+/** The project of quick tasks: a scratch repository the daemon creates on the first quick-task. */
+export const quickProject: Addr = "project:quick";
+
+/** Reads every project with its tasks and sub-tasks, two levels per request; quick tasks come first as Quick sessions, once there are some. */
 export async function loadTree(get: Get): Promise<TreeItem[]> {
   const app = await get("app", 2);
-  return Promise.all(app.children.filter((c) => c.kind === "project").map((p) => expand(p, 1, get)));
+  const projects = app.children.filter((c) => c.kind === "project" && (c.addr !== quickProject || c.children?.length));
+  const quickFirst = projects.sort((a, b) => Number(b.addr === quickProject) - Number(a.addr === quickProject));
+  const items = await Promise.all(quickFirst.map((p) => expand(p, 1, get)));
+  return items.map((i) => (i.addr === quickProject ? { ...i, title: "Quick sessions" } : i));
 }
 
 async function expand(s: Summary, known: number, get: Get): Promise<TreeItem> {
@@ -36,9 +42,9 @@ export function walk(items: TreeItem[]): TreeItem[] {
   return items.flatMap((i) => [i, ...walk(i.children)]);
 }
 
-/** The status a task row shows: waiting or running when one of its sessions is, its own otherwise. */
+/** The status a task row shows: waiting or running when a session of it or its sub-tasks is, its own otherwise. */
 export function liveStatus(item: TreeItem): string | undefined {
-  const st = new Set(item.sessions.map((s) => s.status));
+  const st = new Set(walk([item]).flatMap((i) => i.sessions.map((s) => s.status)));
   if (st.has("waiting")) return "waiting";
   if (st.has("running") || st.has("starting")) return "running";
   return item.status;
@@ -51,20 +57,46 @@ export function sessionCounts(items: TreeItem[]): { running: number; waiting: nu
   return { running: count("running", "starting"), waiting: count("waiting"), queued: count("queued") };
 }
 
-/** One visible line of the tree. */
-export interface Row {
-  item: TreeItem;
-  depth: number;
-}
+/** One visible line of the tree: a project or task, or a session under its task. */
+export type Row =
+  | { kind: "item"; item: TreeItem; depth: number }
+  | { kind: "session"; session: Summary; task: Addr; depth: number };
 
-/** Flattens the tree into visible rows, skipping collapsed sub-trees and, unless asked, archived tasks. */
+/**
+ * Flattens the tree into visible rows, each task followed by its sub-tasks then its sessions,
+ * skipping collapsed sub-trees and, unless asked, archived tasks and done sessions.
+ */
 export function rows(items: TreeItem[], collapsed: Set<Addr>, archived: boolean, depth = 0): Row[] {
   return items
     .filter((i) => archived || i.status !== "archived")
-    .flatMap((item) => [
-      { item, depth },
-      ...(collapsed.has(item.addr) ? [] : rows(item.children, collapsed, archived, depth + 1)),
+    .flatMap((item): Row[] => [
+      { kind: "item", item, depth },
+      ...(collapsed.has(item.addr)
+        ? []
+        : [
+            ...rows(item.children, collapsed, archived, depth + 1),
+            ...item.sessions
+              .filter((s) => archived || s.status !== "done")
+              .map((session): Row => ({ kind: "session", session, task: item.addr, depth: depth + 1 })),
+          ]),
     ]);
+}
+
+const live = new Set(["running", "starting", "waiting"]);
+
+/** What a task holds, sub-tasks included: its live and total sessions, and its sub-tasks. */
+export function counts(item: TreeItem): { live: number; sessions: number; subtasks: number } {
+  const sessions = walk([item]).flatMap((i) => i.sessions);
+  return {
+    live: sessions.filter((s) => live.has(s.status ?? "")).length,
+    sessions: sessions.length,
+    subtasks: walk(item.children).length,
+  };
+}
+
+/** The tasks collapsed by default, done ones, overridden by the user's own toggles. */
+export function collapsedSet(items: TreeItem[], toggled: Record<Addr, boolean>): Set<Addr> {
+  return new Set(walk(items).filter((i) => toggled[i.addr] ?? i.status === "done").map((i) => i.addr));
 }
 
 /** The session a task opens by default: its newest live one, else its newest. */
@@ -72,7 +104,7 @@ export function latest(sessions: Summary[]): Summary | undefined {
   return sessions.filter((s) => s.status !== "done").at(-1) ?? sessions.at(-1);
 }
 
-const taskMenu = new Set(["done", "reopen", "archive"]);
+const taskMenu = new Set(["rename", "done", "reopen", "archive"]);
 
 /** The actions worth a right-click on a node: tasks keep an allow-list, other kinds keep them all. */
 export function menuActions<A extends { name: string }>(addr: Addr, actions: A[]): A[] {

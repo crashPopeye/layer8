@@ -30,6 +30,8 @@ Example: plan two stacked sub-tasks and start a session in the first one.
 ]}
 ```
 
+To retitle a task, use `rename` with `{"title":"…"}`; its slug, branch and worktree stay.
+
 Always give `start-session` a one-line `prompt` with the skill: it is the first message the user reads in that session, and a bare `/layer8:implement` tells them nothing about why it runs.
 
 ## Artifacts

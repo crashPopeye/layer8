@@ -6,9 +6,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { draftTab } from "@/dock/content";
 import { closeTab, newDraft } from "@/dock/Dock";
 import { useArmed } from "@/lib/armed";
+import { greeting } from "@/lib/greetings";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { quickProject } from "@/panels/tasks/tree";
 import { WorkflowMenu } from "@/panels/tasks/workflow-menu";
 import { Composer } from "./composer";
 
@@ -47,9 +49,11 @@ function Field({ label, hint, ...props }: ComponentProps<typeof Input> & { label
 /** A new task not created yet: a start screen whose composer's first message creates the task in project, then starts its session or the picked workflow. */
 export function DraftTask({ project }: { project: Addr }) {
   const client = useClient();
-  const projects = useNode("app", 1).node?.children.filter((c) => c.kind === "project") ?? [];
+  const projects = useNode("app", 1).node?.children.filter((c) => c.kind === "project" && c.addr !== quickProject) ?? [];
+  const quick = project === quickProject;
   const node = useNode(project, 0).node;
   const armed = useArmed(project);
+  const [greet] = useState(() => greeting());
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [base, setBase] = useState("");
@@ -57,7 +61,7 @@ export function DraftTask({ project }: { project: Addr }) {
 
   async function create(body: string) {
     const args = { title: title.trim() || body.split("\n")[0].slice(0, 60) || "Task", ...(slug.trim() && { slug: slug.trim() }), ...(base.trim() && { base: base.trim() }) };
-    const [r] = await client.doOps([{ target: project, action: "create-task", args }]);
+    const [r] = await client.doOps([quick ? { target: "app", action: "quick-task", args } : { target: project, action: "create-task", args }]);
     return r;
   }
 
@@ -71,9 +75,9 @@ export function DraftTask({ project }: { project: Addr }) {
     <div className="flex h-full flex-col overflow-auto">
       <div className="m-auto flex w-full max-w-[720px] flex-col gap-2 py-10">
         <header className="px-4 pb-2">
-          <h1 className="text-2xl font-semibold tracking-tight">New task</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{greet}</h1>
           <p className="flex items-center gap-1 text-muted-foreground">
-            in
+            New task in
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button
@@ -81,7 +85,7 @@ export function DraftTask({ project }: { project: Addr }) {
                   aria-label="Project"
                   className="flex items-center gap-0.5 rounded px-1 font-medium text-foreground outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=open]:bg-accent"
                 >
-                  {node?.title ?? project}
+                  {quick ? "No project (quick)" : (node?.title ?? project)}
                   <ChevronDown className="size-3.5 opacity-60" />
                 </button>
               </DropdownMenuTrigger>
@@ -92,6 +96,7 @@ export function DraftTask({ project }: { project: Addr }) {
                       {p.title}
                     </DropdownMenuRadioItem>
                   ))}
+                  <DropdownMenuRadioItem value={quickProject}>No project (quick)</DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -99,16 +104,18 @@ export function DraftTask({ project }: { project: Addr }) {
         </header>
         <Composer task={project} session={null} sessions={[]} create={create} />
         <div className="-mt-1 flex flex-wrap items-center gap-1.5 px-3">
-          <Popover>
-            <PopoverTrigger asChild>
-              <Chip icon={<GitBranch />} label="from" set={!!base.trim()} title="Branch the task starts from">
-                {base.trim() || defaultBranch}
-              </Chip>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-64">
-              <Field label="Base branch" hint={`Defaults to ${defaultBranch}, the project's default branch.`} placeholder={defaultBranch} value={base} onChange={(e) => setBase(e.target.value)} />
-            </PopoverContent>
-          </Popover>
+          {!quick && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Chip icon={<GitBranch />} label="from" set={!!base.trim()} title="Branch the task starts from">
+                  {base.trim() || defaultBranch}
+                </Chip>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-64">
+                <Field label="Base branch" hint={`Defaults to ${defaultBranch}, the project's default branch.`} placeholder={defaultBranch} value={base} onChange={(e) => setBase(e.target.value)} />
+              </PopoverContent>
+            </Popover>
+          )}
           <WorkflowMenu task={project}>
             <Chip icon={<Workflow />} label="Workflow:" set={!!armed} title="Run a workflow from your first message">
               {armed ? `${armed.workflow}${armed.autopilot ? " · autopilot" : ""}` : "none"}

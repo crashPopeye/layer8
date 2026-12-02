@@ -7,12 +7,33 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 
 	"github.com/crashPopeye/layer8/internal/gitx"
 	"github.com/crashPopeye/layer8/internal/tree"
 )
+
+// Quick names the project of quick tasks: a scratch repository the daemon owns, with no remote.
+const Quick = "quick"
+
+// EnsureQuick creates the scratch repository at dir with an empty first commit and registers it as project Quick, unless already done.
+func EnsureQuick(ctx context.Context, db *sql.DB, dir string) error {
+	if !gitx.RefExists(ctx, dir, "HEAD") {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		if _, err := gitx.Run(ctx, dir, "init", "-q", "-b", "main"); err != nil {
+			return err
+		}
+		if _, err := gitx.Run(ctx, dir, "-c", "user.name=layer8", "-c", "user.email=layer8@localhost", "commit", "-q", "--allow-empty", "-m", "Scratch"); err != nil {
+			return err
+		}
+	}
+	_, err := db.ExecContext(ctx, `INSERT INTO projects (name, path, default_branch, created_by) VALUES (?, ?, 'main', 'layer8') ON CONFLICT DO NOTHING`, Quick, dir)
+	return err
+}
 
 var namePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 

@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { ActionDialog } from "@/components/action-form";
-import { closeActive, Dock, focusPanel, newSession, newTerminal, reopenTab } from "@/dock/Dock";
+import { closeActive, Dock, focusPanel, newDraft, newSession, newTerminal, reopenTab } from "@/dock/Dock";
 import { newSubtask, newTask } from "@/lib/commands";
+import { quickProject } from "@/panels/tasks/tree";
 import { match, shortcuts, useKeys } from "@/lib/keymap";
 import { registerCommand } from "@/lib/palette";
 import { useClient } from "@/lib/react";
@@ -28,6 +29,7 @@ export function App() {
       palette: togglePalette,
       "new-task": () => newTask(client),
       "new-subtask": newSubtask,
+      "quick-session": () => newDraft(quickProject),
       "new-session": newSession,
       settings: () => setSettingsOpen(true),
       "new-terminal": newTerminal,

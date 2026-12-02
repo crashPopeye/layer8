@@ -70,7 +70,9 @@ layer8 do task:fix-invoice-rounding next-step
 
 ## Write your own workflow
 
-Put a YAML file in `~/.layer8/workflows/`. The file name is the workflow name (lowercase letters, digits and dashes). A file named like a built-in, e.g. `quick-fix.yaml`, replaces it. Run `layer8 do app reload-workflows`, or restart the daemon, to pick up changes.
+Open **Edit workflows…** from the workflow picker, or **Workflows** in ⌘K. The panel lists every workflow, marked built-in, user or invalid. Pick one to edit its steps, or start a new one, then Save: the app writes `~/.layer8/workflows/<name>.yaml` for you. Saving a built-in keeps your copy, which replaces it; Delete removes your copy and the built-in shows again. Agents can do the same with `save-workflow` on `app` and `delete-workflow` on `workflow:<name>`.
+
+You can also put a YAML file in `~/.layer8/workflows/`. The file name is the workflow name (lowercase letters, digits and dashes). A file named like a built-in, e.g. `quick-fix.yaml`, replaces it. Run `layer8 do app reload-workflows`, or restart the daemon, to pick up changes.
 
 ```yaml
 # ~/.layer8/workflows/reviewed-fix.yaml
@@ -90,13 +92,29 @@ steps:
 |---|---|---|
 | `description` | no | shown in the app |
 | `steps[].name` | yes | unique in the workflow, lowercase letters, digits and dashes |
-| `steps[].skill` | yes | any skill or slash command, e.g. `layer8:plan` or one of your own |
-| `steps[].harness` | no | `claude` (default) or `codex` |
-| `steps[].model` | no | passed to the harness, e.g. `opus`, `haiku` |
-| `steps[].effort` | no | passed to the harness |
+| `steps[].skill` | one of `skill`, `action` | any skill or slash command, e.g. `layer8:plan` or one of your own |
+| `steps[].action` | one of `skill`, `action` | a task action, run directly without a session, e.g. `done` or `set-link` |
+| `steps[].args` | no | the action's arguments, e.g. `{url: https://linear.app/…}` |
+| `steps[].harness` | no | skill steps: `claude` (default) or `codex` |
+| `steps[].model` | no | skill steps: passed to the harness, e.g. `opus`, `haiku` |
+| `steps[].effort` | no | skill steps: passed to the harness |
 | `steps[].fanout` | no | `subtasks`: run the step once per active sub-task, in stack order |
 
 A file that doesn't parse shows as `invalid` under `layer8 get app`, and `layer8 get workflow:<name>` prints the error.
+
+An action step finishes as soon as its action succeeds, so the workflow moves on by itself; if the action fails, the step shows the error and the workflow waits. This closes the task at the end of a run:
+
+```yaml
+steps:
+  - name: implement
+    skill: layer8:implement
+  - name: describe-pr
+    skill: layer8:describe-pr
+  - name: close
+    action: done
+```
+
+The workflow actions themselves (`run-workflow`, `advance`, `next-step`, `set-autopilot`, `stop-workflow`) cannot be steps.
 
 A step's skill must call `advance` when its work is done, or the workflow waits; the layer8 skills all do. Your own skills can end with the same call:
 

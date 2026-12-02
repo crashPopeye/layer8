@@ -28,7 +28,11 @@ func TestParse(t *testing.T) {
 		"steps:\n  - name: a\n    skill: x\n    color: red\n": "field color not found",
 		"steps: []\n": "no steps",
 		"steps:\n  - name: a\n    skill: x\n  - name: a\n    skill: y\n": `name "a" is used twice`,
-		"steps:\n  - name: a\n":                                                      "skill is required",
+		"steps:\n  - name: a\n":                                                      "exactly one of skill and action",
+		"steps:\n  - name: a\n    skill: x\n    action: done\n":                      "exactly one of skill and action",
+		"steps:\n  - name: a\n    action: done\n    harness: claude\n":               "skill steps only",
+		"steps:\n  - name: a\n    action: advance\n":                                 "drives workflows",
+		"steps:\n  - name: a\n    action: set-link\n    args: {url: x}\n":            "",
 		"steps:\n  - name: a\n    skill: x\n    harness: gpt\n":                      `harness "gpt"`,
 		"steps:\n  - name: a\n    skill: x\n    fanout: all\n":                       `fanout "all"`,
 		"steps:\n  - name: Do It\n    skill: x\n":                                    `name "Do It"`,
@@ -220,6 +224,54 @@ func TestAutopilot(t *testing.T) {
 	e.ok("user", "task:feat", "stop-workflow", `{}`)
 	if w, actions := e.workflow("task:feat"); w["status"] != "stopped" || slices.Contains(actions, "advance") {
 		t.Fatalf("after stop: %v %v", w, actions)
+	}
+}
+
+func TestActionStep(t *testing.T) {
+	e := newEnv(t)
+	e.write("close.yaml", "steps:\n  - name: implement\n    skill: layer8:implement\n  - name: link\n    action: set-link\n    args: {url: https://x.test/1}\n  - name: close\n    action: done\n")
+	e.ok("user", "task:feat", "run-workflow", `{"workflow":"close","autopilot":true}`)
+	e.ok("session:00000001", "here", "advance", `{}`)
+	task, err := e.tree.Get(t.Context(), tree.Actor{Kind: "user"}, "task:feat", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, _ := task.Fields["workflow"].(map[string]any)
+	if task.Fields["status"] != "done" || w["status"] != "done" || len(e.started) != 1 {
+		t.Fatalf("task = %v, workflow = %v, started = %v", task.Fields["status"], w, e.started)
+	}
+
+	e.ok("user", "task:feat", "reopen", `{}`)
+	e.write("bad.yaml", "steps:\n  - name: go\n    action: push\n")
+	e.ok("user", "task:feat", "run-workflow", `{"workflow":"bad"}`)
+	w, _ = e.workflow("task:feat")
+	if p := w["steps"].([]workflows.StepRun)[0].Progress["task:feat"]; w["status"] != "running" || p.State != "failed" || p.Error == "" {
+		t.Fatalf("failed action: %v", w)
+	}
+}
+
+func TestSaveAndDelete(t *testing.T) {
+	e := newEnv(t)
+	if res := e.do("user", "app", "save-workflow", `{"name":"ship","steps":[{"name":"x","skill":"a","action":"done"}]}`); res.OK || !strings.Contains(res.Message, "exactly one") {
+		t.Fatalf("invalid save = %+v", res)
+	}
+	if _, err := os.Stat(filepath.Join(e.dir, "ship.yaml")); !os.IsNotExist(err) {
+		t.Fatalf("invalid save wrote a file: %v", err)
+	}
+	e.ok("user", "app", "save-workflow", `{"name":"ship","description":"go","steps":[{"name":"build","skill":"layer8:implement"},{"name":"close","action":"set-link","args":{"url":"https://x.test"}}]}`)
+	ship, err := e.tree.Get(t.Context(), tree.Actor{Kind: "user"}, "workflow:ship", 0)
+	if err != nil || ship.Fields["error"] != nil {
+		t.Fatalf("saved workflow = %+v, %v", ship.Fields, err)
+	}
+	if steps := ship.Fields["steps"].([]workflows.Step); len(steps) != 2 || steps[1].Args["url"] != "https://x.test" {
+		t.Fatalf("steps = %+v", steps)
+	}
+	if _, actions := e.workflow("workflow:feature"); slices.Contains(actions, "delete-workflow") {
+		t.Fatal("delete-workflow offered on a built-in")
+	}
+	e.ok("user", "workflow:ship", "delete-workflow", `{}`)
+	if _, err := e.tree.Get(t.Context(), tree.Actor{Kind: "user"}, "workflow:ship", 0); err == nil {
+		t.Fatal("deleted workflow is still listed")
 	}
 }
 

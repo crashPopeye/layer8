@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/crashPopeye/layer8/internal/harness"
+	"github.com/crashPopeye/layer8/internal/shortcuts"
 	"github.com/crashPopeye/layer8/internal/tasks"
 	"github.com/crashPopeye/layer8/internal/terminals"
 	"github.com/crashPopeye/layer8/internal/tree"
@@ -96,7 +97,7 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 	t.Register(tree.Kind{
 		Name: "session",
 		Get:  m.get,
-		Actions: []tree.Action{
+		Actions: slices.Concat([]tree.Action{
 			{Name: "say", Help: "Send a message, resuming the agent if needed", When: taskOpen, Run: m.sayAction,
 				Args: json.RawMessage(`{"type":"object","required":["text"],"properties":{
 					"text":{"type":"string"},
@@ -118,7 +119,7 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 				When: func(n tree.Node) bool {
 					return resumable(n) && resumeCommand[n.Fields["harness"].(string)] != "" && statusIn("idle", "done", "failed")(n)
 				}},
-		},
+		}, shortcuts.Actions(db, "sessions", "id", "id", taskOpen)),
 	})
 	t.Extend("task", tree.Action{
 		Name: "start-session", Help: "Start an agent session in this task's worktree", Run: m.startSession,
@@ -153,15 +154,16 @@ type row struct {
 	CostUSD                                                                     float64
 	ContextTokens, ContextWindow                                                int
 	Capabilities                                                                sql.NullString
+	Shortcuts                                                                   string
 }
 
 func (m *Manager) load(ctx context.Context, id8 string) (row, error) {
 	var s row
 	err := m.db.QueryRowContext(ctx, `SELECT s.id, s.id8, t.slug, s.harness, s.model, s.effort, s.permission_mode, s.harness_session_id,
-		s.status, s.title, s.skill, s.workflow_step, s.error, s.created_by, s.created_at, s.fork, s.cost_usd, s.context_tokens, s.context_window, s.capabilities, t.status
+		s.status, s.title, s.skill, s.workflow_step, s.error, s.created_by, s.created_at, s.fork, s.cost_usd, s.context_tokens, s.context_window, s.capabilities, s.shortcuts, t.status
 		FROM sessions s JOIN tasks t ON t.id = s.task_id WHERE s.id8 = ?`, id8).Scan(
 		&s.ID, &s.ID8, &s.TaskSlug, &s.Harness, &s.Model, &s.Effort, &s.PermissionMode, &s.HarnessSessionID,
-		&s.Status, &s.Title, &s.Skill, &s.WorkflowStep, &s.Error, &s.CreatedBy, &s.CreatedAt, &s.Fork, &s.CostUSD, &s.ContextTokens, &s.ContextWindow, &s.Capabilities, &s.TaskStatus)
+		&s.Status, &s.Title, &s.Skill, &s.WorkflowStep, &s.Error, &s.CreatedBy, &s.CreatedAt, &s.Fork, &s.CostUSD, &s.ContextTokens, &s.ContextWindow, &s.Capabilities, &s.Shortcuts, &s.TaskStatus)
 	if errors.Is(err, sql.ErrNoRows) {
 		return row{}, fmt.Errorf("%w: %s", tree.ErrNotFound, addr(id8))
 	}
@@ -186,6 +188,7 @@ func (m *Manager) get(ctx context.Context, a tree.Addr) (tree.Node, error) {
 		"permissionMode": s.PermissionMode, "harnessSessionId": s.HarnessSessionID, "status": s.Status, "taskStatus": s.TaskStatus, "skill": s.Skill,
 		"workflowStep": s.WorkflowStep, "costUsd": s.CostUSD, "contextTokens": s.ContextTokens, "contextWindow": s.ContextWindow, "error": s.Error,
 		"createdBy": s.CreatedBy, "createdAt": s.CreatedAt, "capabilities": caps, "approvals": approvals,
+		"shortcuts": shortcuts.Parse(s.Shortcuts),
 	}}, nil
 }
 

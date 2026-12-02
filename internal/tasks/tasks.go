@@ -17,6 +17,8 @@ import (
 
 	"github.com/crashPopeye/layer8/internal/config"
 	"github.com/crashPopeye/layer8/internal/gitx"
+	"github.com/crashPopeye/layer8/internal/projects"
+	"github.com/crashPopeye/layer8/internal/shortcuts"
 	"github.com/crashPopeye/layer8/internal/tree"
 )
 
@@ -48,6 +50,7 @@ type Task struct {
 	ProjectPath string
 	CreatedBy   string
 	Link, PR    json.RawMessage
+	Shortcuts   []shortcuts.Shortcut
 	// Artifacts is the folder shared by every task in the tree.
 	Artifacts string
 }
@@ -89,7 +92,7 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 		Name:     "task",
 		Get:      s.get,
 		Children: s.children,
-		Actions: []tree.Action{
+		Actions: slices.Concat([]tree.Action{
 			{Name: "create-subtask", Help: "Create a child task stacked on this one", When: statusIn("active"), Run: s.createSubtask,
 				Args: json.RawMessage(`{"type":"object","required":["name"],"properties":{
 					"name":{"type":"string","description":"Short name, becomes the last part of the address"},
@@ -99,11 +102,13 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 			{Name: "archive", Help: "Archive the task and its sub-tasks, removing their worktrees and keeping branches and artifacts", When: statusIn("active", "done"), Run: s.archive},
 			{Name: "open", Help: "Open the worktree in the terminal, the editor or Finder", When: statusIn("active", "done"), Run: s.open,
 				Args: json.RawMessage(`{"type":"object","required":["target"],"properties":{"target":{"enum":["terminal","editor","finder"]}}}`)},
+			{Name: "rename", Help: "Change the task's title; its slug, branch and worktree stay", When: statusIn("active", "done"), Run: s.rename,
+				Args: json.RawMessage(`{"type":"object","required":["title"],"properties":{"title":{"type":"string","minLength":1}}}`)},
 			{Name: "set-link", Help: "Link the task to a URL outside layer8, such as an issue; an empty url clears it", When: statusIn("active", "done"), Run: s.setLink,
 				Args: json.RawMessage(`{"type":"object","properties":{
 					"url":{"type":"string"},
 					"label":{"type":"string","description":"Short text shown for the link, such as an issue id; defaults to the url"}}}`)},
-		},
+		}, shortcuts.Actions(db, "tasks", "slug", "slug", statusIn("active", "done"))),
 	})
 	t.Register(tree.Kind{
 		Name: "artifact",
@@ -122,6 +127,12 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 			"base":{"type":"string","description":"Branch to start from, defaults to the project's default branch"},
 			"branch":{"type":"string","description":"Branch name, defaults to the slug"}}}`),
 	})
+	t.Extend("app", tree.Action{
+		Name: "quick-task", Help: "Create a task outside any project, in a scratch repository", Run: s.quickTask,
+		Args: json.RawMessage(`{"type":"object","properties":{
+			"title":{"type":"string","description":"Defaults to Quick session"},
+			"slug":{"type":"string"}}}`),
+	})
 	t.AddChildren("project", s.projectTasks)
 	return s
 }
@@ -130,7 +141,7 @@ func statusIn(statuses ...string) func(tree.Node) bool {
 	return func(n tree.Node) bool { return slices.Contains(statuses, n.Fields["status"].(string)) }
 }
 
-const taskQuery = `SELECT t.id, t.slug, t.title, t.branch, t.base_ref, t.worktree, t.status, t.created_by, t.link, t.pr, p.name, p.path
+const taskQuery = `SELECT t.id, t.slug, t.title, t.branch, t.base_ref, t.worktree, t.status, t.created_by, t.link, t.pr, t.shortcuts, p.name, p.path
 	FROM tasks t JOIN projects p ON p.id = t.project_id `
 
 func (s *Service) query(ctx context.Context, where string, args ...any) ([]Task, error) {
@@ -143,7 +154,8 @@ func (s *Service) query(ctx context.Context, where string, args ...any) ([]Task,
 	for rows.Next() {
 		var t Task
 		var link, pr sql.NullString
-		if err := rows.Scan(&t.ID, &t.Slug, &t.Title, &t.Branch, &t.Base, &t.Worktree, &t.Status, &t.CreatedBy, &link, &pr, &t.Project, &t.ProjectPath); err != nil {
+		var pinned string
+		if err := rows.Scan(&t.ID, &t.Slug, &t.Title, &t.Branch, &t.Base, &t.Worktree, &t.Status, &t.CreatedBy, &link, &pr, &pinned, &t.Project, &t.ProjectPath); err != nil {
 			return nil, err
 		}
 		if link.Valid {
@@ -152,6 +164,7 @@ func (s *Service) query(ctx context.Context, where string, args ...any) ([]Task,
 		if pr.Valid {
 			t.PR = json.RawMessage(pr.String)
 		}
+		t.Shortcuts = shortcuts.Parse(pinned)
 		t.Artifacts = s.artifactsDir(t.Root())
 		list = append(list, t)
 	}
@@ -195,6 +208,24 @@ func (s *Service) setLink(ctx context.Context, n tree.Node, args json.RawMessage
 	return tree.Result{Message: msg}, err
 }
 
+func (s *Service) rename(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	var a struct{ Title string }
+	json.Unmarshal(args, &a)
+	title := strings.TrimSpace(a.Title)
+	if title == "" {
+		return tree.Result{}, errors.New("title is empty")
+	}
+	t, err := s.Lookup(ctx, n.Addr)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE tasks SET title = ? WHERE id = ?`, title, t.ID); err != nil {
+		return tree.Result{}, err
+	}
+	s.tree.Changed(t.parent())
+	return tree.Result{Message: fmt.Sprintf("%s renamed to %q", t.Addr(), title), Addr: t.Addr()}, nil
+}
+
 // subtree returns the task with slug and all its descendants.
 func (s *Service) subtree(ctx context.Context, slug string) ([]Task, error) {
 	return s.query(ctx, `WHERE t.slug = ? OR t.slug LIKE ? || '--%' ORDER BY t.slug`, slug, slug)
@@ -212,7 +243,7 @@ func (s *Service) get(ctx context.Context, a tree.Addr) (tree.Node, error) {
 	fields := map[string]any{
 		"slug": t.Slug, "branch": t.Branch, "base": t.Base, "status": t.Status, "worktree": t.Worktree,
 		"artifacts": t.Artifacts, "artifactFiles": files, "project": "project:" + t.Project, "parent": t.parent(),
-		"createdBy": t.CreatedBy, "link": t.Link, "pr": t.PR,
+		"createdBy": t.CreatedBy, "link": t.Link, "pr": t.PR, "shortcuts": t.Shortcuts,
 	}
 	if t.Status != "archived" {
 		if tree.Fresh(ctx) {
@@ -276,6 +307,21 @@ func (s *Service) createTask(ctx context.Context, n tree.Node, args json.RawMess
 		start = "origin/" + base
 	}
 	return s.create(ctx, newTask{project: n.Title, slug: slug, title: a.Title, branch: cmp.Or(a.Branch, slug), base: base, start: start, by: by})
+}
+
+func (s *Service) quickTask(ctx context.Context, _ tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
+	var a struct{ Title, Slug string }
+	json.Unmarshal(args, &a)
+	if err := projects.EnsureQuick(ctx, s.db, filepath.Join(s.o.Home, "scratch")); err != nil {
+		return tree.Result{}, err
+	}
+	s.tree.Changed("app")
+	n, err := s.tree.Get(ctx, by, "project:"+projects.Quick, 0)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	args, _ = json.Marshal(map[string]string{"title": cmp.Or(strings.TrimSpace(a.Title), "Quick session"), "slug": a.Slug})
+	return s.createTask(ctx, n, args, by)
 }
 
 func (s *Service) createSubtask(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {

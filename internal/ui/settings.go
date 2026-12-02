@@ -17,11 +17,37 @@ type StatusBar struct {
 }
 
 // Settings are the user's preferences: Defaults for new sessions (harness, model, effort, permissionMode),
-// Keys, the key bound to a window command when it differs from the built-in one, and the StatusBar layout.
+// Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
+// the task Shortcuts rules, the marketplace Sources, and the plugins Installed from them by name.
 type Settings struct {
-	Defaults  map[string]string `json:"defaults,omitempty"`
-	Keys      map[string]string `json:"keys,omitempty"`
-	StatusBar *StatusBar        `json:"statusBar,omitempty"`
+	Defaults  map[string]string    `json:"defaults,omitempty"`
+	Keys      map[string]string    `json:"keys,omitempty"`
+	StatusBar *StatusBar           `json:"statusBar,omitempty"`
+	Shortcuts *[]Shortcut          `json:"shortcuts,omitempty"`
+	Sources   []string             `json:"sources,omitempty"`
+	Installed map[string]Installed `json:"installed,omitempty"`
+}
+
+// Shortcut is a rule that shows a shortcut on every task or session whose fields match When.
+type Shortcut struct {
+	Label string `json:"label"`
+	On    string `json:"on"`
+	When  string `json:"when,omitempty"`
+	URL   string `json:"url,omitempty"`
+	Panel string `json:"panel,omitempty"`
+}
+
+// DefaultShortcuts are the rules used until the user sets their own.
+var DefaultShortcuts = []Shortcut{
+	{Label: "{link.label}", On: "task", When: "link", URL: "{link.url}"},
+	{Label: "PR #{pr.number}", On: "task", When: "pr", Panel: "pr"},
+}
+
+func (st Settings) shortcuts() []Shortcut {
+	if st.Shortcuts == nil {
+		return DefaultShortcuts
+	}
+	return *st.Shortcuts
 }
 
 func (s *Service) settingsActions() []tree.Action {
@@ -36,6 +62,13 @@ func (s *Service) settingsActions() []tree.Action {
 		{Name: "set-status-bar", Help: "Set the status bar segments shown on each side, in order; omit both sides to restore the default layout", When: when, Run: s.setStatusBar,
 			Args: json.RawMessage(`{"type":"object","properties":{
 				"left":{"type":"array","items":{"type":"string"}},"right":{"type":"array","items":{"type":"string"}}}}`)},
+		{Name: "set-shortcuts", Help: "Set the shortcut rules shown on tasks and sessions; omit shortcuts to restore the defaults", When: when, Run: s.setShortcuts,
+			Args: json.RawMessage(`{"type":"object","properties":{"shortcuts":{"type":"array","items":{"type":"object","required":["label","on"],"properties":{
+				"label":{"type":"string","description":"May use {field.path} templates"},
+				"on":{"enum":["task","session"]},
+				"when":{"type":"string","description":"field.path to be non-empty, or field.path~text to contain text"},
+				"url":{"type":"string","description":"Template such as {link.url}"},
+				"panel":{"type":"string","description":"Dock panel id, such as pr"}}}}}}`)},
 	}
 }
 
@@ -96,6 +129,28 @@ func (s *Service) setStatusBar(_ context.Context, _ tree.Node, args json.RawMess
 		return nil
 	})
 	return tree.Result{Message: "status bar updated"}, err
+}
+
+func (s *Service) setShortcuts(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	a, err := decode[struct{ Shortcuts *[]Shortcut }](args)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	if a.Shortcuts != nil {
+		for _, r := range *a.Shortcuts {
+			if r.Label == "" {
+				return tree.Result{}, errors.New("shortcut label is empty")
+			}
+			if r.URL == "" && r.Panel == "" {
+				return tree.Result{}, fmt.Errorf("shortcut %q needs a url or a panel", r.Label)
+			}
+		}
+	}
+	err = s.update(func(st *state) error {
+		st.Settings.Shortcuts = a.Shortcuts
+		return nil
+	})
+	return tree.Result{Message: "shortcuts updated"}, err
 }
 
 func orEmpty(ids *[]string) []string {

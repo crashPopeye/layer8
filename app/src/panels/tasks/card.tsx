@@ -1,15 +1,16 @@
 import { GitBranch, Play, Plus, Square, X } from "lucide-react";
 import { useState } from "react";
+import { ShortcutPills } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { newSession, openSession } from "@/dock/Dock";
 import { arm, useArmed, type Armed } from "@/lib/armed";
-import { useFocus } from "@/lib/focus";
 import { useClient, useNode } from "@/lib/react";
 import { openUrl } from "@/lib/tauri";
 import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { prOf } from "@/panels/pr/model";
-import { armedRows, stepRows, stepSessions, type Mark, type Step, type StepRow, type WorkflowField } from "./steps";
+import { armedRows, stepRows, type Mark, type Step, type StepRow, type WorkflowField } from "./steps";
 import { WorkflowMenu } from "./workflow-menu";
 import type { TreeItem } from "./tree";
 
@@ -36,25 +37,6 @@ const marks: Record<Mark, [string, string]> = {
 
 const money = (cost: unknown) => (Number(cost) > 0 ? `$${Number(cost).toFixed(2)}` : "");
 
-/** One session of the task: status, title, harness, model and cost. */
-export function SessionRow({ addr, task }: { addr: Addr; task: Addr }) {
-  const { node } = useNode(addr, 0);
-  const focus = useFocus();
-  const f = node?.fields ?? {};
-  return (
-    <button
-      onClick={() => openSession(addr, task)}
-      className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted", focus === addr && "bg-muted")}
-    >
-      <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", dots[String(f.status ?? "")])} />
-      <span className="truncate">{node?.title ?? addr}</span>
-      <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
-        {[f.harness, f.model, money(f.costUsd)].filter(Boolean).join(" · ")}
-      </span>
-    </button>
-  );
-}
-
 function SessionTag({ addr }: { addr: Addr }) {
   const cost = useNode(addr, 0).node?.fields?.costUsd;
   return <>{[addr.slice("session:".length), money(cost)].filter(Boolean).join(" ")}</>;
@@ -77,6 +59,35 @@ function StepLine({ row, task }: { row: StepRow; task: Addr }) {
         {row.fanout ? <span className={cn(row.fanout.errors.length > 0 && "text-bad")}>{`${row.fanout.done}/${row.fanout.total}`}</span> : session && <SessionTag addr={session} />}
       </span>
     </button>
+  );
+}
+
+/** The task's title; double-click to edit it, Enter renames, Escape cancels. */
+function Title({ title, canRename, onRename }: { title: string; canRename: boolean; onRename: (title: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft === null) {
+    return (
+      <span className="truncate font-medium" title={canRename ? "Double-click to rename" : undefined} onDoubleClick={() => canRename && setDraft(title)}>
+        {title}
+      </span>
+    );
+  }
+  return (
+    <Input
+      autoFocus
+      aria-label="Task title"
+      className="h-6 min-w-0 flex-1 px-1.5 font-medium"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => setDraft(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setDraft(null);
+        if (e.key !== "Enter") return;
+        const next = draft.trim();
+        if (next && next !== title) onRename(next);
+        setDraft(null);
+      }}
+    />
   );
 }
 
@@ -113,7 +124,7 @@ function ArmedWorkflow({ task, armed }: { task: Addr; armed: Armed }) {
   );
 }
 
-/** The focused task: its branch and PR, its workflow run step by step with each step's session, and its other sessions. */
+/** The focused task: its branch and PR, and its workflow run step by step with each step's session. */
 export function TaskCard({ item }: { item: TreeItem }) {
   const client = useClient();
   const task = item.addr;
@@ -129,17 +140,20 @@ export function TaskCard({ item }: { item: TreeItem }) {
     const [r] = await client.doOps([{ target: task, action, args }]);
     setError(r.ok ? null : (r.message ?? `${action} failed`));
   };
-  const fromSteps = wf ? stepSessions(wf, task) : new Set<Addr>();
-  const others = item.sessions.filter((s) => !fromSteps.has(s.addr));
 
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1.5 px-1.5">
-        <span className="truncate font-medium">{item.title}</span>
+        <Title title={item.title} canRename={can("rename")} onRename={(title) => run("rename", { title })} />
         {pr && (
           <button className="shrink-0 font-mono text-[11px] text-muted-foreground hover:text-foreground" title={`Open ${pr.url}`} onClick={() => openUrl(pr.url)}>
             #{pr.number}
           </button>
+        )}
+        {item.status !== "archived" && (
+          <Button variant="ghost" size="icon-xs" title="New session (⌘T)" className="ml-auto" onClick={() => newSession()}>
+            <Plus />
+          </Button>
         )}
       </div>
       {typeof f.branch === "string" && (
@@ -148,6 +162,9 @@ export function TaskCard({ item }: { item: TreeItem }) {
           <span className="truncate">{f.branch}</span>
         </div>
       )}
+      <div className="flex flex-wrap gap-1 px-1.5 empty:hidden">
+        <ShortcutPills addr={task} />
+      </div>
 
       {armed ? (
         <ArmedWorkflow task={task} armed={armed} />
@@ -189,18 +206,6 @@ export function TaskCard({ item }: { item: TreeItem }) {
         </p>
       )}
 
-      <div className="mt-1 flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
-        <span className="flex-1">{wf ? "Other sessions" : "Sessions"}</span>
-        {item.status !== "archived" && (
-          <Button variant="ghost" size="icon-xs" title="New session (⌘T)" onClick={() => newSession()}>
-            <Plus />
-          </Button>
-        )}
-      </div>
-      {others.map((s) => (
-        <SessionRow key={s.addr} addr={s.addr} task={task} />
-      ))}
-      {others.length === 0 && <p className="px-2 text-muted-foreground">{wf ? "None." : "No sessions yet."}</p>}
     </div>
   );
 }
