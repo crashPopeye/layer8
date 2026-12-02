@@ -3,13 +3,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { newSession, openSession } from "@/dock/Dock";
 import { arm, useArmed, type Armed } from "@/lib/armed";
-import { useFocus } from "@/lib/focus";
 import { useClient, useNode } from "@/lib/react";
 import { openUrl } from "@/lib/tauri";
 import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { prOf } from "@/panels/pr/model";
-import { armedRows, stepRows, stepSessions, type Mark, type Step, type StepRow, type WorkflowField } from "./steps";
+import { armedRows, stepRows, type Mark, type Step, type StepRow, type WorkflowField } from "./steps";
 import { WorkflowMenu } from "./workflow-menu";
 import type { TreeItem } from "./tree";
 
@@ -35,25 +34,6 @@ const marks: Record<Mark, [string, string]> = {
 };
 
 const money = (cost: unknown) => (Number(cost) > 0 ? `$${Number(cost).toFixed(2)}` : "");
-
-/** One session of the task: status, title, harness, model and cost. */
-export function SessionRow({ addr, task }: { addr: Addr; task: Addr }) {
-  const { node } = useNode(addr, 0);
-  const focus = useFocus();
-  const f = node?.fields ?? {};
-  return (
-    <button
-      onClick={() => openSession(addr, task)}
-      className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted", focus === addr && "bg-muted")}
-    >
-      <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", dots[String(f.status ?? "")])} />
-      <span className="truncate">{node?.title ?? addr}</span>
-      <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
-        {[f.harness, f.model, money(f.costUsd)].filter(Boolean).join(" · ")}
-      </span>
-    </button>
-  );
-}
 
 function SessionTag({ addr }: { addr: Addr }) {
   const cost = useNode(addr, 0).node?.fields?.costUsd;
@@ -113,7 +93,7 @@ function ArmedWorkflow({ task, armed }: { task: Addr; armed: Armed }) {
   );
 }
 
-/** The focused task: its branch and PR, its workflow run step by step with each step's session, and its other sessions. */
+/** The focused task: its branch and PR, and its workflow run step by step with each step's session. */
 export function TaskCard({ item }: { item: TreeItem }) {
   const client = useClient();
   const task = item.addr;
@@ -129,8 +109,6 @@ export function TaskCard({ item }: { item: TreeItem }) {
     const [r] = await client.doOps([{ target: task, action, args }]);
     setError(r.ok ? null : (r.message ?? `${action} failed`));
   };
-  const fromSteps = wf ? stepSessions(wf, task) : new Set<Addr>();
-  const others = item.sessions.filter((s) => !fromSteps.has(s.addr));
 
   return (
     <div className="flex flex-col gap-1">
@@ -140,6 +118,11 @@ export function TaskCard({ item }: { item: TreeItem }) {
           <button className="shrink-0 font-mono text-[11px] text-muted-foreground hover:text-foreground" title={`Open ${pr.url}`} onClick={() => openUrl(pr.url)}>
             #{pr.number}
           </button>
+        )}
+        {item.status !== "archived" && (
+          <Button variant="ghost" size="icon-xs" title="New session (⌘T)" className="ml-auto" onClick={() => newSession()}>
+            <Plus />
+          </Button>
         )}
       </div>
       {typeof f.branch === "string" && (
@@ -189,18 +172,6 @@ export function TaskCard({ item }: { item: TreeItem }) {
         </p>
       )}
 
-      <div className="mt-1 flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
-        <span className="flex-1">{wf ? "Other sessions" : "Sessions"}</span>
-        {item.status !== "archived" && (
-          <Button variant="ghost" size="icon-xs" title="New session (⌘T)" onClick={() => newSession()}>
-            <Plus />
-          </Button>
-        )}
-      </div>
-      {others.map((s) => (
-        <SessionRow key={s.addr} addr={s.addr} task={task} />
-      ))}
-      {others.length === 0 && <p className="px-2 text-muted-foreground">{wf ? "None." : "No sessions yet."}</p>}
     </div>
   );
 }

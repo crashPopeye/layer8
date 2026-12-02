@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { armedRows, stepRows, stepSessions, type Progress, type WorkflowField } from "./steps";
+import { armedRows, stepRows, type Progress, type WorkflowField } from "./steps";
 
 const T = "task:fix";
 
@@ -36,7 +36,6 @@ it("links each step to this task's session", () => {
   expect(rows.map((r) => r.session)).toEqual(["session:s0", "session:s1", undefined, undefined]);
   expect(rows[0]).toMatchObject({ skill: "layer8:research" });
   expect(rows[0].fanout).toBeUndefined();
-  expect(stepSessions(run("running", 1), T)).toEqual(new Set(["session:s0", "session:s1"]));
 });
 
 it("counts the finished tasks of a fan-out step and lists their errors", () => {
