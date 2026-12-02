@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Comment } from "@/comments/model";
 import { ClientProvider } from "@/lib/react";
-import type { Client, Node, Op } from "@/lib/types";
+import type { Client, L8Event, Node, Op } from "@/lib/types";
 import { Changes } from ".";
 import type { Diff } from "./model";
 
@@ -91,4 +91,32 @@ it("shows diff comments under their line and adds one from a line number", async
     action: "add-comment",
     args: { path: "main.go", side: "old", line: 2, lineEnd: 2, quote: "func old() {}", body: "Why remove it?" },
   });
+});
+
+it("reads the diff again only when the task's git state moves", async () => {
+  const listeners = new Set<(e: L8Event) => void>();
+  const fields: Record<string, unknown> = { status: "active", git: { head: "a1b2c3d", changed: 1 } };
+  const getJSON = vi.fn(async () => diff);
+  const client: Client = {
+    ...fakeClient([]),
+    getNode: async (addr) => ({ addr, kind: "task", title: "feat", fields: { ...fields }, children: [], actions: [] }),
+    getJSON: getJSON as Client["getJSON"],
+    subscribe: (l) => (listeners.add(l), () => listeners.delete(l)),
+  };
+  const touch = (f: Record<string, unknown>) => act(async () => (Object.assign(fields, f), listeners.forEach((l) => l({ type: "node", data: { addrs: ["task:feat"] } }))));
+  render(
+    <ClientProvider client={client}>
+      <Changes addr="task:feat" />
+    </ClientProvider>,
+  );
+  await screen.findAllByText("main.go");
+  await act(() => new Promise((r) => setTimeout(r, 0)));
+  const mounted = getJSON.mock.calls.length;
+
+  await touch({ status: "active", title: "renamed" });
+  await touch({ git: { head: "a1b2c3d", changed: 1 } });
+  expect(getJSON).toHaveBeenCalledTimes(mounted);
+
+  await touch({ git: { head: "e4f5a6b", changed: 0 } });
+  await waitFor(() => expect(getJSON).toHaveBeenCalledTimes(mounted + 1));
 });
