@@ -69,7 +69,7 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	gh := github.Register(t, db, &github.Client{API: cfg.GitHubAPI, HTTP: &http.Client{Timeout: 30 * time.Second}, Token: ghToken})
 	go gh.Poll(ctx, 90*time.Second)
 	cs := connections.Register(t, connections.Options{
-		Providers: connections.Providers(cfg, ghToken), Callback: cfg.URL() + "/oauth/callback",
+		Providers: []connections.Provider{connections.GitHub(cfg, ghToken)}, Callback: cfg.URL() + "/oauth/callback",
 		HTTP: &http.Client{Timeout: 30 * time.Second}, Vault: connections.Keychain{}, Open: openURL, UsedBy: uis.UsedBy,
 	})
 	wf := workflows.Register(t, db, workflows.Options{Dir: cfg.Path("workflows")})
@@ -92,7 +92,7 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 			"POST /api/restart":                 restart,
 			"/api/connections/{name}/{path...}": http.HandlerFunc(cs.ServeProxy),
 		},
-		Public: map[string]http.Handler{"GET /oauth/callback": http.HandlerFunc(cs.ServeCallback)},
+		Public: map[string]http.Handler{"GET /oauth/callback/{id}": http.HandlerFunc(cs.ServeCallback)},
 	})
 }
 

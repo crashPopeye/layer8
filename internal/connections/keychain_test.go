@@ -34,10 +34,10 @@ func (f fakeSecurity) read(name string) string {
 
 func TestKeychainSaveSendsBase64OnStdin(t *testing.T) {
 	f := newFakeSecurity(t, "", "", 0)
-	if err := (Keychain{}).Save("linear", []byte(`{"access":"lin_oauth_7c9"}`)); err != nil {
+	if err := (Keychain{}).Save("acme", []byte(`{"access":"lin_oauth_7c9"}`)); err != nil {
 		t.Fatal(err)
 	}
-	want := `add-generic-password -U -s dev.layer8.connections -a linear -l "layer8 linear" -w eyJhY2Nlc3MiOiJsaW5fb2F1dGhfN2M5In0=`
+	want := `add-generic-password -U -s dev.layer8.connections -a acme -l "layer8 acme" -w eyJhY2Nlc3MiOiJsaW5fb2F1dGhfN2M5In0=`
 	if got := f.read("stdin"); got != want {
 		t.Fatalf("stdin %q, want %q", got, want)
 	}
@@ -48,38 +48,38 @@ func TestKeychainSaveSendsBase64OnStdin(t *testing.T) {
 
 func TestKeychainLoadDecodes(t *testing.T) {
 	f := newFakeSecurity(t, "eyJhY2Nlc3MiOiJsaW5fb2F1dGhfN2M5In0=\n", "", 0)
-	got, err := (Keychain{}).Load("linear")
+	got, err := (Keychain{}).Load("acme")
 	if err != nil || string(got) != `{"access":"lin_oauth_7c9"}` {
 		t.Fatalf("load %q %v", got, err)
 	}
-	if cmd := f.read("stdin"); cmd != "find-generic-password -s dev.layer8.connections -a linear -w" {
+	if cmd := f.read("stdin"); cmd != "find-generic-password -s dev.layer8.connections -a acme -w" {
 		t.Fatalf("stdin %q", cmd)
 	}
 }
 
 func TestKeychainDelete(t *testing.T) {
 	f := newFakeSecurity(t, "", "password has been deleted.\n", 0)
-	if err := (Keychain{}).Delete("linear"); err != nil {
+	if err := (Keychain{}).Delete("acme"); err != nil {
 		t.Fatal(err)
 	}
-	if cmd := f.read("stdin"); cmd != "delete-generic-password -s dev.layer8.connections -a linear" {
+	if cmd := f.read("stdin"); cmd != "delete-generic-password -s dev.layer8.connections -a acme" {
 		t.Fatalf("stdin %q", cmd)
 	}
 }
 
 func TestKeychainNotFound(t *testing.T) {
 	newFakeSecurity(t, "", "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n", 44)
-	if _, err := (Keychain{}).Load("linear"); !errors.Is(err, ErrNoSecret) {
+	if _, err := (Keychain{}).Load("acme"); !errors.Is(err, ErrNoSecret) {
 		t.Fatalf("load err %v", err)
 	}
-	if err := (Keychain{}).Delete("linear"); !errors.Is(err, ErrNoSecret) {
+	if err := (Keychain{}).Delete("acme"); !errors.Is(err, ErrNoSecret) {
 		t.Fatalf("delete err %v", err)
 	}
 }
 
 func TestKeychainFailureCarriesStderr(t *testing.T) {
 	newFakeSecurity(t, "", "security: SecKeychainItemCreateFromContent: User interaction is not allowed.\n", 51)
-	err := (Keychain{}).Save("linear", []byte("x"))
+	err := (Keychain{}).Save("acme", []byte("x"))
 	if err == nil || !strings.Contains(err.Error(), "User interaction is not allowed") {
 		t.Fatalf("err %v", err)
 	}
