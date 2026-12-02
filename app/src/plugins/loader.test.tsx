@@ -1,4 +1,4 @@
-import { fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { panel } from "@/dock/registry";
 import { commands } from "@/lib/palette";
@@ -19,32 +19,36 @@ const sample = `export default function (sdk) {
   sdk.registerPanel({ id: "open-prs", title: "Open PRs", icon: "GitPullRequest", component: OpenPRs, defaultPosition: "right" });
   sdk.registerCommand({ id: "open-prs.show", title: "Show open PRs", run: () => sdk.openPanel("open-prs") });
 }`;
-const linear = `export default function (sdk) {
+const ACME = "6f1c2a9e-3b7d-4c55-9a40-2d8e7b1f0c11";
+const issues = (arg = "") => `export default function (sdk) {
   const h = sdk.React.createElement;
-  const linear = sdk.connection("linear");
+  const acme = sdk.connection(${arg});
   function Issues() {
-    const c = linear.use();
+    const c = acme.use();
     const [viewer, setViewer] = sdk.React.useState(null);
     sdk.React.useEffect(() => {
       if (c.state !== "connected") return;
-      linear.fetch("/graphql", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: "{ viewer { name assignedIssues(first: 20) { nodes { id title } } } }" }) })
+      acme.fetch("/graphql", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: "{ viewer { name issues { id title } } }" }) })
         .then((r) => r.json()).then((j) => setViewer(j.data.viewer));
     }, [c.state]);
     if (c.state !== "connected")
-      return h("button", { onClick: linear.connect }, c.state === "reconnect" ? "Reconnect Linear" : "Connect Linear");
+      return h("button", { onClick: acme.connect }, (c.state === "reconnect" ? "Reconnect " : "Connect ") + c.title + " at " + c.host);
     if (!viewer) return null;
-    return h("div", null, h("h2", null, "Linear · " + viewer.name), viewer.assignedIssues.nodes.map((i) => h("p", { key: i.id }, i.title)));
+    return h("div", null, h("h2", null, c.title + " · " + viewer.name), viewer.issues.map((i) => h("p", { key: i.id }, i.title)));
   }
-  sdk.registerPanel({ id: "linear", title: "Linear", component: Issues });
-  sdk.registerCommand({ id: "linear.show", title: "Show Linear", run: () => sdk.openPanel("linear") });
+  sdk.registerPanel({ id: "issues", title: "Issues", component: Issues });
+  sdk.registerCommand({ id: "issues.show", title: "Show issues", run: () => sdk.openPanel("issues") });
 }`;
 const loaded: Loaded[] = [];
 
-afterEach(() => loaded.splice(0).forEach((l) => l.dispose()));
+afterEach(() => {
+  cleanup();
+  loaded.splice(0).forEach((l) => l.dispose());
+});
 
-async function load(name: string, source: string, client = mockClient()) {
-  const l = await loadPlugin(name, source, client, importer);
+async function load(id: string, source: string, client = mockClient()) {
+  const l = await loadPlugin(id, id, source, client, importer);
   loaded.push(l);
   return l;
 }
@@ -71,65 +75,73 @@ function withConnection(state: string, fetch = vi.fn(async (_path: string, _init
     ...base,
     fetch,
     getNode: async (addr, depth) =>
-      addr === "connection:linear"
-        ? ({ addr, kind: "connection", title: "Linear", fields: { state, account: "ada@acme.dev" }, children: [], actions: [] } as Node)
+      addr === `connection:${ACME}`
+        ? ({ addr, kind: "connection", title: "Acme", fields: { state, title: "Acme", host: "acme.test" }, children: [], actions: [] } as Node)
         : base.getNode(addr, depth),
   };
   return { client, fetch };
 }
 
-it("loads a Linear plugin, which lists your issues through the Linear connection", async () => {
-  const issue = { id: "1", identifier: "ENG-482", title: "Rate-limit uploads", url: "https://linear.app/a/issue/ENG-482", state: { name: "Todo" } };
-  const { client, fetch } = withConnection(
-    "connected",
-    vi.fn(async (_path: string, _init?: RequestInit, _actor?: string) => Response.json({ data: { viewer: { name: "Ada", assignedIssues: { nodes: [issue] } } } })),
-  );
-  const l = await load("linear", linear, client);
-  expect([l.panels, l.commands, l.connections, l.error]).toEqual([["linear"], ["linear.show"], ["linear"], undefined]);
-  const def = panel("linear")!;
+it.each([["no argument", ""], ["a legacy name", `"whatever"`]])(
+  "loads a plugin that lists issues through its own connection, asked for with %s",
+  async (_, arg) => {
+    const { client, fetch } = withConnection(
+      "connected",
+      vi.fn(async (_path: string, _init?: RequestInit, _actor?: string) =>
+        Response.json({ data: { viewer: { name: "Ada", issues: [{ id: "1", title: "Rate-limit uploads" }] } } }),
+      ),
+    );
+    const l = await load(ACME, issues(arg), client);
+    expect([l.panels, l.commands, l.connections, l.error]).toEqual([["issues"], ["issues.show"], [ACME], undefined]);
+    const def = panel("issues")!;
 
-  render(
-    <ClientProvider client={client}>
-      <def.component />
-    </ClientProvider>,
-  );
-  expect(await screen.findByText("Rate-limit uploads")).toBeTruthy();
-  expect(screen.getByText("Linear · Ada")).toBeTruthy();
-  expect(fetch.mock.calls[0]).toEqual(["/api/connections/linear/graphql", expect.objectContaining({ method: "POST" }), "plugin:linear"]);
-});
+    render(
+      <ClientProvider client={client}>
+        <def.component />
+      </ClientProvider>,
+    );
+    expect(await screen.findByText("Rate-limit uploads")).toBeTruthy();
+    expect(screen.getByText("Acme · Ada")).toBeTruthy();
+    expect(fetch.mock.calls[0]).toEqual([`/api/connections/${ACME}/graphql`, expect.objectContaining({ method: "POST" }), `plugin:${ACME}`]);
+  },
+);
 
-it("offers to connect Linear when the connection is not signed in", async () => {
+it("offers to connect, naming the service and its host, when the connection is not signed in", async () => {
   const { client } = withConnection("reconnect");
-  const actors: (string | undefined)[] = [];
-  const spy = { ...client, doOps: (ops: Op[], actor?: string) => (actors.push(actor), Promise.resolve(ops.map((o) => ({ ok: true, addr: o.target })))) };
-  await load("linear", linear, spy);
-  const def = panel("linear")!;
+  const ops: [Op[], string | undefined][] = [];
+  const spy = { ...client, doOps: (o: Op[], actor?: string) => (ops.push([o, actor]), Promise.resolve(o.map((x) => ({ ok: true, addr: x.target })))) };
+  await load(ACME, issues(), spy);
+  const def = panel("issues")!;
   render(
     <ClientProvider client={spy}>
       <def.component />
     </ClientProvider>,
   );
-  fireEvent.click(await screen.findByText("Reconnect Linear"));
-  expect(actors).toEqual(["plugin:linear"]);
+  fireEvent.click(await screen.findByText("Reconnect Acme at acme.test"));
+  expect(ops).toEqual([[[{ target: `connection:${ACME}`, action: "connect" }], `plugin:${ACME}`]]);
 });
 
 it("rejects a connection call without a daemon", async () => {
   const source = `export default async (sdk) => {
-    const err = await sdk.connection("linear").fetch("/graphql").catch((e) => e.message);
+    const err = await sdk.connection().fetch("/graphql").catch((e) => e.message);
     if (err !== "connections need the daemon") throw new Error(String(err));
   }`;
   const l = await load("offline", source);
-  expect([l.connections, l.error]).toEqual([["linear"], undefined]);
+  expect([l.connections, l.error]).toEqual([["offline"], undefined]);
 });
 
-it("reports the connections a plugin declares", async () => {
+it("loads and reports a plugin by id, under its listing name", async () => {
   const doOps = vi.fn(async (ops: Op[]) => ops.map((o) => ({ ok: true, addr: o.target })));
-  const source = `export default (sdk) => { sdk.connection("linear"); sdk.connection("linear") }`;
+  const source = `export default (sdk) => {
+    sdk.connection(); sdk.connection("other");
+    sdk.registerCommand({ id: "who", title: sdk.id + " " + sdk.name, run: () => {} });
+  }`;
   const client = { ...mockClient(), raw: async () => new Blob([source]), doOps };
-  await syncPlugins(client, [{ name: "uses-linear", url: "/p", stamp: "1", status: "pending" }], false, importer);
+  await syncPlugins(client, [{ id: ACME, name: "acme", url: "/p", stamp: "1", status: "pending" }], false, importer);
   expect(doOps).toHaveBeenCalledWith([
-    { target: "ui:plugins", action: "report", args: { plugin: "uses-linear", error: undefined, panels: [], commands: [], connections: ["linear"] } },
+    { target: "ui:plugins", action: "report", args: { plugin: ACME, error: undefined, panels: [], commands: ["who"], connections: [ACME] } },
   ]);
+  expect(commands().find((c) => c.id === "who")).toMatchObject({ title: `${ACME} acme`, plugin: "acme" });
   await syncPlugins(client, [], false, importer);
 });
 

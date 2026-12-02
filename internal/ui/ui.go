@@ -28,6 +28,8 @@ type Options struct {
 	Publish func(event string, data any)
 	// Client fetches marketplace indexes and plugin files; defaults to one with a 10s timeout.
 	Client *http.Client
+	// Installed is called with every plugin installed from a source, keyed by id, after each install or uninstall.
+	Installed func(map[string]Installed)
 }
 
 // Service owns the ui kind and the files it persists.

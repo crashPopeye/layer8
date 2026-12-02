@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -21,12 +22,47 @@ const maxDownload = 1 << 20
 var (
 	githubSource = regexp.MustCompile(`^([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:@([A-Za-z0-9_./-]+))?$`)
 	listedName   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	listedID     = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
-// Installed records which source a plugin file came from and at what version.
+// Installed records which source a plugin came from, at what version, its listing name and the connection it declares.
 type Installed struct {
-	Source  string `json:"source"`
-	Version string `json:"version"`
+	Source     string      `json:"source"`
+	Version    string      `json:"version"`
+	Name       string      `json:"name,omitempty"`
+	Connection *Connection `json:"connection,omitempty"`
+}
+
+// Connection is the service a plugin's listing declares; layer8 signs the user in to it.
+type Connection struct {
+	Title string `json:"title"`
+	API   string `json:"api"`
+	OAuth struct {
+		ClientID     string `json:"clientId"`
+		AuthorizeURL string `json:"authorizeUrl"`
+		TokenURL     string `json:"tokenUrl"`
+		RevokeURL    string `json:"revokeUrl,omitempty"`
+		Scopes       string `json:"scopes,omitempty"`
+	} `json:"oauth"`
+}
+
+func (c *Connection) validate() error {
+	if c == nil {
+		return nil
+	}
+	if c.OAuth.ClientID == "" {
+		return errors.New("connection needs an oauth clientId")
+	}
+	urls := map[string]string{"api": c.API, "authorizeUrl": c.OAuth.AuthorizeURL, "tokenUrl": c.OAuth.TokenURL}
+	if c.OAuth.RevokeURL != "" {
+		urls["revokeUrl"] = c.OAuth.RevokeURL
+	}
+	for _, field := range slices.Sorted(maps.Keys(urls)) {
+		if u, err := url.Parse(urls[field]); err != nil || u.Scheme != "https" || u.Host == "" {
+			return fmt.Errorf("connection %s %q must be an https:// URL", field, urls[field])
+		}
+	}
+	return nil
 }
 
 type index struct {
@@ -37,10 +73,12 @@ type index struct {
 }
 
 type listing struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Version     string `json:"version"`
-	File        string `json:"file"`
+	ID          string      `json:"id"`
+	Connection  *Connection `json:"connection"`
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
+	Version     string      `json:"version"`
+	File        string      `json:"file"`
 }
 
 // indexURL maps a source, owner/repo[@ref] or an https URL, to the URL of its layer8-plugins.json.
@@ -115,12 +153,12 @@ func (s *Service) marketplaceFields(st state) map[string]any {
 		ix := s.index(src)
 		sources = append(sources, map[string]any{"source": src, "name": ix.Name, "error": errText(ix.err)})
 		for _, p := range ix.Plugins {
-			inst, ok := st.Settings.Installed[p.Name]
+			inst, ok := st.Settings.Installed[p.ID]
 			if !ok || inst.Source != src {
 				inst = Installed{}
 			}
 			plugins = append(plugins, map[string]any{
-				"source": src, "name": p.Name, "description": p.Description, "version": p.Version,
+				"source": src, "id": p.ID, "name": p.Name, "description": p.Description, "version": p.Version,
 				"installed": inst.Source != "", "installedVersion": inst.Version,
 			})
 		}
@@ -138,6 +176,7 @@ func errText(err error) string {
 func (s *Service) marketplaceActions() []tree.Action {
 	when := on("marketplace")
 	source := `"source":{"type":"string","description":"owner/repo[@ref] on GitHub, or the https:// URL of a layer8-plugins.json"}`
+	id := `"id":{"type":"string","description":"The plugin's id in its source's listing"}`
 	return []tree.Action{
 		{Name: "add-source", Help: "Add a plugin source after fetching its index once", When: when, Run: s.addSource,
 			Args: json.RawMessage(`{"type":"object","required":["source"],"properties":{` + source + `}}`)},
@@ -145,9 +184,9 @@ func (s *Service) marketplaceActions() []tree.Action {
 			Args: json.RawMessage(`{"type":"object","required":["source"],"properties":{` + source + `}}`)},
 		{Name: "refresh", Help: "Fetch every source's index again", When: when, Run: s.refresh},
 		{Name: "install", Help: "Install or update a plugin from a source into the plugins folder", When: when, Run: s.install,
-			Args: json.RawMessage(`{"type":"object","required":["source","name"],"properties":{` + source + `,"name":{"type":"string"}}}`)},
+			Args: json.RawMessage(`{"type":"object","required":["source","id"],"properties":{` + source + `,` + id + `}}`)},
 		{Name: "uninstall", Help: "Remove a plugin installed from a source", When: when, Run: s.uninstall,
-			Args: json.RawMessage(`{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}}`)},
+			Args: json.RawMessage(`{"type":"object","required":["id"],"properties":{` + id + `}}`)},
 	}
 }
 
@@ -207,7 +246,7 @@ func (s *Service) refresh(context.Context, tree.Node, json.RawMessage, tree.Acto
 }
 
 func (s *Service) install(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
-	a, err := decode[struct{ Source, Name string }](args)
+	a, err := decode[struct{ Source, ID string }](args)
 	if err != nil {
 		return tree.Result{}, err
 	}
@@ -215,13 +254,19 @@ func (s *Service) install(_ context.Context, _ tree.Node, args json.RawMessage, 
 	if ix.err != nil {
 		return tree.Result{}, ix.err
 	}
-	i := slices.IndexFunc(ix.Plugins, func(p listing) bool { return p.Name == a.Name })
+	i := slices.IndexFunc(ix.Plugins, func(p listing) bool { return p.ID == a.ID })
 	if i < 0 {
-		return tree.Result{}, fmt.Errorf("source %s lists no plugin %q", a.Source, a.Name)
+		return tree.Result{}, fmt.Errorf("source %s lists no plugin with id %q", a.Source, a.ID)
 	}
 	p := ix.Plugins[i]
+	if !listedID.MatchString(p.ID) {
+		return tree.Result{}, fmt.Errorf("plugin id %q must be a lowercase UUID", p.ID)
+	}
 	if !listedName.MatchString(p.Name) {
 		return tree.Result{}, fmt.Errorf("plugin name %q must be lowercase letters, digits and -", p.Name)
+	}
+	if err := p.Connection.validate(); err != nil {
+		return tree.Result{}, fmt.Errorf("plugin %s: %w", p.Name, err)
 	}
 	file, err := resolveFile(ix.url, p.File)
 	if err != nil {
@@ -231,26 +276,28 @@ func (s *Service) install(_ context.Context, _ tree.Node, args json.RawMessage, 
 	if err != nil {
 		return tree.Result{}, err
 	}
-	path := s.path("plugins", p.Name+".js")
-	err = s.update(func(st *state) error {
-		if _, ok := st.Settings.Installed[p.Name]; !ok {
-			if _, err := os.Stat(path); err == nil {
-				return fmt.Errorf("a plugin named %s that no source installed is already in the plugins folder", p.Name)
+	path := s.path("plugins", p.ID+".js")
+	err = s.updateInstalled(func(installed map[string]Installed) error {
+		if inst, ok := installed[p.ID]; ok && inst.Source != a.Source {
+			return fmt.Errorf("plugin %s is already installed from %s", p.ID, inst.Source)
+		} else if _, err := os.Stat(path); !ok && err == nil {
+			return fmt.Errorf("a plugin file %s.js that no source installed is already in the plugins folder", p.ID)
+		}
+		if legacy, ok := installed[p.Name]; ok && legacy.Source == a.Source {
+			if err := s.removePluginFile(p.Name); err != nil {
+				return err
 			}
+			delete(installed, p.Name)
 		}
 		if err := writeFile(path, data); err != nil {
 			return err
 		}
-		if st.Settings.Installed == nil {
-			st.Settings.Installed = map[string]Installed{}
-		}
-		st.Settings.Installed[p.Name] = Installed{Source: a.Source, Version: p.Version}
+		installed[p.ID] = Installed{Source: a.Source, Version: p.Version, Name: p.Name, Connection: p.Connection}
 		return nil
 	})
 	return tree.Result{Message: fmt.Sprintf("installed %s %s", p.Name, p.Version)}, err
 }
 
-// resolveFile resolves a listing's file against its index URL and requires the result to be https.
 func resolveFile(indexURL, file string) (string, error) {
 	base, err := url.Parse(indexURL)
 	if err != nil {
@@ -268,19 +315,52 @@ func resolveFile(indexURL, file string) (string, error) {
 }
 
 func (s *Service) uninstall(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
-	a, err := decode[struct{ Name string }](args)
+	a, err := decode[struct{ ID string }](args)
 	if err != nil {
 		return tree.Result{}, err
 	}
-	err = s.update(func(st *state) error {
-		if _, ok := st.Settings.Installed[a.Name]; !ok {
-			return fmt.Errorf("no plugin %q was installed from a source", a.Name)
+	err = s.updateInstalled(func(installed map[string]Installed) error {
+		if _, ok := installed[a.ID]; !ok {
+			return fmt.Errorf("no plugin %q was installed from a source", a.ID)
 		}
-		if err := os.Remove(s.path("plugins", a.Name+".js")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := s.removePluginFile(a.ID); err != nil {
 			return err
 		}
-		delete(st.Settings.Installed, a.Name)
+		delete(installed, a.ID)
 		return nil
 	})
-	return tree.Result{Message: "uninstalled " + a.Name}, err
+	return tree.Result{Message: "uninstalled " + a.ID}, err
+}
+
+func (s *Service) removePluginFile(stem string) error {
+	if err := os.Remove(s.path("plugins", stem+".js")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (s *Service) updateInstalled(change func(map[string]Installed) error) error {
+	var after map[string]Installed
+	err := s.update(func(st *state) error {
+		if st.Settings.Installed == nil {
+			st.Settings.Installed = map[string]Installed{}
+		}
+		if err := change(st.Settings.Installed); err != nil {
+			return err
+		}
+		after = maps.Clone(st.Settings.Installed)
+		return nil
+	})
+	if err == nil && s.o.Installed != nil {
+		s.o.Installed(after)
+	}
+	return err
+}
+
+// InstalledPlugins returns the plugins installed from sources, keyed by id.
+func (s *Service) InstalledPlugins() (map[string]Installed, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, err := s.load()
+	return st.Settings.Installed, err
 }

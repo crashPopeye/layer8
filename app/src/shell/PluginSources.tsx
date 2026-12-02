@@ -6,7 +6,7 @@ import { useAction, useNode } from "@/lib/react";
 import { toast } from "./Toasts";
 
 type Source = { source: string; name: string; error: string };
-type Listing = { source: string; name: string; description: string; version: string; installed: boolean; installedVersion: string };
+type Listing = { source: string; id: string; name: string; description: string; version: string; installed: boolean; installedVersion: string };
 
 /** Plugin sources and the plugins they offer, with install, update and remove. */
 export function PluginSources() {
@@ -57,19 +57,19 @@ export function PluginSources() {
           {fields.plugins
             ?.filter((p) => p.source === s.source)
             .map((p) => (
-              <div key={p.name} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border px-2 py-1.5">
+              <div key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-md border px-2 py-1.5">
                 <span className="truncate">
                   {p.name} <span className="text-muted-foreground">{p.version}</span>
                   {p.description && <span className="text-muted-foreground"> · {p.description}</span>}
                 </span>
                 <span className="flex gap-1">
                   {(!p.installed || p.installedVersion !== p.version) && (
-                    <Button size="xs" disabled={busy !== null} onClick={() => run("install", { source: p.source, name: p.name })}>
+                    <Button size="xs" disabled={busy !== null} onClick={() => run("install", { source: p.source, id: p.id })}>
                       {p.installed ? "Update" : "Install"}
                     </Button>
                   )}
                   {p.installed && (
-                    <Button size="xs" variant="ghost" disabled={busy !== null} onClick={() => run("uninstall", { name: p.name })}>
+                    <Button size="xs" variant="ghost" disabled={busy !== null} onClick={() => run("uninstall", { id: p.id })}>
                       Remove
                     </Button>
                   )}

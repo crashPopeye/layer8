@@ -6,6 +6,7 @@ import { loadPlugin, type Importer, type Loaded } from "./loader";
 
 /** One entry of the `plugins` field of ui:plugins. */
 export interface PluginEntry {
+  id: string;
   name: string;
   url: string;
   stamp: string;
@@ -19,21 +20,21 @@ const loaded = new Map<string, { stamp: string; plugin: Loaded }>();
 
 /** Loads the plugins that are new or changed (all of them when force is set), drops removed ones, and reports each load to the daemon. */
 export async function syncPlugins(client: Client, list: PluginEntry[], force = false, importer?: Importer) {
-  for (const [name, l] of loaded) {
-    if (list.some((p) => p.name === name)) continue;
+  for (const [id, l] of loaded) {
+    if (list.some((p) => p.id === id)) continue;
     l.plugin.dispose();
-    loaded.delete(name);
+    loaded.delete(id);
   }
   for (const p of list) {
-    if (!force && loaded.get(p.name)?.stamp === p.stamp) continue;
-    loaded.get(p.name)?.plugin.dispose();
+    if (!force && loaded.get(p.id)?.stamp === p.stamp) continue;
+    loaded.get(p.id)?.plugin.dispose();
     const plugin = await client.raw(p.url).then(
-      (blob) => blob.text().then((source) => loadPlugin(p.name, source, client, importer)),
+      (blob) => blob.text().then((source) => loadPlugin(p.id, p.name, source, client, importer)),
       (e: Error): Loaded => ({ panels: [], commands: [], connections: [], error: e.message, dispose: () => {} }),
     );
-    loaded.set(p.name, { stamp: p.stamp, plugin });
+    loaded.set(p.id, { stamp: p.stamp, plugin });
     const { panels, commands, connections, error } = plugin;
-    await client.doOps([{ target: "ui:plugins", action: "report", args: { plugin: p.name, error, panels, commands, connections } }]);
+    await client.doOps([{ target: "ui:plugins", action: "report", args: { plugin: p.id, error, panels, commands, connections } }]);
     if (error) toast("error", `Plugin ${p.name}: ${error}`);
   }
 }

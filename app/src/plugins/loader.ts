@@ -24,8 +24,14 @@ export interface Loaded {
 }
 
 /** Runs a plugin's default export with a fresh SDK, undoing whatever it registered when it throws. */
-export async function loadPlugin(name: string, source: string, client: Client, importer: Importer = importSource): Promise<Loaded> {
-  const box: Sandbox = createSandbox(name, client);
+export async function loadPlugin(
+  id: string,
+  name: string,
+  source: string,
+  client: Client,
+  importer: Importer = importSource,
+): Promise<Loaded> {
+  const box: Sandbox = createSandbox(id, name, client);
   try {
     const setup = (await importer(source)).default;
     if (typeof setup !== "function") throw new Error("the default export must be a function setup(sdk)");

@@ -60,16 +60,16 @@ describe("httpClient", () => {
   });
 
   it("fetches a raw response with the token and the actor, keeping the caller's headers", async () => {
-    const fetch = fakeFetch(409, { error: "not connected: linear" });
+    const fetch = fakeFetch(409, { error: "not connected: acme" });
     const init = { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer stolen" }, body: "{}" };
-    const res = await httpClient(info).fetch!("/api/connections/linear/graphql", init, "plugin:linear");
+    const res = await httpClient(info).fetch!("/api/connections/6f1c2a9e/graphql", init, "plugin:6f1c2a9e");
     expect(res.status).toBe(409);
     const [url, sent] = fetch.mock.calls[0];
-    expect(url).toBe("http://127.0.0.1:7979/api/connections/linear/graphql");
+    expect(url).toBe("http://127.0.0.1:7979/api/connections/6f1c2a9e/graphql");
     const h = sent!.headers as Headers;
     expect([h.get("Authorization"), h.get("X-Layer8-Actor"), h.get("Content-Type"), sent!.method]).toEqual([
       "Bearer s3cret",
-      "plugin:linear",
+      "plugin:6f1c2a9e",
       "application/json",
       "POST",
     ]);

@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -56,7 +58,10 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	if cfg.PluginDir != "" {
 		plugins = []string{cfg.PluginDir}
 	}
-	uis := ui.Register(t, ui.Options{Home: cfg.Home, Publish: hub.Publish})
+	var cs *connections.Service
+	uis := ui.Register(t, ui.Options{Home: cfg.Home, Publish: hub.Publish, Installed: func(m map[string]ui.Installed) {
+		cs.Sync(ctx, pluginProviders(m))
+	}})
 	go uis.Watch(ctx, time.Second)
 	ss := sessions.Register(t, db, ts, sessions.Options{
 		Harnesses: map[string]harness.Harness{"claude": claude.Harness{PluginDirs: plugins}, "codex": codex.Harness{}},
@@ -68,10 +73,15 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	ghToken := github.GHToken(cfg.GitHubToken)
 	gh := github.Register(t, db, &github.Client{API: cfg.GitHubAPI, HTTP: &http.Client{Timeout: 30 * time.Second}, Token: ghToken})
 	go gh.Poll(ctx, 90*time.Second)
-	cs := connections.Register(t, connections.Options{
+	cs = connections.Register(t, connections.Options{
 		Providers: []connections.Provider{connections.GitHub(cfg, ghToken)}, Callback: cfg.URL() + "/oauth/callback",
 		HTTP: &http.Client{Timeout: 30 * time.Second}, Vault: connections.Keychain{}, Open: openURL, UsedBy: uis.UsedBy,
 	})
+	if installed, err := uis.InstalledPlugins(); err != nil {
+		slog.Warn("plugin connections not loaded", "err", err)
+	} else {
+		cs.Sync(ctx, pluginProviders(installed))
+	}
 	wf := workflows.Register(t, db, workflows.Options{Dir: cfg.Path("workflows")})
 	go wf.Watch(ctx, 2*time.Second)
 	up := &update.Proxy{API: cfg.GitHubAPI, Repo: cfg.UpdateRepo, Base: cfg.URL(), HTTP: &http.Client{}, Token: ghToken}
@@ -94,6 +104,21 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 		},
 		Public: map[string]http.Handler{"GET /oauth/callback/{id}": http.HandlerFunc(cs.ServeCallback)},
 	})
+}
+
+func pluginProviders(installed map[string]ui.Installed) []connections.Provider {
+	var ps []connections.Provider
+	for _, id := range slices.Sorted(maps.Keys(installed)) {
+		c := installed[id].Connection
+		if c == nil {
+			continue
+		}
+		o := c.OAuth
+		ps = append(ps, connections.Provider{Name: id, Title: c.Title, API: c.API, OAuth: &connections.OAuth{
+			ClientID: o.ClientID, AuthorizeURL: o.AuthorizeURL, TokenURL: o.TokenURL, RevokeURL: o.RevokeURL, Scopes: o.Scopes,
+		}})
+	}
+	return ps
 }
 
 func openURL(ctx context.Context, url string) error {
