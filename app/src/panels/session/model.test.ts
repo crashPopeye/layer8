@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bareCommand, editDiff, isQueued, reduceAll, toolLabel, toolSummary, type SessionEvent } from "./model";
+import { bareCommand, editDiff, empty, isQueued, reduce, reduceAll, toolLabel, toolSummary, type SessionEvent } from "./model";
 
 const ev = (type: SessionEvent["type"], data: Record<string, unknown>, id?: number): SessionEvent => ({ id, type, data });
 const delta = (type: "text" | "thinking", text: string, parent?: string): SessionEvent => ({
@@ -68,6 +68,47 @@ describe("reduce", () => {
     const answered = reduceAll([delta("text", "cut"), ev("delivered", { id: "m2" }, 4), ev("result", { costUsd: 0.1 }, 5)], t);
     expect(answered.items.map((i) => isQueued(i, "running"))).toEqual([false, false, false, false]);
     expect(answered.items[2]).toMatchObject({ kind: "text", streaming: false });
+  });
+});
+
+describe("reduceAll", () => {
+  const mixed = (n: number): SessionEvent[] =>
+    Array.from({ length: n }, (_, i): SessionEvent => {
+      const id = i + 1;
+      switch (i % 5) {
+        case 0:
+          return ev("tool_use", { id: `t${id}`, name: "Task", input: {} }, id);
+        case 1:
+          return delta("text", "x", `t${id - 1}`);
+        case 2:
+          return ev("text", { text: "sub", parentToolUseId: `t${id - 2}` }, id);
+        case 3:
+          return ev("tool_result", { toolUseId: `t${id - 3}`, content: "ok" }, id);
+        default:
+          return delta("text", "y");
+      }
+    });
+
+  it("folds a batch to the same transcript as folding its events one by one", () => {
+    const deltas = Array.from({ length: 5000 }, (_, i) => delta("text", String(i % 10)));
+    const one = deltas.reduce(reduce, empty);
+    expect(reduceAll(deltas)).toEqual(one);
+    expect(reduceAll(mixed(500))).toEqual(mixed(500).reduce(reduce, empty));
+  });
+
+  it("never mutates the transcript it folds into, and returns it as is when nothing changes", () => {
+    const t = reduceAll(mixed(50));
+    const before = structuredClone(t);
+    reduceAll([...mixed(60).slice(50).map((e) => ({ ...e, id: e.id && e.id + 50 })), delta("text", "more", "t46")], t);
+    expect(t).toEqual(before);
+    expect(reduceAll([ev("text", { text: "old" }, 3)], t)).toBe(t);
+  });
+
+  it("folds 20 000 mixed events in linear time", () => {
+    const events = mixed(20_000);
+    const start = performance.now();
+    reduceAll(events);
+    expect(performance.now() - start).toBeLessThan(200);
   });
 });
 

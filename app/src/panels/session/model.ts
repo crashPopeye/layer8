@@ -48,97 +48,118 @@ export interface Transcript {
 
 export const empty: Transcript = { items: [], paths: {}, lastId: 0, partials: 0, commands: {} };
 
-function update(items: Item[], path: string[], fn: (list: Item[]) => Item[]): Item[] {
-  if (!path.length) return fn(items);
-  return items.map((it) =>
-    it.kind === "tool" && it.key === path[0] ? { ...it, children: update(it.children, path.slice(1), fn) } : it,
-  );
+const copy = (it: Item): Item => (it.kind === "tool" ? { ...it, children: [...it.children] } : { ...it });
+
+function lastIndex(list: Item[], pred: (it: Item) => boolean): number {
+  for (let i = list.length - 1; i >= 0; i--) if (pred(list[i])) return i;
+  return -1;
 }
 
-function listOf(t: Transcript, parent: unknown): string[] {
-  return typeof parent === "string" && parent in t.paths ? [...t.paths[parent], parent] : [];
+/** Folds a batch of events; each list, item and map the batch touches is copied once, so the input transcript is never mutated and is returned as is when nothing changed. */
+export function reduceAll(events: SessionEvent[], t: Transcript = empty): Transcript {
+  const d = { ...t };
+  const owned = new WeakSet<object>();
+  const own = <T extends object>(x: T, clone: (x: T) => T): T => {
+    if (owned.has(x)) return x;
+    const c = clone(x);
+    owned.add(c);
+    return c;
+  };
+  const fresh = <T extends Item>(it: T): T => (owned.add(it), it);
+  let changed = false;
+
+  const list = (path: string[]): Item[] => {
+    changed = true;
+    let l = (d.items = own(d.items, (x) => [...x]));
+    for (const id of path) {
+      const i = lastIndex(l, (it) => it.kind === "tool" && it.key === id);
+      if (i < 0) return [];
+      l = (l[i] = own(l[i], copy) as ToolItem).children;
+    }
+    return l;
+  };
+  const patch = (l: Item[], i: number, fields: object) => i >= 0 && (l[i] = Object.assign(own(l[i], copy), fields));
+  const patchLast = (l: Item[], match: (it: Item) => boolean, fields: object) => patch(l, lastIndex(l, match), fields);
+  const settle = (l: Item[]) => l.forEach((it, i) => (it.kind === "text" || it.kind === "thinking") && it.streaming && patch(l, i, { streaming: false }));
+
+  for (const e of events) {
+    if (e.id !== undefined) {
+      if (e.id <= d.lastId) continue;
+      d.lastId = e.id;
+      changed = true;
+    }
+    const data = e.data ?? {};
+    const parent = data.parentToolUseId;
+    const path = typeof parent === "string" && parent in d.paths ? [...d.paths[parent], parent] : [];
+    const key = e.id !== undefined ? `e${e.id}` : `p${d.partials}`;
+
+    switch (e.type) {
+      case "text":
+      case "thinking": {
+        const kind = e.type;
+        const text: string = data.text ?? "";
+        const l = list(path);
+        if (e.partial) {
+          d.partials++;
+          const last = l.at(-1);
+          if (last?.kind === kind && last.streaming) (l[l.length - 1] = own(last, copy) as typeof last).text += text;
+          else l.push(fresh({ kind, key, text, streaming: true }));
+          break;
+        }
+        const i = l.findIndex((it) => it.kind === kind && it.streaming);
+        if (i < 0) l.push(fresh({ kind, key, text }));
+        else l[i] = fresh({ kind, key: l[i].key, text });
+        break;
+      }
+      case "tool_use": {
+        if (e.partial) break;
+        const id = String(data.id ?? key);
+        list(path).push(fresh({ kind: "tool", key: id, name: data.name ?? "?", input: data.input ?? {}, children: [] }));
+        d.paths = own(d.paths, (x) => ({ ...x }));
+        d.paths[id] = path;
+        break;
+      }
+      case "tool_result": {
+        const id = String(data.toolUseId);
+        if (!(id in d.paths)) break;
+        const result = { text: resultText(data.content), isError: !!data.isError };
+        patchLast(list(d.paths[id]), (it) => it.kind === "tool" && it.key === id, { result });
+        break;
+      }
+      case "approval":
+        if (data.decision === "pending")
+          list([]).push(
+            fresh({ kind: "approval", key, id: data.approval, tool: data.tool, input: data.input, description: data.description, decision: "pending" }),
+          );
+        else patchLast(list([]), (it) => it.kind === "approval" && it.id === data.approval, { decision: data.decision, always: data.always });
+        break;
+      case "user":
+        list([]).push(fresh({ kind: "user", key, id: data.id, text: data.text ?? "", files: data.files, images: data.images, by: data.by }));
+        break;
+      case "system":
+        if (!Array.isArray(data.commands)) break;
+        d.commands = own(d.commands, (x) => ({ ...x }));
+        for (const c of data.commands) d.commands[c.name] = decodeEntities(c.description ?? "");
+        changed = true;
+        break;
+      case "delivered":
+        patchLast(list([]), (it) => it.kind === "user" && it.id === data.id, { delivered: true });
+        break;
+      case "result":
+      case "error": {
+        const l = list([]);
+        settle(l);
+        l.push(fresh(e.type === "result" ? { kind: "result", key, data } : { kind: "error", key, message: String(data.message ?? "error") }));
+      }
+    }
+  }
+  return changed ? d : t;
 }
 
 /** Folds one event into the transcript; stored events at or below lastId are skipped as already seen. */
-export function reduce(t: Transcript, e: SessionEvent): Transcript {
-  if (e.id !== undefined) {
-    if (e.id <= t.lastId) return t;
-    t = { ...t, lastId: e.id };
-  }
-  const d = e.data ?? {};
-  const path = listOf(t, d.parentToolUseId);
-  const key = e.id !== undefined ? `e${e.id}` : `p${t.partials}`;
-  const edit = (fn: (list: Item[]) => Item[], at = path) => ({ ...t, items: update(t.items, at, fn) });
-
-  switch (e.type) {
-    case "text":
-    case "thinking": {
-      const kind = e.type;
-      if (e.partial)
-        return {
-          ...edit((list) => {
-            const last = list.at(-1);
-            if (last?.kind === kind && last.streaming) return [...list.slice(0, -1), { ...last, text: last.text + (d.text ?? "") }];
-            return [...list, { kind, key, text: d.text ?? "", streaming: true }];
-          }),
-          partials: t.partials + 1,
-        };
-      return edit((list) => {
-        const i = list.findIndex((it) => it.kind === kind && it.streaming);
-        if (i < 0) return [...list, { kind, key, text: d.text ?? "" }];
-        return list.map((it, j) => (j === i ? { kind, key: it.key, text: d.text ?? "" } : it));
-      });
-    }
-    case "tool_use": {
-      if (e.partial) return t;
-      const id = String(d.id ?? key);
-      const next = edit((list) => [...list, { kind: "tool", key: id, name: d.name ?? "?", input: d.input ?? {}, children: [] }]);
-      return { ...next, paths: { ...t.paths, [id]: path } };
-    }
-    case "tool_result": {
-      const id = String(d.toolUseId);
-      if (!(id in t.paths)) return t;
-      const result = { text: resultText(d.content), isError: !!d.isError };
-      return edit((list) => list.map((it) => (it.kind === "tool" && it.key === id ? { ...it, result } : it)), t.paths[id]);
-    }
-    case "approval": {
-      if (d.decision === "pending")
-        return edit(
-          (list) => [
-            ...list,
-            { kind: "approval", key, id: d.approval, tool: d.tool, input: d.input, description: d.description, decision: "pending" },
-          ],
-          [],
-        );
-      return edit(
-        (list) =>
-          list.map((it) => (it.kind === "approval" && it.id === d.approval ? { ...it, decision: d.decision, always: d.always } : it)),
-        [],
-      );
-    }
-    case "user":
-      return edit((list) => [...list, { kind: "user", key, id: d.id, text: d.text ?? "", files: d.files, images: d.images, by: d.by }], []);
-    case "system":
-      if (!Array.isArray(d.commands)) return t;
-      return { ...t, commands: { ...t.commands, ...Object.fromEntries(d.commands.map((c: any) => [c.name, decodeEntities(c.description ?? "")])) } };
-    case "delivered":
-      return edit((list) => list.map((it) => (it.kind === "user" && it.id === d.id ? { ...it, delivered: true } : it)), []);
-    case "result":
-      return edit((list) => [...settle(list), { kind: "result", key, data: d }], []);
-    case "error":
-      return edit((list) => [...settle(list), { kind: "error", key, message: String(d.message ?? "error") }], []);
-  }
-  return t;
-}
+export const reduce = (t: Transcript, e: SessionEvent): Transcript => reduceAll([e], t);
 
 const decodeEntities = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-
-function settle(list: Item[]): Item[] {
-  return list.map((it) => ((it.kind === "text" || it.kind === "thinking") && it.streaming ? { ...it, streaming: false } : it));
-}
-
-/** Folds a list of events. */
-export const reduceAll = (events: SessionEvent[], t: Transcript = empty) => events.reduce(reduce, t);
 
 /** Whether a user message waits for the agent to take it in while the session is busy. */
 export function isQueued(item: Item, status: string): boolean {

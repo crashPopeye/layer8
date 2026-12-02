@@ -1,6 +1,6 @@
 import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
 import type { Client, L8Event } from "@/lib/types";
@@ -60,4 +60,32 @@ it("catches up on events a dropped stream missed when it reconnects", async () =
   act(() => listeners.forEach((l) => l({ type: "resync" })));
 
   await waitFor(() => expect(result.current.items.map((it) => it.kind)).toEqual(["user", "user", "text"]));
+});
+
+it("folds the live events of one animation frame in a single render", async () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
+  const listeners = new Set<(e: L8Event) => void>();
+  const client = {
+    getJSON: async () => ({ events: [] }),
+    subscribe: (l: (e: L8Event) => void) => (listeners.add(l), () => listeners.delete(l)),
+  } as unknown as Client;
+  const wrapper = ({ children }: { children: ReactNode }) => <ClientProvider client={client}>{children}</ClientProvider>;
+  let renders = 0;
+  const { result } = renderHook(() => (renders++, useTranscript("session:abcd1234")), { wrapper });
+  await waitFor(() => expect(listeners.size).toBe(1));
+  await act(async () => {});
+  const before = renders;
+
+  act(() => {
+    for (let i = 0; i < 100; i++)
+      listeners.forEach((l) => l({ type: "session", data: { session: "abcd1234", events: [{ type: "text", partial: true, data: { text: "x" } }] } } as L8Event));
+  });
+  expect(renders).toBe(before);
+  expect(frames).toHaveLength(1);
+
+  act(() => frames.shift()!(0));
+  expect(renders).toBe(before + 1);
+  expect(result.current.items).toMatchObject([{ kind: "text", text: "x".repeat(100), streaming: true }]);
+  vi.unstubAllGlobals();
 });
