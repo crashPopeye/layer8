@@ -1,5 +1,6 @@
 import { GitBranch, Play, Plus, Square, X } from "lucide-react";
 import { useState } from "react";
+import { ShortcutPills } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { newSession, openSession } from "@/dock/Dock";
@@ -161,6 +162,9 @@ export function TaskCard({ item }: { item: TreeItem }) {
           <span className="truncate">{f.branch}</span>
         </div>
       )}
+      <div className="flex flex-wrap gap-1 px-1.5 empty:hidden">
+        <ShortcutPills addr={task} />
+      </div>
 
       {armed ? (
         <ArmedWorkflow task={task} armed={armed} />

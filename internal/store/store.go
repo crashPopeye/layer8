@@ -122,6 +122,8 @@ var migrations = []string{
 	`ALTER TABLE sessions ADD COLUMN context_window INTEGER NOT NULL DEFAULT 0;
 	CREATE INDEX session_events_type_at ON session_events (type, at);`,
 	`ALTER TABLE workflow_runs ADD COLUMN past TEXT NOT NULL DEFAULT '[]';`,
+	`ALTER TABLE tasks ADD COLUMN shortcuts TEXT NOT NULL DEFAULT '[]';
+	ALTER TABLE sessions ADD COLUMN shortcuts TEXT NOT NULL DEFAULT '[]';`,
 }
 
 // Open opens the database at path and applies pending migrations.

@@ -1,5 +1,6 @@
 import type { StatusBarLayout } from "@/shell/statusbar/layout";
 import { useNode } from "./react";
+import type { Rule } from "./shortcuts";
 
 /** A window command reachable by a key; key is its built-in binding, written like `⌘⇧N`. */
 export interface Shortcut {
@@ -50,6 +51,7 @@ export interface UiSettings {
   defaults?: Record<string, string> | null;
   keys?: Record<string, string> | null;
   statusBar?: StatusBarLayout | null;
+  shortcuts?: Rule[];
 }
 
 /** The key of every shortcut, following the bindings saved in ui:settings. */

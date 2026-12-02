@@ -1,5 +1,6 @@
 import { Archive, ChevronDown, ChevronRight, FolderGit2, Plus, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
+import { ShortcutIcons } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -71,6 +72,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   const Chevron = open ? ChevronDown : ChevronRight;
   const selected = focus === item.addr;
   const expandable = item.children.length > 0 || item.sessions.length > 0;
+  const [hover, setHover] = useState(false);
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -78,6 +80,8 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           role="treeitem"
           aria-selected={selected}
           onClick={() => show(item.addr)}
+          onMouseEnter={() => setHover(true)}
+          onMouseLeave={() => setHover(false)}
           style={indent(depth)}
           className={cn(
             "group flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted",
@@ -113,7 +117,10 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
                 <Plus />
               </Button>
             ) : (
-              <TaskBadge item={item} status={status} open={open} />
+              <span className="flex items-center gap-1.5">
+                {hover && <ShortcutIcons addr={item.addr} go={() => show(item.addr)} />}
+                <TaskBadge item={item} status={status} open={open} />
+              </span>
             )}
           </span>
         </div>
@@ -127,6 +134,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
 
 function SessionRow({ session, task, depth }: { session: Summary; task: Addr; depth: number }) {
   const selected = useFocus() === session.addr;
+  const [hover, setHover] = useState(false);
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
@@ -134,12 +142,15 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
           role="treeitem"
           aria-selected={selected}
           onClick={() => show(session.addr, task)}
+          onMouseEnter={() => setHover(true)}
+          onMouseLeave={() => setHover(false)}
           style={indent(depth)}
           className={cn("flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted", selected && "bg-muted text-foreground")}
         >
           <span className="grid size-4 place-items-center">{dot(session.status)}</span>
           <span className="truncate text-muted-foreground">{session.title}</span>
-          <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
+          <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+            {hover && <ShortcutIcons addr={session.addr} go={() => show(session.addr, task)} />}
             {session.status === "waiting" ? <span className="text-wait">approve</span> : session.status}
           </span>
         </div>
