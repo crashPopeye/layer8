@@ -47,6 +47,12 @@ export function httpClient({ url, token }: DaemonInfo): Client {
       if (!res.ok) throw new Error((await res.text()).trim() || `${res.status} ${res.statusText}`);
       return res.blob();
     },
+    fetch(path, init, actor) {
+      const h = new Headers(init?.headers);
+      h.set("Authorization", headers.Authorization);
+      if (actor) h.set("X-Layer8-Actor", actor);
+      return fetch(base + path, { ...init, headers: h });
+    },
     socket: (path) => new WebSocket(`${base.replace(/^http/, "ws")}${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`),
     subscribe(listener) {
       listeners.add(listener);

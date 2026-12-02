@@ -10,6 +10,7 @@ import { SettingsPicker, type Model, type Settings } from "@/panels/session/sett
 import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
 import { ThemePanel } from "@/panels/theme";
+import { Connections } from "./Connections";
 import { ShortcutRules } from "./ShortcutRules";
 import { PluginSources } from "./PluginSources";
 import { StatusBarSettings } from "./statusbar/StatusBarSettings";
@@ -24,7 +25,7 @@ export function setSettingsOpen(next: boolean) {
   subscribers.forEach((s) => s());
 }
 
-const sections = ["Appearance", "Defaults", "Keyboard shortcuts", "Task shortcuts", "Status bar", "Plugins"] as const;
+const sections = ["Appearance", "Defaults", "Keyboard shortcuts", "Task shortcuts", "Status bar", "Plugins", "Connections"] as const;
 
 function useRun() {
   const client = useClient();
@@ -114,7 +115,7 @@ function Shortcuts() {
   );
 }
 
-/** The settings dialog: appearance, defaults for new sessions, keyboard shortcuts, task shortcuts, the status bar and plugin sources. */
+/** The settings dialog: appearance, defaults for new sessions, keyboard shortcuts, task shortcuts, the status bar, plugin sources and connections. */
 export function SettingsDialog() {
   const isOpen = useSyncExternalStore(
     (s) => {
@@ -128,7 +129,7 @@ export function SettingsDialog() {
     <Dialog open={isOpen} onOpenChange={setSettingsOpen}>
       <DialogContent className="h-[70vh] max-w-3xl grid-cols-[150px_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] p-0">
         <DialogTitle className="col-span-2 border-b px-5 py-3 text-[14px] font-medium">Settings</DialogTitle>
-        <DialogDescription className="sr-only">Appearance, defaults for new sessions, keyboard shortcuts, task shortcuts, the status bar and plugin sources.</DialogDescription>
+        <DialogDescription className="sr-only">Appearance, defaults for new sessions, keyboard shortcuts, task shortcuts, the status bar, plugin sources and connections.</DialogDescription>
         <nav className="grid content-start gap-0.5 border-r p-2 text-[12px]">
           {sections.map((s) => (
             <button
@@ -148,6 +149,7 @@ export function SettingsDialog() {
           {section === "Task shortcuts" && <ShortcutRules />}
           {section === "Status bar" && <StatusBarSettings />}
           {section === "Plugins" && <PluginSources />}
+          {section === "Connections" && <Connections />}
         </div>
       </DialogContent>
     </Dialog>

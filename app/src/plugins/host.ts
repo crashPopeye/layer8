@@ -29,11 +29,11 @@ export async function syncPlugins(client: Client, list: PluginEntry[], force = f
     loaded.get(p.name)?.plugin.dispose();
     const plugin = await client.raw(p.url).then(
       (blob) => blob.text().then((source) => loadPlugin(p.name, source, client, importer)),
-      (e: Error): Loaded => ({ panels: [], commands: [], error: e.message, dispose: () => {} }),
+      (e: Error): Loaded => ({ panels: [], commands: [], connections: [], error: e.message, dispose: () => {} }),
     );
     loaded.set(p.name, { stamp: p.stamp, plugin });
-    const { panels, commands, error } = plugin;
-    await client.doOps([{ target: "ui:plugins", action: "report", args: { plugin: p.name, error, panels, commands } }]);
+    const { panels, commands, connections, error } = plugin;
+    await client.doOps([{ target: "ui:plugins", action: "report", args: { plugin: p.name, error, panels, commands, connections } }]);
     if (error) toast("error", `Plugin ${p.name}: ${error}`);
   }
 }

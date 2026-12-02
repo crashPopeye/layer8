@@ -1,14 +1,14 @@
-/** Linear: lists your open Linear issues with your own API key, opens them, and starts a layer8 task from one. */
+/** Linear: lists your open Linear issues through the layer8 Linear connection, opens them, and starts a layer8 task from one. */
 export default function setup(sdk) {
   const { React, ui, icons } = sdk;
   const h = React.createElement;
-  const keyName = "layer8.linear.apiKey";
+  const linear = sdk.connection("linear");
   const issueFields = "id identifier title url branchName description state { name } team { name }";
 
-  async function gql(key, query, variables) {
-    const res = await fetch("https://api.linear.app/graphql", {
+  async function gql(query, variables) {
+    const res = await linear.fetch("/graphql", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: key },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ query, variables }),
     });
     const body = await res.json().catch(() => ({}));
@@ -16,14 +16,13 @@ export default function setup(sdk) {
     return body.data;
   }
 
-  const myIssues = (key) =>
+  const myIssues = () =>
     gql(
-      key,
       `{ viewer { name assignedIssues(first: 50, orderBy: updatedAt, filter: {state: {type: {nin: ["completed", "canceled"]}}}) { nodes { ${issueFields} } } } }`,
     ).then((d) => ({ viewer: d.viewer.name, issues: d.viewer.assignedIssues.nodes }));
 
-  const search = (key, term) =>
-    gql(key, `query($term: String!) { searchIssues(term: $term, first: 20) { nodes { ${issueFields} } } }`, { term }).then(
+  const search = (term) =>
+    gql(`query($term: String!) { searchIssues(term: $term, first: 20) { nodes { ${issueFields} } } }`, { term }).then(
       (d) => d.searchIssues.nodes,
     );
 
@@ -47,16 +46,14 @@ export default function setup(sdk) {
     sdk.notify(`Started ${task} from ${issue.identifier}`, "success");
   }
 
-  function Connect({ onKey }) {
-    const [key, setKey] = React.useState("");
+  function Connect({ state }) {
+    const connect = () => linear.connect().catch((e) => sdk.notify(e.message, "error"));
     return h(
-      "form",
-      { className: "flex flex-col gap-2 p-3", onSubmit: (e) => (e.preventDefault(), onKey(key.trim())) },
-      h("p", { className: "text-muted-foreground" }, "Paste a Linear personal API key (Linear → Settings → Security & access). It stays in this window."),
-      h("div", { className: "flex gap-2" },
-        h(ui.Input, { type: "password", value: key, placeholder: "lin_api_…", "aria-label": "Linear API key", onChange: (e) => setKey(e.target.value) }),
-        h(ui.Button, { type: "submit", size: "sm", disabled: !key.trim() }, "Connect"),
-      ),
+      "div",
+      { className: "flex flex-col items-start gap-2 p-3" },
+      h("p", { className: "text-muted-foreground" },
+        state === "connecting" ? "Finish signing in to Linear in your browser." : "Sign in to Linear once; layer8 keeps the credential."),
+      state !== "connecting" && h(ui.Button, { size: "sm", onClick: connect }, state === "reconnect" ? "Reconnect Linear" : "Connect Linear"),
     );
   }
 
@@ -73,7 +70,7 @@ export default function setup(sdk) {
   }
 
   function Linear() {
-    const [key, setKey] = React.useState(() => localStorage.getItem(keyName));
+    const { state, account } = linear.use();
     const [mine, setMine] = React.useState(null);
     const [hits, setHits] = React.useState(null);
     const [query, setQuery] = React.useState("");
@@ -83,27 +80,24 @@ export default function setup(sdk) {
     const project = chosen || projects[0]?.addr || "";
 
     React.useEffect(() => {
-      if (!key) return;
+      if (state !== "connected") return;
       setError(null);
-      myIssues(key).then(setMine, (e) => setError(e.message));
-    }, [key]);
+      myIssues().then(setMine, (e) => setError(e.message));
+    }, [state]);
 
-    const connect = (k) => (localStorage.setItem(keyName, k), setKey(k));
-    const forget = () => (localStorage.removeItem(keyName), setKey(null), setMine(null), setHits(null));
     const find = (e) => {
       e.preventDefault();
       if (!query.trim()) return setHits(null);
-      search(key, query.trim()).then(setHits, (err) => setError(err.message));
+      search(query.trim()).then(setHits, (err) => setError(err.message));
     };
 
-    if (!key) return h(Connect, { onKey: connect });
+    if (state !== "connected") return h(Connect, { state });
     const issues = hits ?? mine?.issues;
     return h(
       "div",
       { className: "flex h-full flex-col gap-2 overflow-auto p-3" },
       h("div", { className: "flex items-center gap-2 text-muted-foreground" },
-        h("span", { className: "truncate" }, mine ? `Linear · ${mine.viewer}` : "Linear"),
-        h(ui.Button, { variant: "ghost", size: "xs", className: "ml-auto", onClick: forget }, "Forget key"),
+        h("span", { className: "truncate" }, mine ? `Linear · ${mine.viewer}` : account ? `Linear · ${account}` : "Linear"),
       ),
       error && h("p", { className: "text-bad" }, error),
       h("label", { className: "grid gap-1 text-[12px] text-muted-foreground" }, "Start tasks in",
