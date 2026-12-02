@@ -1,6 +1,7 @@
 import { GitBranch, Play, Plus, Square, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { newSession, openSession } from "@/dock/Dock";
 import { arm, useArmed, type Armed } from "@/lib/armed";
 import { useClient, useNode } from "@/lib/react";
@@ -60,6 +61,35 @@ function StepLine({ row, task }: { row: StepRow; task: Addr }) {
   );
 }
 
+/** The task's title; double-click to edit it, Enter renames, Escape cancels. */
+function Title({ title, canRename, onRename }: { title: string; canRename: boolean; onRename: (title: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  if (draft === null) {
+    return (
+      <span className="truncate font-medium" title={canRename ? "Double-click to rename" : undefined} onDoubleClick={() => canRename && setDraft(title)}>
+        {title}
+      </span>
+    );
+  }
+  return (
+    <Input
+      autoFocus
+      aria-label="Task title"
+      className="h-6 min-w-0 flex-1 px-1.5 font-medium"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => setDraft(null)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setDraft(null);
+        if (e.key !== "Enter") return;
+        const next = draft.trim();
+        if (next && next !== title) onRename(next);
+        setDraft(null);
+      }}
+    />
+  );
+}
+
 function AutopilotSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
   return (
     <Button
@@ -113,7 +143,7 @@ export function TaskCard({ item }: { item: TreeItem }) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1.5 px-1.5">
-        <span className="truncate font-medium">{item.title}</span>
+        <Title title={item.title} canRename={can("rename")} onRename={(title) => run("rename", { title })} />
         {pr && (
           <button className="shrink-0 font-mono text-[11px] text-muted-foreground hover:text-foreground" title={`Open ${pr.url}`} onClick={() => openUrl(pr.url)}>
             #{pr.number}

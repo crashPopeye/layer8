@@ -33,6 +33,11 @@ const actions: Record<string, Action> = {
     name: "archive",
     help: "Archive the task and its sub-tasks, removing their worktrees and keeping branches and artifacts",
   },
+  rename: {
+    name: "rename",
+    help: "Change the task's title; its slug, branch and worktree stay",
+    args: schema(["title"], { title: { type: "string", minLength: 1 } }),
+  },
   open: {
     name: "open",
     help: "Open the worktree in the terminal, the editor or Finder",
@@ -87,8 +92,8 @@ const runActions: Record<Run["status"], string[]> = {
 };
 
 const taskActions: Record<string, string[]> = {
-  active: ["create-subtask", "done", "archive", "open"],
-  done: ["reopen", "archive", "open"],
+  active: ["create-subtask", "done", "archive", "open", "rename"],
+  done: ["reopen", "archive", "open", "rename"],
   archived: ["reopen"],
 };
 
@@ -304,6 +309,12 @@ export function mockClient(seed: Op[] = []): Client {
         const archived = subtree.map((s) => ({ addr: addrOf(s.slug), status: s.status }));
         subtree.forEach((s) => (s.status = "archived"));
         return { ...ok(`archived ${subtree.length} task(s); branches and artifacts kept`), data: { archived } };
+      }
+      case "rename": {
+        const title = String(args.title ?? "").trim();
+        if (!title) return { ok: false, addr: n.addr, message: "title is empty" };
+        t!.title = title;
+        return ok(`${n.addr} renamed to "${title}"`);
       }
       case "open":
         return ok(`opened ${n.fields!.worktree} in ${args.target}`);

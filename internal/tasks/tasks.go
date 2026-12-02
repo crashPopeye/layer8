@@ -99,6 +99,8 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 			{Name: "archive", Help: "Archive the task and its sub-tasks, removing their worktrees and keeping branches and artifacts", When: statusIn("active", "done"), Run: s.archive},
 			{Name: "open", Help: "Open the worktree in the terminal, the editor or Finder", When: statusIn("active", "done"), Run: s.open,
 				Args: json.RawMessage(`{"type":"object","required":["target"],"properties":{"target":{"enum":["terminal","editor","finder"]}}}`)},
+			{Name: "rename", Help: "Change the task's title; its slug, branch and worktree stay", When: statusIn("active", "done"), Run: s.rename,
+				Args: json.RawMessage(`{"type":"object","required":["title"],"properties":{"title":{"type":"string","minLength":1}}}`)},
 			{Name: "set-link", Help: "Link the task to a URL outside layer8, such as an issue; an empty url clears it", When: statusIn("active", "done"), Run: s.setLink,
 				Args: json.RawMessage(`{"type":"object","properties":{
 					"url":{"type":"string"},
@@ -193,6 +195,24 @@ func (s *Service) setLink(ctx context.Context, n tree.Node, args json.RawMessage
 	}
 	_, err := s.db.ExecContext(ctx, `UPDATE tasks SET link = ? WHERE slug = ?`, value, n.Fields["slug"])
 	return tree.Result{Message: msg}, err
+}
+
+func (s *Service) rename(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	var a struct{ Title string }
+	json.Unmarshal(args, &a)
+	title := strings.TrimSpace(a.Title)
+	if title == "" {
+		return tree.Result{}, errors.New("title is empty")
+	}
+	t, err := s.Lookup(ctx, n.Addr)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE tasks SET title = ? WHERE id = ?`, title, t.ID); err != nil {
+		return tree.Result{}, err
+	}
+	s.tree.Changed(t.parent())
+	return tree.Result{Message: fmt.Sprintf("%s renamed to %q", t.Addr(), title), Addr: t.Addr()}, nil
 }
 
 // subtree returns the task with slug and all its descendants.

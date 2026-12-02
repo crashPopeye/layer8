@@ -75,3 +75,19 @@ it("opens a done step's session, leaving the task's other sessions to the tree",
   expect(side).not.toBe(implement);
   expect(screen.queryByText("Side quest")).toBeNull();
 });
+
+it("renames the task from its title: Enter sends rename, Escape cancels", async () => {
+  const { doOps } = await show();
+  const title = screen.getByText("Fix login");
+  await waitFor(() => expect(title.getAttribute("title")).toBe("Double-click to rename"));
+
+  fireEvent.doubleClick(title);
+  fireEvent.change(screen.getByLabelText("Task title"), { target: { value: "Faster boot" } });
+  fireEvent.keyDown(screen.getByLabelText("Task title"), { key: "Escape" });
+  expect(doOps).not.toHaveBeenCalled();
+
+  fireEvent.doubleClick(screen.getByText("Fix login"));
+  fireEvent.change(screen.getByLabelText("Task title"), { target: { value: "  Faster boot " } });
+  fireEvent.keyDown(screen.getByLabelText("Task title"), { key: "Enter" });
+  await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: T, action: "rename", args: { title: "Faster boot" } }]));
+});
