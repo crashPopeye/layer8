@@ -215,6 +215,9 @@ func (s *Service) get(ctx context.Context, a tree.Addr) (tree.Node, error) {
 		"createdBy": t.CreatedBy, "link": t.Link, "pr": t.PR,
 	}
 	if t.Status != "archived" {
+		if tree.Fresh(ctx) {
+			gitx.Forget(t.Worktree)
+		}
 		if st, err := gitx.StatusOf(ctx, t.Worktree); err == nil {
 			fields["git"] = st
 		}

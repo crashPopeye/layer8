@@ -193,7 +193,15 @@ func Compute(ctx context.Context, dir, base string, mode Mode) (Diff, error) {
 
 // Summarize counts the worktree's changes against its base, committed or not.
 func Summarize(ctx context.Context, dir, base string) (Stats, error) {
-	mb, err := MergeBase(ctx, dir, base)
+	refs, err := baseRefs(ctx, dir, base)
+	if err != nil {
+		return Stats{}, err
+	}
+	return summarize(ctx, dir, refs)
+}
+
+func summarize(ctx context.Context, dir string, refs []string) (Stats, error) {
+	mb, err := mergeBase(ctx, dir, refs)
 	if err != nil {
 		return Stats{}, err
 	}
@@ -256,11 +264,36 @@ func snapshot(ctx context.Context, dir string) (env []string, cleanup func(), er
 	return env, cleanup, nil
 }
 
+// State is a worktree's changes against its base and how far it has diverged from it.
+type State struct {
+	Stats
+	Ahead, Behind int
+}
+
+// Probe reads the worktree's State against base, resolving the base refs once.
+func Probe(ctx context.Context, dir, base string) (State, error) {
+	refs, err := baseRefs(ctx, dir, base)
+	if err != nil {
+		return State{}, err
+	}
+	stats, err := summarize(ctx, dir, refs)
+	if err != nil {
+		return State{}, err
+	}
+	ahead, behind, err := aheadBehind(ctx, dir, refs)
+	return State{stats, ahead, behind}, err
+}
+
 // baseRefs returns base and origin/base, keeping those that exist.
 func baseRefs(ctx context.Context, dir, base string) ([]string, error) {
+	local, remote := "refs/heads/"+base, "refs/remotes/origin/"+base
+	out, err := gitx.Run(ctx, dir, "for-each-ref", "--format=%(refname)", local, remote)
+	if err != nil {
+		return nil, err
+	}
 	var refs []string
-	for _, ref := range []string{base, "origin/" + base} {
-		if gitx.RefExists(ctx, dir, ref) {
+	for ref := range strings.Lines(out) {
+		if ref = strings.TrimSpace(ref); ref == local || ref == remote {
 			refs = append(refs, ref)
 		}
 	}
@@ -276,6 +309,10 @@ func MergeBase(ctx context.Context, dir, base string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return mergeBase(ctx, dir, refs)
+}
+
+func mergeBase(ctx context.Context, dir string, refs []string) (string, error) {
 	return gitx.Run(ctx, dir, append([]string{"merge-base", "HEAD"}, refs...)...)
 }
 
@@ -285,6 +322,10 @@ func AheadBehind(ctx context.Context, dir, base string) (ahead, behind int, err 
 	if err != nil {
 		return 0, 0, err
 	}
+	return aheadBehind(ctx, dir, refs)
+}
+
+func aheadBehind(ctx context.Context, dir string, refs []string) (ahead, behind int, err error) {
 	count := func(args ...string) int {
 		out, e := gitx.Run(ctx, dir, append([]string{"rev-list", "--count"}, args...)...)
 		n, _ := strconv.Atoi(out)

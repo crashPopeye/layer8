@@ -35,17 +35,26 @@ var LoginPath = sync.OnceValue(func() string {
 })
 
 // Command returns a command for name found on the login-shell PATH, which it also gets in its environment.
-func Command(ctx context.Context, name string, args ...string) *exec.Cmd {
-	path := LoginPath()
+var bins sync.Map
+
+func lookPath(name string) string {
+	if bin, ok := bins.Load(name); ok {
+		return bin.(string)
+	}
 	bin := name
-	for _, dir := range filepath.SplitList(path) {
+	for _, dir := range filepath.SplitList(LoginPath()) {
 		if p, err := exec.LookPath(filepath.Join(dir, name)); dir != "" && err == nil {
 			bin = p
 			break
 		}
 	}
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = append(os.Environ(), "PATH="+path)
+	bins.Store(name, bin)
+	return bin
+}
+
+func Command(ctx context.Context, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, lookPath(name), args...)
+	cmd.Env = append(os.Environ(), "PATH="+LoginPath())
 	return cmd
 }
 
@@ -126,7 +135,12 @@ type Status struct {
 }
 
 // StatusOf reads the Status of the worktree at dir.
+// StatusOf reads the branch, head and change count of the worktree at dir, memoized for memoTTL.
 func StatusOf(ctx context.Context, dir string) (Status, error) {
+	return Memo(dir, "status", func() (Status, error) { return status(context.WithoutCancel(ctx), dir) })
+}
+
+func status(ctx context.Context, dir string) (Status, error) {
 	out, err := Run(ctx, dir, "status", "--porcelain=v2", "--branch")
 	if err != nil {
 		return Status{}, err
