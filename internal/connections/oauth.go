@@ -71,7 +71,7 @@ func (s *Service) ServeCallback(w http.ResponseWriter, r *http.Request) {
 	c := s.find(r.PathValue("id"))
 	f := s.claim(c, q.Get("state"))
 	if f == nil {
-		page(w, http.StatusBadRequest, "This sign-in link is unknown or expired. Start again from layer8.")
+		page(w, http.StatusBadRequest, notice{"Sign-in link expired", "This sign-in link is unknown or expired. Start again from layer8."})
 		return
 	}
 	g, err := s.complete(r.Context(), c, f, q)
@@ -84,14 +84,14 @@ func (s *Service) ServeCallback(w http.ResponseWriter, r *http.Request) {
 	c.mu.Unlock()
 	s.tree.Changed(tree.Addr("connection:"+c.Name), "connections")
 	if err != nil {
-		page(w, http.StatusBadRequest, fmt.Sprintf("%s: %v. Start again from layer8.", c.Title, err))
+		page(w, http.StatusBadRequest, notice{"Couldn't connect to " + c.Title, fmt.Sprintf("%v. Start again from layer8.", err)})
 		return
 	}
 	as := ""
 	if g.Account != "" {
 		as = " as " + g.Account
 	}
-	page(w, http.StatusOK, fmt.Sprintf("Connected to %s%s. You can close this tab.", c.Title, as))
+	page(w, http.StatusOK, notice{"Connected to " + c.Title + as, "Plugins can now use your " + c.Title + " account. You can head back to layer8."})
 }
 
 // claim takes c's pending flow when state matches it and it has not expired.
@@ -247,11 +247,35 @@ func (s *Service) revoke(ctx context.Context, c *conn, token string) bool {
 	return resp.StatusCode/100 == 2
 }
 
-var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html><meta charset="utf-8"><title>layer8</title>
-<body style="font:16px -apple-system,system-ui,sans-serif;margin:4em auto;max-width:32em"><p>{{.}}</p></body>`))
+// notice is what the callback page tells the user: a headline and the detail under it.
+type notice struct {
+	Title, Detail string
+}
 
-func page(w http.ResponseWriter, code int, msg string) {
+var pageTmpl = template.Must(template.New("page").Parse(`<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}} · layer8</title>
+<style>
+:root{color-scheme:dark;--bg:#111113;--fg:#ededef;--card:#18181b;--border:#2a2a2f;--muted:#9a9aa2;--primary:#f9c1ce;--on-primary:#7d133a}
+@media (prefers-color-scheme:light){:root{color-scheme:light;--bg:#fff;--fg:#141416;--card:#f7f7f8;--border:#e4e4e7;--muted:#6b6b73;--primary:#7d133a;--on-primary:#fff}}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font:15px/1.5 ui-sans-serif,-apple-system,"Inter",system-ui,sans-serif}
+main{width:min(26rem,calc(100vw - 3rem));padding:2rem;border:1px solid var(--border);border-radius:.875rem;background:var(--card)}
+.brand{display:flex;align-items:center;gap:.5rem;margin:0 0 1.5rem;font:600 13px ui-monospace,"JetBrains Mono","SF Mono",monospace;color:var(--muted)}
+h1{margin:0 0 .5rem;font-size:1.25rem;font-weight:600}
+p{margin:0;color:var(--muted)}
+a{display:inline-block;margin-top:1.5rem;padding:.5rem 1rem;border-radius:.5rem;background:var(--primary);color:var(--on-primary);font-weight:600;text-decoration:none}
+a:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+</style>
+<main>
+<p class="brand"><svg width="28" height="28" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect x="100" y="100" width="824" height="824" rx="185" fill="#7d133a"/><g transform="translate(384.5 265) scale(2.548)"><rect width="100" height="89" rx="18" fill="#f9c1ce"/><rect x="21" y="89" width="7" height="16" fill="#fff"/><rect x="72" y="89" width="7" height="16" fill="#fff"/><rect y="105" width="100" height="89" rx="18" fill="#f9c1ce"/></g></svg>layer8</p>
+<h1>{{.Title}}</h1>
+<p>{{.Detail}}</p>
+<a href="layer8://" onclick="setTimeout(()=>window.close(),300)">Back to layer8</a>
+</main>
+</html>`))
+
+func page(w http.ResponseWriter, code int, n notice) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
-	pageTmpl.Execute(w, msg)
+	pageTmpl.Execute(w, n)
 }

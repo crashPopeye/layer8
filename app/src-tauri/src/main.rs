@@ -178,14 +178,20 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("failed to build layer8")
-        .run(|app, event| {
-            if let RunEvent::Reopen { .. } = event {
-                if let Some(window) = app.get_webview_window("main") {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
-            }
+        .run(|app, event| match event {
+            RunEvent::Reopen { .. } => show_main(app),
+            #[cfg(target_os = "macos")]
+            RunEvent::Opened { .. } => show_main(app),
+            _ => {}
         });
+}
+
+/// Brings the main window back, as when the dock icon or a layer8:// link reopens the app.
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 #[cfg(test)]
