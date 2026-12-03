@@ -7,11 +7,11 @@ import { useClient, useNode } from "@/lib/react";
 import type { Addr, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Composer } from "./composer";
-import { bareCommand, empty, isQueued, reduceAll, type SessionEvent, type Transcript } from "./model";
+import { bareCommand, empty, fold, isQueued, reduceAll, type SessionEvent, type Transcript } from "./model";
 import { openSession } from "@/dock/Dock";
 import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
-import { ItemView, type Answer } from "./transcript";
+import { ItemView, Work, type Answer } from "./transcript";
 
 const page = 5000;
 const window0 = 200;
@@ -244,7 +244,10 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
               Show {Math.min(window0, t.items.length - shown)} earlier
             </Button>
           )}
-          {items.map((it) => (
+          {fold(items, pending).map((it) =>
+            it.kind === "work" ? (
+              <Work key={it.key} item={it} answer={answer} pending={pending} />
+            ) : (
             <ItemView
               key={it.key}
               item={it}
@@ -255,7 +258,8 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
               about={it.kind === "user" ? t.commands[bareCommand(it.text) ?? ""] : undefined}
               openLauncher={openLauncher}
             />
-          ))}
+            ),
+          )}
           {t.items.length === 0 && <p className="text-muted-foreground">No messages yet.</p>}
           {node.fields?.error ? <p className="my-2 text-bad">{String(node.fields.error)}</p> : null}
         </div>

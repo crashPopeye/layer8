@@ -234,3 +234,40 @@ export function editDiff(name: string, input: any): { lines: DiffLine[]; added: 
     deleted: lines.filter((l) => l.kind === "del").length,
   };
 }
+
+/** An agent turn's work folded into one row: everything between a user message and the agent's reply. */
+export interface WorkItem {
+  kind: "work";
+  key: string;
+  items: Item[];
+  done: boolean;
+  ms?: number;
+}
+
+const shows = (it: Item, pending: Set<number>) =>
+  it.kind === "user" ||
+  it.kind === "error" ||
+  (it.kind === "approval" && pending.has(it.id)) ||
+  (it.kind === "result" && !!it.data.isError);
+
+/** The transcript as a conversation: user messages, each turn's closing reply and anything waiting on the user stay; the rest folds into a WorkItem. */
+export function fold(items: Item[], pending: Set<number>): (Item | WorkItem)[] {
+  const rows: (Item | WorkItem)[] = [];
+  for (let start = 0; start < items.length; ) {
+    const next = items.findIndex((it, i) => i > start && it.kind === "user");
+    const turn = items.slice(start, next < 0 ? items.length : next);
+    const reply = lastIndex(turn, (it) => it.kind !== "text" && it.kind !== "result") + 1;
+    const visible = (it: Item, i: number) => shows(it, pending) || (i >= reply && it.kind === "text");
+    const work = turn.filter((it, i) => !visible(it, i));
+    const results = work.filter((it) => it.kind === "result");
+    turn.forEach((it, i) => {
+      if (visible(it, i)) rows.push(it);
+      else if (it === work[0] && results.length < work.length) {
+        const ms = results.reduce((n, r) => n + (Number(r.data.durationMs) || 0), 0);
+        rows.push({ kind: "work", key: `w${it.key}`, items: work, done: results.length > 0, ms: ms || undefined });
+      }
+    });
+    start = next < 0 ? items.length : next;
+  }
+  return rows;
+}

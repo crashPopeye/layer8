@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import { ItemView } from "./transcript";
+import { ItemView, took } from "./transcript";
 
 afterEach(cleanup);
 
@@ -41,4 +41,8 @@ it("asks the agent's questions and hands back the answers", () => {
   fireEvent.change(screen.getAllByPlaceholderText("Other…")[1], { target: { value: "e2e" } });
   fireEvent.click(submit);
   expect(answer).toHaveBeenCalledWith(9, "allow", false, { ...input, answers: { "Which workflow?": "Stacked PRs", "Which checks?": "Go, e2e" } });
+});
+
+it("says how long a turn worked in its largest unit", () => {
+  expect([took(400), took(34_000), took(60_000), took(150_000), took(7_200_000)]).toEqual(["1 second", "34 seconds", "1 minute", "3 minutes", "2 hours"]);
 });

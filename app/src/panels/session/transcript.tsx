@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { Code } from "@/viewers/code";
-import { editDiff, toolLabel, toolSummary, type ApprovalItem, type Item, type ToolItem } from "./model";
+import { editDiff, toolLabel, toolSummary, type ApprovalItem, type Item, type ToolItem, type WorkItem } from "./model";
 
 const MarkdownView = lazy(() => import("@/viewers/markdown").then((m) => ({ default: m.MarkdownView })));
 
@@ -280,6 +280,29 @@ export const ItemView = memo(function ItemView({
       return <p className="my-2 rounded-md bg-bad/10 px-2.5 py-1.5 text-bad whitespace-pre-wrap">{item.message}</p>;
   }
 });
+
+/** How long a turn took, in its largest whole unit: 34 seconds, 2 minutes, 1 hour. */
+export function took(ms: number): string {
+  const s = ms / 1000;
+  const [n, unit] = s < 60 ? [s, "second"] : s < 3600 ? [s / 60, "minute"] : [s / 3600, "hour"];
+  return new Intl.NumberFormat("en", { style: "unit", unit, unitDisplay: "long" }).format(Math.max(1, Math.round(n)));
+}
+
+/** A turn's thinking, tool calls and interim text behind one expandable line. */
+export function Work({ item, answer, pending }: { item: WorkItem; answer: Answer; pending: Set<number> }) {
+  return (
+    <details className="group my-1.5 text-[12px] text-muted-foreground">
+      <summary className="flex cursor-default list-none items-center gap-1.5 hover:text-foreground">
+        <ChevronRight className="size-3 group-open:rotate-90" />
+        {item.done ? (item.ms ? `Worked for ${took(item.ms)}` : "Worked") : "Working…"}
+        {!item.done && <LoaderCircle className="size-3 animate-spin" />}
+      </summary>
+      <div className="mt-1 border-l-2 pl-2.5 text-[13px] text-foreground">
+        <Items items={item.items} answer={answer} pending={pending} />
+      </div>
+    </details>
+  );
+}
 
 /** A list of transcript entries. */
 export function Items({ items, answer, pending }: { items: Item[]; answer: Answer; pending: Set<number> }) {

@@ -164,7 +164,7 @@ func TestEndToEndWithFakeClaude(t *testing.T) {
 	if r := c.do("plugin:evil", s, "allow", map[string]any{}); r.OK {
 		t.Fatal("a plugin answered an approval")
 	}
-	if r := c.do("", s, "allow", map[string]any{}); !r.OK {
+	if r := c.do("", s, "allow", map[string]any{"input": map[string]any{"answers": map[string]string{"Which?": "A"}}}); !r.OK {
 		t.Fatalf("allow = %+v", r)
 	}
 	c.waitStatus(s, "idle")

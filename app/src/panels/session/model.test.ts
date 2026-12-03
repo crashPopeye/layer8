@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bareCommand, editDiff, empty, isQueued, reduce, reduceAll, toolLabel, toolSummary, type SessionEvent } from "./model";
+import { bareCommand, editDiff, empty, fold, isQueued, reduce, reduceAll, toolLabel, toolSummary, type SessionEvent } from "./model";
 
 const ev = (type: SessionEvent["type"], data: Record<string, unknown>, id?: number): SessionEvent => ({ id, type, data });
 const delta = (type: "text" | "thinking", text: string, parent?: string): SessionEvent => ({
@@ -138,5 +138,32 @@ describe("commands", () => {
     expect(t.commands[bareCommand("/layer8:plan")!]).toBe("(layer8) Writes NN-plan-<slug>.md.");
     expect(bareCommand("/layer8:plan fix the dock")).toBeNull();
     expect(bareCommand("hello")).toBeNull();
+  });
+});
+
+describe("fold", () => {
+  const items = reduceAll([
+    ev("user", { text: "fix it" }, 1),
+    ev("thinking", { text: "look first" }, 2),
+    ev("text", { text: "Reading the code." }, 3),
+    ev("tool_use", { id: "t1", name: "Read", input: { file_path: "a.go" } }, 4),
+    ev("tool_result", { toolUseId: "t1", content: "package a" }, 5),
+    ev("text", { text: "Fixed." }, 6),
+    ev("result", { durationMs: 34000 }, 7),
+    ev("user", { text: "thanks" }, 8),
+    ev("tool_use", { id: "t2", name: "Bash", input: { command: "go test" } }, 9),
+    ev("approval", { approval: 3, tool: "Bash", input: {}, decision: "pending" }, 10),
+  ]).items;
+
+  it("keeps the user's messages and each reply, and folds the work in between", () => {
+    const rows = fold(items, new Set([3]));
+    expect(rows.map((r) => (r.kind === "work" ? ["work", r.items.length, r.done, r.ms] : [r.kind, "text" in r ? r.text : ""]))).toEqual([
+      ["user", "fix it"],
+      ["work", 4, true, 34000],
+      ["text", "Fixed."],
+      ["user", "thanks"],
+      ["work", 1, false, undefined],
+      ["approval", ""],
+    ]);
   });
 });
