@@ -61,7 +61,7 @@ export function DraftTask({ project }: { project: Addr }) {
   const defaultBranch = String(node?.fields?.defaultBranch ?? "main");
 
   async function create(body: string) {
-    const args = { title: title.trim() || body.split("\n")[0].slice(0, 60) || "Task", ...(slug.trim() && { slug: slug.trim() }), ...(base.trim() && { base: base.trim() }) };
+    const args = { ...(title.trim() && { title: title.trim() }), prompt: body, ...(slug.trim() && { slug: slug.trim() }), ...(base.trim() && { base: base.trim() }) };
     const [r] = await client.doOps([quick ? { target: "app", action: "quick-task", args } : { target: project, action: "create-task", args }]);
     return r;
   }
@@ -130,7 +130,7 @@ export function DraftTask({ project }: { project: Addr }) {
               </Chip>
             </PopoverTrigger>
             <PopoverContent align="start" className="flex w-72 flex-col gap-3">
-              <Field label="Title" hint="Leave empty to use the first line of your message." placeholder="From your first message" value={title} onChange={(e) => setTitle(e.target.value)} />
+              <Field label="Title" hint="Leave empty to name it from your message." placeholder="From your first message" value={title} onChange={(e) => setTitle(e.target.value)} />
               <Field
                 label="Slug"
                 hint="Names the branch and worktree. Leave empty for a generated short id."
