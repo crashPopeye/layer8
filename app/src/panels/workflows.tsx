@@ -1,7 +1,8 @@
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input, NativeSelect } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useClient, useNode } from "@/lib/react";
 import { cn } from "@/lib/utils";
@@ -125,10 +126,7 @@ function Editor({ name, initial, onSaved }: { name: string; initial: Draft; onSa
         <div key={i} className="grid gap-2 rounded-md border p-2" aria-label={`Step ${i + 1}`} role="group">
           <div className="flex items-center gap-2">
             <Input aria-label="Step name" value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} placeholder="step-name" />
-            <NativeSelect aria-label="Step kind" className="w-28" value={r.kind} onChange={(e) => setRow(i, { kind: e.target.value as Row["kind"] })}>
-              <option value="skill">skill</option>
-              <option value="action">action</option>
-            </NativeSelect>
+            <Select aria-label="Step kind" className="w-28" value={r.kind} options={["skill", "action"]} onValueChange={(kind) => setRow(i, { kind: kind as Row["kind"] })} />
             <Button size="icon-xs" variant="ghost" title="Move up" disabled={i === 0} onClick={() => move(i, -1)}>
               <ArrowUp />
             </Button>
@@ -142,24 +140,24 @@ function Editor({ name, initial, onSaved }: { name: string; initial: Draft; onSa
           {r.kind === "skill" ? (
             <div className="grid grid-cols-4 gap-2">
               <Input aria-label="Skill" className="col-span-4" list="workflow-skills" value={r.skill ?? ""} onChange={(e) => setRow(i, { skill: e.target.value })} placeholder="layer8:implement" />
-              <NativeSelect aria-label="Harness" value={r.harness ?? ""} onChange={(e) => setRow(i, { harness: e.target.value })}>
-                <option value="">default harness</option>
-                <option value="claude">claude</option>
-                <option value="codex">codex</option>
-              </NativeSelect>
+              <Select
+                aria-label="Harness"
+                value={r.harness ?? ""}
+                options={[["", "default harness"], "claude", "codex"]}
+                onValueChange={(harness) => setRow(i, { harness })}
+              />
               <Input aria-label="Model" value={r.model ?? ""} onChange={(e) => setRow(i, { model: e.target.value })} placeholder="model" />
               <Input aria-label="Effort" value={r.effort ?? ""} onChange={(e) => setRow(i, { effort: e.target.value })} placeholder="effort" />
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
-              <NativeSelect aria-label="Action" value={r.action ?? ""} onChange={(e) => setRow(i, { action: e.target.value })}>
-                <option value="">pick a task action</option>
-                {[...new Set([...actions, r.action ?? ""])].filter(Boolean).map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </NativeSelect>
+              <Select
+                aria-label="Action"
+                value={r.action ?? ""}
+                placeholder="pick a task action"
+                options={[...new Set([...actions, r.action ?? ""])].filter(Boolean)}
+                onValueChange={(action) => setRow(i, { action })}
+              />
               <Input aria-label="Args" className="font-mono" value={r.argsText} onChange={(e) => setRow(i, { argsText: e.target.value })} placeholder='{"url":"…"}' />
             </div>
           )}

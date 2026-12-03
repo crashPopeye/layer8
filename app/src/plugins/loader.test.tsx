@@ -182,3 +182,23 @@ it("acts on the daemon as the plugin", async () => {
   await load("adder", source, spy);
   expect(actors).toEqual(["plugin:adder"]);
 });
+
+it("renders a plugin's NativeSelect as the app's Select and reports picks through onChange", async () => {
+  const onChange = vi.fn();
+  const l = await load(
+    "picker",
+    `export default function (sdk) {
+      sdk.registerPanel({ id: "picker", title: "Picker", component: () => sdk.React.createElement(sdk.ui.NativeSelect,
+        { "aria-label": "Project", value: "", onChange: globalThis.__pick },
+        sdk.React.createElement("option", { value: "" }, "All projects"),
+        [sdk.React.createElement("option", { key: "a", value: "project:api" }, "api")]) });
+    }`,
+  );
+  expect(l.error).toBeUndefined();
+  (globalThis as { __pick?: unknown }).__pick = onChange;
+  const Picker = panel("picker")!.component;
+  render(<Picker />);
+  fireEvent.keyDown(screen.getByRole("button", { name: "Project" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "api" }));
+  expect(onChange).toHaveBeenCalledWith({ target: { value: "project:api" } });
+});
