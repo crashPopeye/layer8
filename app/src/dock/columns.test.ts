@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { areaOf, rightColumn, type GridNode } from "./columns";
+import { areaOf, dropArea, placeIn, rightColumn, type GridNode } from "./columns";
 
 const g = (id: string): GridNode => ({ type: "leaf", data: { id } });
 const b = (...data: GridNode[]): GridNode => ({ type: "branch", data });
@@ -27,4 +27,17 @@ it("has no right column when no group is known to be in it", () => {
 
 it("opens right and right-bottom slots on the right, others in the center", () => {
   expect([areaOf("right"), areaOf("right-bottom"), areaOf("left"), areaOf(undefined)]).toEqual(["right", "right", "center", "center"]);
+});
+
+it("places a panel in the wanted area when allowed, else in its first allowed one", () => {
+  expect([placeIn(undefined, "right"), placeIn(["center"], "right"), placeIn(["center"], "center")]).toEqual(["right", "center", "center"]);
+});
+
+it("knows the area of a drop on a tab bar or above, below or onto a pane", () => {
+  expect([dropArea("right", "tab", "center"), dropArea("right", "header_space", "left"), dropArea("center", "header_space", "center")]).toEqual(["right", "right", "center"]);
+  expect([dropArea("right", "content", "center"), dropArea("right", "content", "top"), dropArea("right", "content", "bottom")]).toEqual(["right", "right", "right"]);
+});
+
+it("leaves drops beside a pane or on the outer edge to the grid", () => {
+  expect([dropArea("right", "content", "left"), dropArea("center", "content", "right"), dropArea("center", "edge", "bottom")]).toEqual([null, null, null]);
 });

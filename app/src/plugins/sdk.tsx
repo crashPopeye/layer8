@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
+import type { Area } from "@/dock/columns";
 import { openPanel, show } from "@/dock/Dock";
 import { registerPanel, type Slot } from "@/dock/registry";
 import { useFocus } from "@/lib/focus";
@@ -53,6 +54,7 @@ export interface PluginPanel {
   icon?: string | LucideIcon;
   component: React.FunctionComponent;
   defaultPosition?: Slot;
+  areas?: Area[];
 }
 
 export interface PluginSegment {

@@ -161,7 +161,7 @@ func (s *Service) layoutActions() []tree.Action {
 		{Name: "open-panel", Help: "Show a panel in the window: activate it when open, add it otherwise", When: when, Run: s.window("open-panel"),
 			Args: json.RawMessage(`{"type":"object","required":["panel"],"properties":{
 				"panel":{"type":"string","description":"Panel id: artifacts, changes, pr, files, theme, plugins or one a plugin registered; tasks (the sidebar); session (the focused task's session tab)"},
-				"position":{"enum":["left","center","right","right-bottom"],"description":"Column to open the panel in when it is not open: right and right-bottom for the right column, left and center for the center; defaults to the panel's own position"}}}`)},
+				"position":{"enum":["left","center","right","right-bottom"],"description":"Column to open the panel in when it is not open: right and right-bottom for the right column, left and center for the center; defaults to the panel's own position; a panel that may not sit there opens in an area it may"}}}`)},
 		{Name: "focus", Help: "Go to this node: open the tab of a task, session or artifact, focus anything else", When: when, Run: s.window("focus"),
 			Args: json.RawMessage(`{"type":"object","required":["addr"],"properties":{"addr":{"type":"string"}}}`)},
 		{Name: "preset", Help: "Switch the window to a layout preset", When: when, Run: s.preset,

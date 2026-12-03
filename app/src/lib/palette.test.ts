@@ -141,3 +141,13 @@ it("toggles to the scheme opposite the one showing, resolving system mode", () =
   expect(toggle("system", true)).toBe("light");
   expect(toggle("system", false)).toBe("dark");
 });
+
+it("offers no other area for a panel restricted to one", () => {
+  const welcome = { id: "welcome", title: "Welcome", icon: FileText, component: () => null, defaultPosition: "center" as const, areas: ["center" as const] };
+  const items = buildPalette(
+    { app: null, chain: [], layout: null, theme: null, prefersDark: false, panels: [welcome, { ...welcome, id: "artifacts", areas: undefined }], commands: [] },
+    { focus: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn() },
+  );
+  expect(items.find((i) => i.id === "panel:welcome")!.alt).toBeUndefined();
+  expect(items.find((i) => i.id === "panel:artifacts")!.alt?.label).toBe("open on the right");
+});
