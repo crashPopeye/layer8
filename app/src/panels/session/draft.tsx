@@ -1,11 +1,12 @@
 import { ChevronDown, Ellipsis, GitBranch, Workflow } from "lucide-react";
 import { forwardRef, useState, type ComponentProps, type ReactNode } from "react";
+import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { draftTab } from "@/dock/content";
 import { closeTab, newDraft } from "@/dock/Dock";
-import { useArmed } from "@/lib/armed";
+import { arm, useArmed } from "@/lib/armed";
 import { greeting } from "@/lib/greetings";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
@@ -118,9 +119,10 @@ export function DraftTask({ project }: { project: Addr }) {
           )}
           <WorkflowMenu task={project}>
             <Chip icon={<Workflow />} label="Workflow:" set={!!armed} title="Run a workflow from your first message">
-              {armed ? `${armed.workflow}${armed.autopilot ? " · autopilot" : ""}` : "none"}
+              {armed?.workflow ?? "none"}
             </Chip>
           </WorkflowMenu>
+          {armed && <AutopilotSwitch on={armed.autopilot} onToggle={() => arm(project, { ...armed, autopilot: !armed.autopilot })} />}
           <Popover>
             <PopoverTrigger asChild>
               <Chip icon={<Ellipsis />} label="Options" set={!!(title.trim() || slug.trim())} title="Title and slug">
