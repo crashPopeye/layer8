@@ -175,6 +175,7 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
           style={indent(depth)}
           className={cn("flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted", selected && "bg-muted text-foreground")}
         >
+          <span className="size-4 shrink-0" />
           <span className="grid size-4 place-items-center">{dot(session.status)}</span>
           <span className="truncate text-muted-foreground">{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
