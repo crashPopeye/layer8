@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/crashPopeye/layer8/internal/config"
 	"github.com/crashPopeye/layer8/internal/gitx"
@@ -28,6 +30,8 @@ type Options struct {
 	Apps config.Apps
 	// Open runs macOS open with args; nil runs /usr/bin/open.
 	Open func(ctx context.Context, args ...string) error
+	// Title summarises a task's first prompt into its title; nil keeps the prompt's first line.
+	Title func(ctx context.Context, prompt string) (string, error)
 }
 
 // Service owns the task and artifact kinds.
@@ -121,8 +125,9 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 	})
 	t.Extend("project", tree.Action{
 		Name: "create-task", Help: "Create a task with its own branch, worktree and artifacts folder", Run: s.createTask,
-		Args: json.RawMessage(`{"type":"object","required":["title"],"properties":{
+		Args: json.RawMessage(`{"type":"object","properties":{
 			"title":{"type":"string"},
+			"prompt":{"type":"string","description":"First message of the task; when title is empty it names the task and a short title is generated from it"},
 			"slug":{"type":"string","description":"Short id for the address, branch and folders; by default a few title words and four random characters"},
 			"base":{"type":"string","description":"Branch to start from, defaults to the project's default branch"},
 			"branch":{"type":"string","description":"Branch name, defaults to the slug"}}}`),
@@ -131,6 +136,7 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 		Name: "quick-task", Help: "Create a task outside any project, in a scratch repository", Run: s.quickTask,
 		Args: json.RawMessage(`{"type":"object","properties":{
 			"title":{"type":"string","description":"Defaults to Quick session"},
+			"prompt":{"type":"string","description":"First message of the task; when title is empty it names the task and a short title is generated from it"},
 			"slug":{"type":"string"}}}`),
 	})
 	t.AddChildren("project", s.projectTasks)
@@ -291,12 +297,13 @@ type newTask struct {
 }
 
 func (s *Service) createTask(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
-	var a struct{ Title, Slug, Base, Branch string }
+	var a struct{ Title, Prompt, Slug, Base, Branch string }
 	json.Unmarshal(args, &a)
+	title := cmp.Or(strings.TrimSpace(a.Title), truncate(firstLine(a.Prompt), 60), "Task")
 	slug := slugify(a.Slug)
 	if a.Slug == "" {
 		var err error
-		if slug, err = s.newSlug(ctx, a.Title); err != nil {
+		if slug, err = s.newSlug(ctx, title); err != nil {
 			return tree.Result{}, err
 		}
 	}
@@ -306,11 +313,50 @@ func (s *Service) createTask(ctx context.Context, n tree.Node, args json.RawMess
 	if gitx.RefExists(ctx, repo, "origin/"+base) {
 		start = "origin/" + base
 	}
-	return s.create(ctx, newTask{project: n.Title, slug: slug, title: a.Title, branch: cmp.Or(a.Branch, slug), base: base, start: start, by: by})
+	res, err := s.create(ctx, newTask{project: n.Title, slug: slug, title: title, branch: cmp.Or(a.Branch, slug), base: base, start: start, by: by})
+	if err == nil && s.o.Title != nil && strings.TrimSpace(a.Title) == "" && strings.TrimSpace(a.Prompt) != "" {
+		go s.retitle(Task{Slug: slug, Project: n.Title, Title: title}, a.Prompt)
+	}
+	return res, err
+}
+
+// retitle replaces the stand-in title of t with one generated from prompt, unless the task was renamed meanwhile.
+func (s *Service) retitle(t Task, prompt string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	title, err := s.o.Title(ctx, prompt)
+	title = truncate(strings.Trim(firstLine(title), " \t\"'`"), 80)
+	if err == nil && title == "" {
+		err = errors.New("empty title")
+	}
+	if err != nil {
+		slog.Warn("task title", "task", t.Addr(), "err", err)
+		return
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title = ? WHERE slug = ? AND title = ?`, title, t.Slug, t.Title)
+	if err != nil {
+		slog.Warn("task title", "task", t.Addr(), "err", err)
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 1 {
+		s.tree.Changed(t.Addr(), t.parent())
+	}
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(s), "\n")
+	return strings.TrimSpace(line)
+}
+
+func truncate(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
 }
 
 func (s *Service) quickTask(ctx context.Context, _ tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
-	var a struct{ Title, Slug string }
+	var a struct{ Title, Prompt, Slug string }
 	json.Unmarshal(args, &a)
 	if err := projects.EnsureQuick(ctx, s.db, filepath.Join(s.o.Home, "scratch")); err != nil {
 		return tree.Result{}, err
@@ -320,7 +366,11 @@ func (s *Service) quickTask(ctx context.Context, _ tree.Node, args json.RawMessa
 	if err != nil {
 		return tree.Result{}, err
 	}
-	args, _ = json.Marshal(map[string]string{"title": cmp.Or(strings.TrimSpace(a.Title), "Quick session"), "slug": a.Slug})
+	title := strings.TrimSpace(a.Title)
+	if a.Prompt == "" {
+		title = cmp.Or(title, "Quick session")
+	}
+	args, _ = json.Marshal(map[string]string{"title": title, "prompt": a.Prompt, "slug": a.Slug})
 	return s.createTask(ctx, n, args, by)
 }
 

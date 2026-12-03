@@ -3,11 +3,14 @@ package tasks_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -52,6 +55,11 @@ func git(t *testing.T, dir string, args ...string) string {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newTitledEnv(t, nil)
+}
+
+func newTitledEnv(t *testing.T, title func(context.Context, string) (string, error)) *env {
+	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -60,9 +68,10 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, tree: tree.New(db), home: t.TempDir(), repo: gitRepo(t, "api-gateway")}
 	projects.Register(e.tree, db, "test")
 	e.svc = tasks.Register(e.tree, db, tasks.Options{
-		Home: e.home,
-		Apps: config.Apps{Terminal: "iTerm", Editor: "Cursor"},
-		Open: func(_ context.Context, args ...string) error { e.opened = append(e.opened, args); return nil },
+		Home:  e.home,
+		Apps:  config.Apps{Terminal: "iTerm", Editor: "Cursor"},
+		Open:  func(_ context.Context, args ...string) error { e.opened = append(e.opened, args); return nil },
+		Title: title,
 	})
 	e.ok("app", "add-project", `{"path":"`+e.repo+`"}`)
 	return e
@@ -330,5 +339,90 @@ func TestRename(t *testing.T) {
 
 	if r := e.do("task:eng-482", "rename", `{"title":"   "}`); r.OK {
 		t.Fatal("empty title renamed")
+	}
+}
+
+const prompt = "hey, so the upload endpoint crashes on 0-byte files. Can you reproduce it and add a test?\nThe log is attached."
+
+const standIn = "hey, so the upload endpoint crashes on 0-byte files. Can you…"
+
+func titleOf(t *testing.T, e *env, addr tree.Addr) string {
+	t.Helper()
+	tk, err := e.svc.Lookup(t.Context(), addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tk.Title
+}
+
+func waitTitle(t *testing.T, e *env, addr tree.Addr, want string) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if titleOf(t, e, addr) == want {
+			return
+		}
+	}
+	t.Fatalf("title = %q, want %q", titleOf(t, e, addr), want)
+}
+
+func TestGeneratedTitle(t *testing.T) {
+	release := make(chan struct{})
+	e := newTitledEnv(t, func(context.Context, string) (string, error) {
+		<-release
+		return "\"Reproduce 0-byte upload crash\"\n", nil
+	})
+	addr := e.ok("project:api-gateway", "create-task", `{"prompt":`+strconv.Quote(prompt)+`}`).Addr
+
+	if got := titleOf(t, e, addr); got != standIn {
+		t.Fatalf("stand-in title = %q", got)
+	}
+	if !strings.HasPrefix(string(addr), "task:hey-so-the-") {
+		t.Fatalf("addr = %s", addr)
+	}
+	close(release)
+	waitTitle(t, e, addr, "Reproduce 0-byte upload crash")
+}
+
+func TestGivenTitleSkipsGeneration(t *testing.T) {
+	var calls atomic.Int32
+	e := newTitledEnv(t, func(context.Context, string) (string, error) { calls.Add(1); return "Generated", nil })
+	addr := e.ok("project:api-gateway", "create-task", `{"title":"Upload crash","prompt":`+strconv.Quote(prompt)+`}`).Addr
+
+	time.Sleep(50 * time.Millisecond)
+	if got := titleOf(t, e, addr); got != "Upload crash" || calls.Load() != 0 {
+		t.Fatalf("title = %q, calls = %d", got, calls.Load())
+	}
+}
+
+func TestRenameBeforeGeneratedTitleWins(t *testing.T) {
+	release, done := make(chan struct{}), make(chan struct{})
+	e := newTitledEnv(t, func(context.Context, string) (string, error) {
+		defer close(done)
+		<-release
+		return "Generated", nil
+	})
+	addr := e.ok("project:api-gateway", "create-task", `{"prompt":`+strconv.Quote(prompt)+`}`).Addr
+
+	e.ok(addr, "rename", `{"title":"Mine"}`)
+	close(release)
+	<-done
+	time.Sleep(50 * time.Millisecond)
+	if got := titleOf(t, e, addr); got != "Mine" {
+		t.Fatalf("title = %q", got)
+	}
+}
+
+func TestFailedGenerationKeepsStandIn(t *testing.T) {
+	done := make(chan struct{})
+	e := newTitledEnv(t, func(context.Context, string) (string, error) {
+		defer close(done)
+		return "", errors.New("claude: not found")
+	})
+	addr := e.ok("project:api-gateway", "create-task", `{"prompt":`+strconv.Quote(prompt)+`}`).Addr
+
+	<-done
+	time.Sleep(50 * time.Millisecond)
+	if got := titleOf(t, e, addr); got != standIn {
+		t.Fatalf("title = %q", got)
 	}
 }
