@@ -1,0 +1,12 @@
+name: pr-title
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+jobs:
+  conventional:
+    runs-on: ubuntu-latest
+    steps:
+      - env: { TITLE: "${{ github.event.pull_request.title }}" }
+        run: |
+          [[ "$TITLE" =~ ^(feat|fix|perf|refactor|test|docs|build|ci|chore|style|revert)(\([a-z0-9-]+\))?!?:\ [^[:space:]] ]] ||
+            { echo "::error::PR title \"$TITLE\" is not a Conventional Commit, see AGENTS.md"; exit 1; }
