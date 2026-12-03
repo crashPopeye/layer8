@@ -1,7 +1,8 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Input, NativeSelect } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import type { UiSettings } from "@/lib/keymap";
 import { useClient, useNode } from "@/lib/react";
 import type { Rule } from "@/lib/shortcuts";
@@ -32,10 +33,7 @@ export function ShortcutRules() {
       {rules.map((r, i) => (
         <div key={i} className="grid grid-cols-[1fr_80px_1fr_1fr_70px_auto] gap-1">
           {text(i, "label", "Label")}
-          <NativeSelect aria-label="on" value={r.on} onChange={(e) => edit(i, { on: e.target.value as Rule["on"] })}>
-            <option value="task">task</option>
-            <option value="session">session</option>
-          </NativeSelect>
+          <Select aria-label="on" value={r.on} options={["task", "session"]} onValueChange={(on) => edit(i, { on: on as Rule["on"] })} />
           {text(i, "when", "when, e.g. link")}
           {text(i, "url", "url, e.g. {link.url}")}
           {text(i, "panel", "panel")}

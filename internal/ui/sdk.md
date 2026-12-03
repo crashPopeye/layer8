@@ -26,7 +26,7 @@ export default function setup(sdk) {
 | `id` | The plugin's id: its listing `id` when a source installed it, its file name otherwise |
 | `name` | The plugin's display name: its listing `name`, or its file name |
 | `React` | The window's React 19. Use `React.createElement` (JSX needs a build step) and hooks such as `React.useState` |
-| `ui` | shadcn components: `Button` (`variant`: default, outline, secondary, ghost, destructive, link; `size`: default, sm, xs, icon, icon-sm), `Input`, `Textarea`, `NativeSelect`, `Badge`, `Card`, `ScrollArea`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` |
+| `ui` | shadcn components: `Button` (`variant`: default, outline, secondary, ghost, destructive, link; `size`: default, sm, xs, icon, icon-sm), `Input`, `Textarea`, `Select` (`value`, `onValueChange`, `options`: strings or `[value, label]` pairs, `placeholder`), `NativeSelect` (same picker, `<option>` children and `onChange`), `Badge`, `Card`, `ScrollArea`, `Dialog`, `DialogContent`, `DialogTitle`, `DialogDescription` |
 | `icons` | Every lucide icon component by name, e.g. `icons.GitPullRequest` |
 | `get(addr, depth = 1)` | Reads a node: `Promise<Node>` |
 | `watch(addr, depth, onNode)` | Calls `onNode(node)` now and whenever the node changes; returns the function that stops watching |
