@@ -42,7 +42,7 @@ it("arms the picked workflow without sending anything, and lists its steps", asy
   expect(getArmed(T)).toEqual({ workflow: "quick-fix", autopilot: false });
   expect(await screen.findByText("Starts with your next message.")).toBeTruthy();
   expect(await screen.findByText("describe-pr")).toBeTruthy();
-  fireEvent.click(screen.getByTitle(/Autopilot/));
+  fireEvent.click(screen.getByRole("switch", { name: "Autopilot" }));
   expect(getArmed(T)?.autopilot).toBe(true);
   expect(doOps).not.toHaveBeenCalled();
 });
@@ -54,7 +54,7 @@ it("sends set-autopilot, next-step and stop-workflow from the run's row", async 
   ]);
   const sent = () => doOps.mock.calls.map(([[op]]) => [op.action, op.args]);
 
-  fireEvent.click(await screen.findByTitle(/Autopilot/));
+  fireEvent.click(await screen.findByRole("switch", { name: "Autopilot" }));
   await waitFor(() => expect(sent()).toEqual([["set-autopilot", { autopilot: true }]]));
   fireEvent.click(screen.getByText("Next ▸"));
   await waitFor(() => expect(sent()).toContainEqual(["next-step", undefined]));

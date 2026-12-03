@@ -1,4 +1,4 @@
-import { Archive, ChevronDown, ChevronRight, FolderGit2, Plus, Zap } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, FolderGit2, LoaderCircle, Plus, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/components/error-card";
 import { ShortcutIcons } from "@/components/shortcuts";
@@ -14,7 +14,7 @@ import { newDraft, openPanel, show } from "@/dock/Dock";
 import { addProject } from "@/lib/add-project";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useClient } from "@/lib/react";
-import { runAction } from "@/lib/run-action";
+import { runAction, useArchiving } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { toast } from "@/shell/Toasts";
@@ -88,14 +88,16 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   const [renaming, setRenaming] = useState(false);
   const renameOnClose = useRef(false);
   const client = useClient();
+  const archiving = useArchiving(item.addr);
   const rename = (title: string) =>
     client.doOps([{ target: item.addr, action: "rename", args: { title } }]).then(([r]) => !r.ok && toast("error", r.message ?? "rename failed"));
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>
+      <ContextMenuTrigger asChild disabled={archiving}>
         <div
           role="treeitem"
           aria-selected={selected}
+          aria-disabled={archiving}
           onClick={() => show(item.addr)}
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
@@ -104,6 +106,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
             "group flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted",
             project && "mt-2 text-[11px] text-muted-foreground",
             selected && "bg-muted text-foreground",
+            archiving && "pointer-events-none opacity-60",
           )}
         >
           <button
@@ -116,7 +119,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           >
             <Chevron className="size-3" />
           </button>
-          {project ? <FolderGit2 className="size-3.5" /> : dot(status)}
+          {project ? <FolderGit2 className="size-3.5" /> : archiving ? <LoaderCircle className="size-3 animate-spin text-muted-foreground" /> : dot(status)}
           {renaming ? (
             <TitleInput title={item.title} onRename={rename} onClose={() => setRenaming(false)} className="font-normal" />
           ) : (
@@ -163,18 +166,25 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
 function SessionRow({ session, task, depth }: { session: Summary; task: Addr; depth: number }) {
   const selected = useFocus() === session.addr;
   const [hover, setHover] = useState(false);
+  const archiving = useArchiving(task);
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>
+      <ContextMenuTrigger asChild disabled={archiving}>
         <div
           role="treeitem"
           aria-selected={selected}
+          aria-disabled={archiving}
           onClick={() => show(session.addr, task)}
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
           style={indent(depth)}
-          className={cn("flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted", selected && "bg-muted text-foreground")}
+          className={cn(
+            "flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted",
+            selected && "bg-muted text-foreground",
+            archiving && "pointer-events-none opacity-60",
+          )}
         >
+          <span className="size-4 shrink-0" />
           <span className="grid size-4 place-items-center">{dot(session.status)}</span>
           <span className="truncate text-muted-foreground">{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">

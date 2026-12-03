@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { ArrowUp, AtSign, ChevronDown, ImagePlus, Paperclip, Square, X, Zap } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
+import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -339,7 +340,7 @@ export function Composer({
         <div className="flex px-3 pt-2">
           <span className="flex h-6 items-center gap-1.5 rounded-full border bg-muted/50 pr-1 pl-2 text-[11px]" title="Your message starts this workflow's first step">
             ⟳ {armed.workflow}
-            {armed.autopilot && " · autopilot"}
+            <AutopilotSwitch on={armed.autopilot} onToggle={() => arm(task, { ...armed, autopilot: !armed.autopilot })} />
             <button title="Don't run this workflow" onClick={() => arm(task, null)} className="rounded p-0.5 text-muted-foreground hover:text-foreground">
               <X className="size-3" />
             </button>
