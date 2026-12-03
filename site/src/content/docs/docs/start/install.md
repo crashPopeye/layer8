@@ -1,9 +1,9 @@
 ---
 title: Install
-description: Prerequisites, the DMG, Gatekeeper, the CLI, what needs GitHub, updates and uninstall.
+description: Prerequisites, Homebrew, the DMG, Gatekeeper, the CLI, what needs GitHub, updates and uninstall.
 ---
 
-Run `curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh` in a Terminal. layer8 runs on macOS (one universal build for Apple Silicon and Intel) and needs `git` plus at least one agent CLI. A GitHub login is only needed to open pull requests.
+Run `brew trust --cask crashpopeye/tap/layer8 && brew install --cask crashpopeye/tap/layer8` in a Terminal. layer8 runs on macOS (one universal build for Apple Silicon and Intel) and needs `git` plus at least one agent CLI. A GitHub login is only needed to open pull requests.
 
 ## Prerequisites
 
@@ -16,13 +16,21 @@ Run `curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh` in a Termi
 
 The daemon finds `claude`, `codex` and `gh` on your **login shell's `PATH`** (it reads `$SHELL -ilc env`), so whatever works in a new Terminal window works in layer8.
 
-## One-line install
+## Install with Homebrew
+
+```sh
+brew trust --cask crashpopeye/tap/layer8 && brew install --cask crashpopeye/tap/layer8
+```
+
+The cask lives in [crashPopeye/homebrew-tap](https://github.com/crashPopeye/homebrew-tap). It installs `/Applications/layer8.app`, links the `layer8` CLI onto your `PATH`, and clears the quarantine flag so Gatekeeper doesn't block the first launch. Homebrew only loads casks from taps you trust, hence the `brew trust`. layer8 updates itself, so `brew upgrade` skips it unless you pass `--greedy`.
+
+## Without Homebrew
 
 ```sh
 curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh
 ```
 
-The [script](https://crashpopeye.github.io/layer8/install.sh) downloads the latest release into `/Applications/layer8.app` and opens it. Run it again to reinstall. Files fetched with `curl` are not quarantined, so Gatekeeper doesn't block the first launch.
+The [script](https://crashpopeye.github.io/layer8/install.sh) downloads the latest release into `/Applications/layer8.app` and opens it. Run it again to reinstall. Files fetched with `curl` are not quarantined.
 
 The first launch installs the background daemon `layer8d` as the launchd agent `dev.layer8.daemon`, listening on `127.0.0.1:7979`, so sessions keep running when the window is closed.
 
@@ -44,7 +52,7 @@ Or right-click layer8 in Finder → **Open** → **Open**. Updates installed fro
 
 ## The `layer8` command line
 
-The app bundles the CLI. Link it onto your `PATH`:
+Homebrew links it for you. Otherwise, link the CLI the app bundles onto your `PATH`:
 
 ```sh
 sudo ln -sf /Applications/layer8.app/Contents/MacOS/layer8d /usr/local/bin/layer8
@@ -92,6 +100,8 @@ Everything lives in `~/.layer8` (set `LAYER8_HOME` to move it). [Configuration](
 | `logs/daemon.log` | the daemon's log |
 
 ## Uninstall
+
+Installed with Homebrew: `brew uninstall --cask layer8`, or `brew uninstall --cask --zap layer8` to drop `~/.layer8` too. Otherwise:
 
 ```sh
 launchctl bootout gui/$(id -u)/dev.layer8.daemon

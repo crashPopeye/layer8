@@ -100,8 +100,15 @@ open http://localhost:4321/layer8/
 | Command | Does |
 |---|---|
 | `make app` | universal `layer8.app`, DMG and signed updater bundle in `app/src-tauri/target/universal-apple-darwin/release/bundle/`. Installs Rust targets if needed; ad-hoc signs unless `APPLE_SIGNING_IDENTITY` is set; Tauri notarises when `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID` (or `APPLE_API_*`) are set |
-| `make release VERSION=x.y.z` | `make app` at that version, writes `latest.json`, and publishes the GitHub release `vx.y.z` with `gh release create`. Needs a clean tree pushed to origin |
+| `make release VERSION=x.y.z` | `make app` at that version, writes `latest.json`, and publishes the GitHub release `vx.y.z` with `gh release create`, then commits the cask `scripts/cask.sh` prints to `Casks/layer8.rb` in `<owner>/homebrew-tap`. Needs a clean tree pushed to origin |
 | `make e2e` | the cut-over check: a temp repo, a real daemon on a free port, real `claude` (haiku), the `quick-fix` workflow on autopilot, `open-pr` against a fake GitHub and a local bare remote. About 40 s and a few cents |
+
+To release from GitHub instead, run the **release** workflow (Actions → release → Run workflow, version `x.y.z`) on `main`. It runs `scripts/release.sh` on a macOS runner. Only collaborators with write access can start it, and its secrets live in the `release` environment, which only `main` can use:
+
+| Secret | Value |
+|---|---|
+| `LAYER8_UPDATER_KEY` | the contents of `~/.layer8-release/updater.key` |
+| `TAP_TOKEN` | a fine-grained token with **Contents: read and write** on `<owner>/homebrew-tap` |
 
 The updater signing key lives in `~/.layer8-release/updater.key` (generated on first build, never committed); its public key is `plugins.updater.pubkey` in `app/src-tauri/tauri.conf.json`. Losing the key means installed apps can't verify new updates.
 

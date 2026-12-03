@@ -15,10 +15,10 @@ A macOS desktop app for running coding agents on real work. Add a git repository
 Needs macOS, `git`, and `claude` and/or `codex` on your login shell's `PATH`.
 
 ```sh
-curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh
+brew trust --cask crashpopeye/tap/layer8 && brew install --cask crashpopeye/tap/layer8
 ```
 
-It downloads the latest release into `/Applications` and opens it. Prefer the DMG? See [Install](site/src/content/docs/docs/start/install.md).
+It installs layer8 into `/Applications` and links the `layer8` CLI. No Homebrew? `curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh`, or see [Install](site/src/content/docs/docs/start/install.md).
 
 A GitHub login (`gh auth login`) is only needed to open pull requests and read CI. Details in [Install](site/src/content/docs/docs/start/install.md).
 
@@ -27,7 +27,7 @@ A GitHub login (`gh auth login`) is only needed to open pull requests and read C
 | Page | Answers |
 |---|---|
 | [Overview](site/src/content/docs/docs/index.md) | What layer8 is, who it's for, a day with it |
-| [Install](site/src/content/docs/docs/start/install.md) | Prerequisites, Gatekeeper, the CLI, what needs GitHub, updates, uninstall |
+| [Install](site/src/content/docs/docs/start/install.md) | Prerequisites, Homebrew, Gatekeeper, the CLI, what needs GitHub, updates, uninstall |
 | [Quick start](site/src/content/docs/docs/start/quick-start.md) | First project → task → workflow → diff → pull request |
 | [Concepts](site/src/content/docs/docs/concepts/index.md) | The node tree, tasks and sub-tasks, worktrees, artifacts, sessions, approvals, comments |
 | [Workflows & skills](site/src/content/docs/docs/guides/workflows.md) | The built-in workflows and skills, autopilot, writing your own workflow |

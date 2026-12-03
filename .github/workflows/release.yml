@@ -1,0 +1,39 @@
+name: release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, x.y.z
+        required: true
+concurrency:
+  group: release
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    environment: release
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json }
+      - name: Write the updater signing key
+        env:
+          LAYER8_UPDATER_KEY: ${{ secrets.LAYER8_UPDATER_KEY }}
+        run: |
+          key="$RUNNER_TEMP/updater.key"
+          printf '%s' "$LAYER8_UPDATER_KEY" >"$key"
+          node -p "require('./app/src-tauri/tauri.conf.json').plugins.updater.pubkey" >"$key.pub"
+          echo "LAYER8_RELEASE_KEY=$key" >>"$GITHUB_ENV"
+      - run: scripts/release.sh "$VERSION"
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
