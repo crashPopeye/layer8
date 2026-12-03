@@ -42,7 +42,6 @@ export function TopBar() {
         <PanelLeft />
       </Button>
       <Strip />
-      <div data-tauri-drag-region className="min-w-6 flex-1 self-stretch" />
       {focus.startsWith("session:") && <ShortcutPills key={focus} addr={focus} />}
       {task && <ShortcutPills key={task} addr={task} fallback={task.split("/")[0]} />}
       <UpdateAvailable />

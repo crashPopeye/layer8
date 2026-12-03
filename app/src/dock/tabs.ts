@@ -50,3 +50,10 @@ export function dropAt(groups: StripGroup[], dragged: string, over: string, afte
   const rest = g.panels.filter((id) => id !== dragged);
   return { group: g.id, index: rest.indexOf(over) + (after ? 1 : 0) };
 }
+
+/** Returns where a tab dropped on the strip goes: as dropAt when over a tab, else at the end of the last pane. */
+export function stripDrop(groups: StripGroup[], dragged: string, over: string | null, after: boolean) {
+  if (over) return dropAt(groups, dragged, over, after);
+  const last = groups[groups.length - 1];
+  return { group: last.id, index: last.panels.filter((id) => id !== dragged).length };
+}

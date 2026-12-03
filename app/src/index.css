@@ -123,6 +123,8 @@
   --dv-separator-border: var(--border);
   --dv-paneview-header-border-color: var(--border);
   --dv-drag-over-background-color: color-mix(in srgb, var(--primary) 20%, transparent);
+  --dv-drag-over-border: 1px solid var(--primary);
+  --dv-drag-over-border-color: var(--primary);
   --dv-active-sash-color: var(--primary);
   --dv-edge-dock-indicator-color: var(--primary);
   --dv-icon-hover-background-color: var(--muted);

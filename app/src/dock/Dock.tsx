@@ -13,7 +13,7 @@ import {
   type IDockviewPanelProps,
 } from "dockview-react";
 import { FileText, GitCompare, MessageSquare, MessageSquarePlus, Plus, Puzzle, SquareTerminal, X } from "lucide-react";
-import { useEffect, useRef, useSyncExternalStore, type FunctionComponent, type HTMLAttributes } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FunctionComponent, type HTMLAttributes } from "react";
 import { ErrorBoundary } from "@/components/error-card";
 import { TerminalView } from "@/components/terminal";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -61,7 +61,7 @@ import {
   type Params,
 } from "./content";
 import { panel, usePanels, type Slot } from "./registry";
-import { closedStack, dropAt, othersOf, rightOf, stripOf, type StripGroup, type TabState } from "./tabs";
+import { closedStack, othersOf, rightOf, stripDrop, stripOf, type StripGroup, type TabState } from "./tabs";
 
 let dock: DockviewApi | null = null;
 let client: Client | null = null;
@@ -560,14 +560,7 @@ function StripTab({ id, state }: { id: string; state: TabState }) {
         LocalSelectionTransfer.getInstance<PanelTransfer>().setData([new PanelTransfer(dock!.id, panel.group.id, id)], PanelTransfer.prototype);
       }}
       onDragEnd={() => LocalSelectionTransfer.getInstance<PanelTransfer>().clearData(PanelTransfer.prototype)}
-      onDragOver={(e) => (e.dataTransfer.types.includes(dragged) || getPanelData()?.panelId) && e.preventDefault()}
-      onDrop={(e) => {
-        const from = dock?.getPanel(e.dataTransfer.getData(dragged) || (getPanelData()?.panelId ?? ""));
-        const r = e.currentTarget.getBoundingClientRect();
-        if (!from || from.id === id) return;
-        const to = dropAt(panes, from.id, id, e.clientX > r.left + r.width / 2);
-        from.api.moveTo({ group: dock!.getGroup(to.group) as DockviewGroupPanel, index: to.index });
-      }}
+      data-id={id}
       className={cn(
         "h-7 max-w-52 shrink-0 rounded-md text-[12px] text-muted-foreground hover:bg-muted/60",
         state === "active" && "bg-muted text-foreground hover:bg-muted",
@@ -577,20 +570,57 @@ function StripTab({ id, state }: { id: string; state: TabState }) {
   );
 }
 
-/** The title-bar tab strip: every center-column tab, pane by pane, scrolling sideways, then the + menu; its empty room drags the window. */
+/** The id of the tab being dragged when the strip may take it: a strip tab or a dockview panel allowed in the center. */
+function stripDragged(e: DragEvent) {
+  const id = getPanelData()?.panelId ?? (e.dataTransfer.types.includes(dragged) ? e.dataTransfer.getData(dragged) : null);
+  return id !== null && allowed(id, "center") ? id : null;
+}
+
+/** Where a drag over the strip points: the tab under it and which half, or past the last tab, with the marker's offset in the tablist. */
+function stripTarget(e: DragEvent, list: HTMLElement) {
+  const over = (e.target as Element).closest<HTMLElement>('[role="tab"]');
+  const tab = over && list.contains(over) ? over : null;
+  const after = !tab || e.clientX > tab.getBoundingClientRect().left + tab.offsetWidth / 2;
+  const at = tab ?? [...list.querySelectorAll<HTMLElement>('[role="tab"]')].pop();
+  return { over: tab?.dataset.id ?? null, after, x: at ? at.offsetLeft + (after ? at.offsetWidth : 0) : 0 };
+}
+
+/** The title-bar tab strip: every center-column tab, pane by pane, scrolling sideways, then the + menu; a tab dropped anywhere on it moves there, and its empty room drags the window. */
 export function Strip() {
   const tabs = useSyncExternalStore(onStrip, () => strip);
   const ref = useRef<HTMLDivElement>(null);
+  const [marker, setMarker] = useState<number | null>(null);
   const active = tabs.find((t) => t.state === "active")?.id;
   useEffect(() => {
     ref.current?.querySelector('[data-state="active"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [active]);
   return (
-    <div className="flex min-w-0 items-center gap-0.5">
-      <div ref={ref} role="tablist" aria-label="Tabs" data-tauri-drag-region className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+    <div
+      data-tauri-drag-region
+      className="flex min-w-0 flex-1 items-center gap-0.5 self-stretch pr-6"
+      onDragOver={(e) => {
+        if (!stripDragged(e) || !ref.current) return;
+        e.preventDefault();
+        setMarker(stripTarget(e, ref.current).x);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setMarker(null)}
+      onDragEnd={() => setMarker(null)}
+      onDrop={(e) => {
+        setMarker(null);
+        const from = dock?.getPanel(stripDragged(e) ?? "");
+        if (!from || !ref.current || !panes.length) return;
+        e.preventDefault();
+        const { over, after } = stripTarget(e, ref.current);
+        if (over === from.id) return;
+        const to = stripDrop(panes, from.id, over, after);
+        from.api.moveTo({ group: dock!.getGroup(to.group) as DockviewGroupPanel, index: to.index });
+      }}
+    >
+      <div ref={ref} role="tablist" aria-label="Tabs" data-tauri-drag-region className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
         {tabs.map((t) => (
           <StripTab key={t.id} {...t} />
         ))}
+        {marker !== null && <div className="pointer-events-none absolute inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-primary" style={{ left: marker }} />}
       </div>
       <AddMenu />
     </div>
@@ -645,6 +675,7 @@ export function Dock() {
       defaultTabComponent={HeaderTab}
       watermarkComponent={Watermark}
       rightHeaderActionsComponent={GroupAdd}
+      dropOverlayModel={({ location }) => (location === "content" ? { activationSize: { type: "percentage", value: 35 } } : undefined)}
       onReady={async ({ api }) => {
         dock = api;
         client = c;
