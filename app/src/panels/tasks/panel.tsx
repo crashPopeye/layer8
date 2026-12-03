@@ -185,6 +185,7 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
             archiving && "pointer-events-none opacity-60",
           )}
         >
+          <span className="size-4 shrink-0" />
           <span className="grid size-4 place-items-center">{dot(session.status)}</span>
           <span className="truncate text-muted-foreground">{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
