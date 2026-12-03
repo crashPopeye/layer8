@@ -23,3 +23,9 @@ JSON
 
 gh release create "v$version" --title "layer8 $version" --generate-notes --target "$(git rev-parse HEAD)" \
   "$bundle"/dmg/*.dmg "$bundle/macos/layer8.app.tar.gz" "$bundle/macos/layer8.app.tar.gz.sig" "$bundle/latest.json"
+
+scripts/cask.sh "$version" "$(shasum -a 256 "$bundle"/dmg/*.dmg | cut -d' ' -f1)" >"$bundle/layer8.rb"
+tap="${repo%%/*}/homebrew-tap"
+tapgh() { env ${TAP_TOKEN:+GH_TOKEN="$TAP_TOKEN"} gh "$@"; }
+tapgh api -X PUT "repos/$tap/contents/Casks/layer8.rb" -f message="layer8 $version" \
+  -f content="$(base64 <"$bundle/layer8.rb")" -f sha="$(tapgh api "repos/$tap/contents/Casks/layer8.rb" -q .sha)" >/dev/null

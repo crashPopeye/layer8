@@ -1,5 +1,5 @@
 ---
-/** The one-line install command, with the DMG as a fallback. */
+/** The Homebrew install command, with the DMG as a fallback. */
 import CopyCode from './CopyCode.astro';
 
 const base = import.meta.env.BASE_URL;
@@ -16,11 +16,11 @@ const base = import.meta.env.BASE_URL;
 
 		<div class="one-line card reveal">
 			<h3>Paste this in a Terminal</h3>
-			<p>Installs the latest release into <b>Applications</b> and opens it.</p>
-			<CopyCode code="curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh" />
+			<p>Installs the latest release into <b>Applications</b> and links the <code>layer8</code> CLI.</p>
+			<CopyCode code="brew trust --cask crashpopeye/tap/layer8 && brew install --cask crashpopeye/tap/layer8" />
 		</div>
 		<p class="more reveal">
-			Prefer a DMG? <a data-download href="https://github.com/crashPopeye/layer8/releases/latest"><span data-dmg-name>Download it</span></a>, then
+			No Homebrew? <code>curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh</code>, or a DMG: <a data-download href="https://github.com/crashPopeye/layer8/releases/latest"><span data-dmg-name>Download it</span></a>, then
 			<a href={`${base}docs/start/install/`}>read the install guide →</a>
 		</p>
 	</div>
