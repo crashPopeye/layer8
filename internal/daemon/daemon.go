@@ -51,7 +51,7 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	hub := server.NewHub()
 	t.OnChange = server.NewCoalescer(hub, 100*time.Millisecond).Add
 	projects.Register(t, db, version)
-	ts := tasks.Register(t, db, tasks.Options{Home: cfg.Home, Apps: cfg.Apps})
+	ts := tasks.Register(t, db, tasks.Options{Home: cfg.Home, Apps: cfg.Apps, Title: claude.Harness{}.Title})
 	go ts.Watch(ctx, 2*time.Second)
 	terms := terminals.Register(t, terminals.Options{Publish: hub.Publish})
 	var plugins []string

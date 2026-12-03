@@ -1,11 +1,12 @@
 import { ChevronDown, Ellipsis, GitBranch, Workflow } from "lucide-react";
 import { forwardRef, useState, type ComponentProps, type ReactNode } from "react";
+import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { draftTab } from "@/dock/content";
 import { closeTab, newDraft } from "@/dock/Dock";
-import { useArmed } from "@/lib/armed";
+import { arm, useArmed } from "@/lib/armed";
 import { greeting } from "@/lib/greetings";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
@@ -60,7 +61,7 @@ export function DraftTask({ project }: { project: Addr }) {
   const defaultBranch = String(node?.fields?.defaultBranch ?? "main");
 
   async function create(body: string) {
-    const args = { title: title.trim() || body.split("\n")[0].slice(0, 60) || "Task", ...(slug.trim() && { slug: slug.trim() }), ...(base.trim() && { base: base.trim() }) };
+    const args = { ...(title.trim() && { title: title.trim() }), prompt: body, ...(slug.trim() && { slug: slug.trim() }), ...(base.trim() && { base: base.trim() }) };
     const [r] = await client.doOps([quick ? { target: "app", action: "quick-task", args } : { target: project, action: "create-task", args }]);
     return r;
   }
@@ -118,9 +119,10 @@ export function DraftTask({ project }: { project: Addr }) {
           )}
           <WorkflowMenu task={project}>
             <Chip icon={<Workflow />} label="Workflow:" set={!!armed} title="Run a workflow from your first message">
-              {armed ? `${armed.workflow}${armed.autopilot ? " · autopilot" : ""}` : "none"}
+              {armed?.workflow ?? "none"}
             </Chip>
           </WorkflowMenu>
+          {armed && <AutopilotSwitch on={armed.autopilot} onToggle={() => arm(project, { ...armed, autopilot: !armed.autopilot })} />}
           <Popover>
             <PopoverTrigger asChild>
               <Chip icon={<Ellipsis />} label="Options" set={!!(title.trim() || slug.trim())} title="Title and slug">
@@ -128,7 +130,7 @@ export function DraftTask({ project }: { project: Addr }) {
               </Chip>
             </PopoverTrigger>
             <PopoverContent align="start" className="flex w-72 flex-col gap-3">
-              <Field label="Title" hint="Leave empty to use the first line of your message." placeholder="From your first message" value={title} onChange={(e) => setTitle(e.target.value)} />
+              <Field label="Title" hint="Leave empty to name it from your message." placeholder="From your first message" value={title} onChange={(e) => setTitle(e.target.value)} />
               <Field
                 label="Slug"
                 hint="Names the branch and worktree. Leave empty for a generated short id."

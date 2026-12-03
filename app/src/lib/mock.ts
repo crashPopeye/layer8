@@ -12,8 +12,9 @@ const actions: Record<string, Action> = {
   "create-task": {
     name: "create-task",
     help: "Create a task with its own branch, worktree and artifacts folder",
-    args: schema(["title"], {
+    args: schema([], {
       title: { type: "string" },
+      prompt: { type: "string", description: "First message of the task; when title is empty it names the task and a short title is generated from it" },
       slug: { type: "string", description: "Short id for the address, branch and folders, by default a few title words and four random characters" },
       base: { type: "string", description: "Branch to start from, defaults to the project's default branch" },
       branch: { type: "string", description: "Branch name, defaults to the slug" },
@@ -276,11 +277,12 @@ export function mockClient(seed: Op[] = []): Client {
         return ok(`added project ${name}`, `project:${name}`);
       }
       case "create-task": {
-        let slug = args.slug ? slugify(args.slug) : randomSlug(args.title ?? "");
-        while (!args.slug && tasks.has(slug)) slug = randomSlug(args.title ?? "");
+        const title = args.title?.trim() || String(args.prompt ?? "").trim().split("\n")[0].slice(0, 60) || "Task";
+        let slug = args.slug ? slugify(args.slug) : randomSlug(title);
+        while (!args.slug && tasks.has(slug)) slug = randomSlug(title);
         return create({
           slug,
-          title: args.title,
+          title,
           project: n.title,
           branch: args.branch || slug,
           base: args.base || "main",
