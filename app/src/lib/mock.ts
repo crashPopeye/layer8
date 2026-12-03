@@ -65,11 +65,11 @@ const actions: Record<string, Action> = {
   "stop-workflow": { name: "stop-workflow", help: "Stop the workflow; its sessions keep running" },
 };
 
-const workflows: Record<string, { name: string; skill: string; model?: string }[]> = {
+const workflows: Record<string, { name: string; skill: string; model?: string; fanout?: "subtasks" }[]> = {
   feature: [
     { name: "plan", skill: "layer8:plan", model: "opus" },
-    { name: "implement", skill: "layer8:implement" },
-    { name: "describe-pr", skill: "layer8:describe-pr" },
+    { name: "implement", skill: "layer8:implement", fanout: "subtasks" },
+    { name: "describe-pr", skill: "layer8:describe-pr", fanout: "subtasks" },
   ],
   "quick-fix": [
     { name: "implement", skill: "layer8:implement" },
@@ -156,9 +156,17 @@ export function mockClient(seed: Op[] = []): Client {
   const sessions = mockSessions((e) => listeners.forEach((l) => l(e)));
   const runs = new Map<string, Run>();
 
-  function workflowField(addr: Addr, r: Run) {
+  function subProgress(sub: Summary, done: boolean) {
+    const session = sessions.children(sub.addr).at(-1)?.addr.slice("session:".length) ?? "";
+    const state = done || sub.status === "done" ? "done" : session ? "running" : "pending";
+    return [sub.addr, { state, session, error: "" }] as const;
+  }
+
+  function workflowField(addr: Addr, r: Run, subs: Summary[]) {
     const steps = workflows[r.workflow].map((st, i) => {
       const state = i < r.step || r.status === "done" ? "done" : i > r.step ? "" : r.status === "waiting" ? "done" : r.status;
+      if (st.fanout && subs.length > 0)
+        return { ...st, progress: state ? Object.fromEntries(subs.map((sub) => subProgress(sub, state === "done"))) : {} };
       return { ...st, progress: state ? { [addr]: { state, session: r.sessions[i], error: "" } } : {} };
     });
     const next = r.status === "waiting" ? workflows[r.workflow][r.step + 1].name : "";
@@ -225,7 +233,7 @@ export function mockClient(seed: Op[] = []): Client {
           project: `project:${t.project}`,
           parent: parentOf(t),
           createdBy: "user",
-          ...(r && { workflow: workflowField(addr, r) }),
+          ...(r && { workflow: workflowField(addr, r, subs) }),
         },
         children: [...subs, ...sessions.children(addr), ...(t.slug === root ? artifactList(root) : [])],
         actions: [
@@ -471,6 +479,9 @@ export const demoSeed: Op[] = [
       permissionMode: "acceptEdits",
     },
   },
+  { target: "task:eng-482", action: "run-workflow", args: { workflow: "feature" } },
+  { target: "task:eng-482", action: "advance" },
+  { target: "task:eng-482", action: "next-step" },
   { target: "project:web-app", action: "create-task", args: { title: "ENG-501 Upload progress UI", slug: "eng-501" } },
   { target: "task:eng-501", action: "run-workflow", args: { workflow: "feature", autopilot: true, prompt: "Show a progress bar while files upload." } },
   { target: "task:eng-501", action: "advance" },

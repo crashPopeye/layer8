@@ -38,13 +38,24 @@ it("links each step to this task's session", () => {
   expect(rows[0].fanout).toBeUndefined();
 });
 
-it("counts the finished tasks of a fan-out step and lists their errors", () => {
+it("counts and lists the tasks of a fan-out step, with their sessions and errors", () => {
   const wf = run("running", 1, {
     "task:fix/pr1": { state: "done", session: "a", error: "" },
     "task:fix/pr2": { state: "failed", session: "b", error: "tests failed" },
     "task:fix/pr3": { state: "pending", session: "", error: "" },
   });
-  expect(stepRows(wf, T)[1]).toEqual({ name: "plan", skill: "layer8:plan", model: undefined, mark: "running", fanout: { done: 1, total: 3, errors: ["tests failed"] } });
+  expect(stepRows(wf, T)[1]).toEqual({ name: "plan", skill: "layer8:plan", model: undefined, mark: "running",
+    fanout: {
+      done: 1,
+      total: 3,
+      errors: ["tests failed"],
+      tasks: [
+        { addr: "task:fix/pr1", mark: "done", session: "session:a", error: "" },
+        { addr: "task:fix/pr2", mark: "failed", session: "session:b", error: "tests failed" },
+        { addr: "task:fix/pr3", mark: "next", session: undefined, error: "" },
+      ],
+    },
+  });
   expect(stepRows(wf, "task:fix/pr2")[1]).toMatchObject({ mark: "failed", session: "session:b" });
 });
 

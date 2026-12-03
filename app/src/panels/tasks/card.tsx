@@ -1,17 +1,17 @@
-import { GitBranch, Plus, Square, X } from "lucide-react";
+import { ChevronDown, ChevronRight, GitBranch, Plus, Square, X } from "lucide-react";
 import { useState } from "react";
 import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { ShortcutPills } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { newSession, openSession } from "@/dock/Dock";
+import { newSession, openSession, openTask } from "@/dock/Dock";
 import { arm, useArmed, type Armed } from "@/lib/armed";
 import { useClient, useNode } from "@/lib/react";
 import { openUrl } from "@/lib/tauri";
 import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { prOf } from "@/panels/pr/model";
-import { armedRows, stepRows, type Mark, type Step, type StepRow, type WorkflowField } from "./steps";
+import { armedRows, stepRows, type FanoutTask, type Mark, type Step, type StepRow, type WorkflowField } from "./steps";
 import { WorkflowMenu } from "./workflow-menu";
 import type { TreeItem } from "./tree";
 
@@ -43,24 +43,60 @@ function SessionTag({ addr }: { addr: Addr }) {
   return <>{[addr.slice("session:".length), money(cost)].filter(Boolean).join(" ")}</>;
 }
 
-function StepLine({ row, task }: { row: StepRow; task: Addr }) {
+const rowClass = "flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-left enabled:hover:bg-muted";
+
+/** A step of the run; a fan-out step toggles the list of the tasks it runs on. */
+function StepLine({ row, task, subtasks = [] }: { row: StepRow; task: Addr; subtasks?: TreeItem[] }) {
+  const [open, setOpen] = useState(false);
   const [glyph, tone] = marks[row.mark];
-  const { session } = row;
+  const { session, fanout } = row;
+  const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <button
-      disabled={!session}
-      onClick={() => session && openSession(session, task)}
-      title={row.fanout?.errors.join("\n") || undefined}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-0.5 text-left enabled:hover:bg-muted"
-    >
-      <span className={cn("w-3 shrink-0 text-center", tone)}>{glyph}</span>
-      <span className="truncate">{row.name}</span>
-      <span className="truncate font-mono text-[11px] text-muted-foreground">{[row.skill, row.model].filter(Boolean).join(" · ")}</span>
-      <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
-        {row.fanout ? <span className={cn(row.fanout.errors.length > 0 && "text-bad")}>{`${row.fanout.done}/${row.fanout.total}`}</span> : session && <SessionTag addr={session} />}
-      </span>
-    </button>
+    <>
+      <button
+        disabled={!session && !fanout}
+        aria-expanded={fanout ? open : undefined}
+        onClick={() => (fanout ? setOpen(!open) : session && openSession(session, task))}
+        title={fanout?.errors.join("\n") || undefined}
+        className={rowClass}
+      >
+        <span className={cn("w-3 shrink-0 text-center", tone)}>{glyph}</span>
+        <span className="truncate">{row.name}</span>
+        <span className="truncate font-mono text-[11px] text-muted-foreground">{[row.skill, row.model].filter(Boolean).join(" · ")}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-0.5 font-mono text-[11px] text-muted-foreground">
+          {fanout ? (
+            <>
+              <Chevron className="size-3" />
+              <span className={cn(fanout.errors.length > 0 && "text-bad")}>{`${fanout.done}/${fanout.total}`}</span>
+            </>
+          ) : (
+            session && <SessionTag addr={session} />
+          )}
+        </span>
+      </button>
+      {fanout && open && <FanoutTasks tasks={fanout.tasks} subtasks={subtasks} />}
+    </>
   );
+}
+
+/** The tasks a fan-out step runs on; each opens its step session, or the task when it has none. */
+function FanoutTasks({ tasks, subtasks }: { tasks: FanoutTask[]; subtasks: TreeItem[] }) {
+  return tasks.map((t) => {
+    const [glyph, tone] = marks[t.mark];
+    const title = subtasks.find((s) => s.addr === t.addr)?.title ?? t.addr.split("/").pop();
+    return (
+      <button
+        key={t.addr}
+        onClick={() => (t.session ? openSession(t.session, t.addr) : openTask(t.addr))}
+        title={t.error || undefined}
+        className={cn(rowClass, "pl-7", t.mark === "failed" && "text-bad")}
+      >
+        <span className={cn("w-3 shrink-0 text-center", tone)}>{glyph}</span>
+        <span className="truncate">{title}</span>
+        <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">{t.session && <SessionTag addr={t.session} />}</span>
+      </button>
+    );
+  });
 }
 
 /** An input holding the task's title: Enter renames it when changed, Escape or blur cancels. */
@@ -181,7 +217,7 @@ export function TaskCard({ item }: { item: TreeItem }) {
               )}
             </div>
             {stepRows(wf, task).map((r) => (
-              <StepLine key={r.name} row={r} task={task} />
+              <StepLine key={r.name} row={r} task={task} subtasks={item.children} />
             ))}
           </>
         )
