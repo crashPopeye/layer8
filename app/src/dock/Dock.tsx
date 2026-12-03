@@ -286,6 +286,11 @@ export function closeTab(id: string) {
   p.api.close();
 }
 
+/** Closes every content tab that belongs to one of tasks. */
+export function closeTabsOf(tasks: Addr[]) {
+  dock?.panels.filter((p) => tasks.includes(p.params?.task)).forEach((p) => p.api.close());
+}
+
 /** Closes the active tab. */
 export function closeActive() {
   const id = dock?.activePanel?.id;

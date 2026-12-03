@@ -12,8 +12,4 @@ function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
   return <textarea data-slot="textarea" className={cn(field, "min-h-20 font-mono", className)} {...props} />
 }
 
-function NativeSelect({ className, ...props }: React.ComponentProps<"select">) {
-  return <select data-slot="select" className={cn(field, "h-8", className)} {...props} />
-}
-
-export { field, Input, NativeSelect, Textarea }
+export { field, Input, Textarea }

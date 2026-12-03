@@ -81,12 +81,11 @@ it("names actions for people, keeps their help for the footer, and hides interna
   for (const name of ["advance", "run-workflow", "start-session", "create-task"]) expect(ids.some((id) => id.endsWith(`:${name}`))).toBe(false);
 });
 
-it("lists every action before the nodes to go to, and archived tasks only on their own page", () => {
+it("lists every action before the nodes to go to, leaving archived tasks out", () => {
   const { items } = build();
   const groups = [...new Set(items.map((i) => i.group))];
-  expect(groups.slice(-2)).toEqual(["Go to", "Archived tasks"]);
-  expect(items.filter((i) => i.page === "archived").map((i) => i.title)).toEqual(["Old spike"]);
-  expect(items.filter((i) => !i.page).map((i) => i.title)).not.toContain("Old spike");
+  expect(groups.at(-1)).toBe("Go to");
+  expect(items.map((i) => i.title)).not.toContain("Old spike");
 });
 
 it("ranks any matching action above any matching node to go to", () => {

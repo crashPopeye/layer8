@@ -1,4 +1,4 @@
-import { Archive, ChevronDown, ChevronRight, FolderGit2, Plus, Zap } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, FolderGit2, LoaderCircle, MessageSquare, Plus, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/components/error-card";
 import { ShortcutIcons } from "@/components/shortcuts";
@@ -14,7 +14,7 @@ import { newDraft, openPanel, show } from "@/dock/Dock";
 import { addProject } from "@/lib/add-project";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useClient } from "@/lib/react";
-import { runAction } from "@/lib/run-action";
+import { runAction, useArchiving } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { toast } from "@/shell/Toasts";
@@ -56,7 +56,12 @@ function TaskBadge({ item, status, open }: { item: TreeItem; status?: string; op
   const c = counts(item);
   const parts = [
     status === "waiting" ? <span className="text-wait">approve</span> : status !== "active" && status !== "running" && status,
-    c.sessions > 0 && (c.live > 0 ? `▶${c.live} · ${c.sessions}` : `${c.sessions}`),
+    c.sessions > 0 && (
+      <span className="flex items-center gap-0.5" title={`${c.sessions} session${c.sessions > 1 ? "s" : ""}${c.live > 0 ? `, ${c.live} live` : ""}`}>
+        <MessageSquare className="size-3" />
+        {c.live > 0 ? `▶${c.live} · ${c.sessions}` : c.sessions}
+      </span>
+    ),
     !open && c.subtasks > 0 && `↳${c.subtasks}`,
   ].filter(Boolean);
   return (
@@ -88,14 +93,16 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   const [renaming, setRenaming] = useState(false);
   const renameOnClose = useRef(false);
   const client = useClient();
+  const archiving = useArchiving(item.addr);
   const rename = (title: string) =>
     client.doOps([{ target: item.addr, action: "rename", args: { title } }]).then(([r]) => !r.ok && toast("error", r.message ?? "rename failed"));
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>
+      <ContextMenuTrigger asChild disabled={archiving}>
         <div
           role="treeitem"
           aria-selected={selected}
+          aria-disabled={archiving}
           onClick={() => show(item.addr)}
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
@@ -104,7 +111,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
             "group flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted",
             project && "mt-2 text-[11px] text-muted-foreground",
             selected && "bg-muted text-foreground",
-            item.status === "archived" && "opacity-60",
+            archiving && "pointer-events-none opacity-60",
           )}
         >
           <button
@@ -117,7 +124,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           >
             <Chevron className="size-3" />
           </button>
-          {project ? <FolderGit2 className="size-3.5" /> : dot(status)}
+          {project ? <FolderGit2 className="size-3.5" /> : archiving ? <LoaderCircle className="size-3 animate-spin text-muted-foreground" /> : dot(status)}
           {renaming ? (
             <TitleInput title={item.title} onRename={rename} onClose={() => setRenaming(false)} className="font-normal" />
           ) : (
@@ -138,7 +145,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
                 <Plus />
               </Button>
             ) : (
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-2.5">
                 {hover && <ShortcutIcons addr={item.addr} go={() => show(item.addr)} />}
                 <Badges addr={item.addr} on="task" />
                 <TaskBadge item={item} status={status} open={open} />
@@ -164,18 +171,25 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
 function SessionRow({ session, task, depth }: { session: Summary; task: Addr; depth: number }) {
   const selected = useFocus() === session.addr;
   const [hover, setHover] = useState(false);
+  const archiving = useArchiving(task);
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild>
+      <ContextMenuTrigger asChild disabled={archiving}>
         <div
           role="treeitem"
           aria-selected={selected}
+          aria-disabled={archiving}
           onClick={() => show(session.addr, task)}
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
           style={indent(depth)}
-          className={cn("flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted", selected && "bg-muted text-foreground")}
+          className={cn(
+            "flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted",
+            selected && "bg-muted text-foreground",
+            archiving && "pointer-events-none opacity-60",
+          )}
         >
+          <span className="size-4 shrink-0" />
           <span className="grid size-4 place-items-center">{dot(session.status)}</span>
           <span className="truncate text-muted-foreground">{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
@@ -207,7 +221,6 @@ export function TasksPanel() {
   const client = useClient();
   const { tree, error } = useTree();
   const [toggled, setToggled] = useState(readToggled);
-  const [archived, setArchived] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const collapsed = collapsedSet(tree, toggled);
@@ -226,13 +239,7 @@ export function TasksPanel() {
     <div className="flex h-full flex-col overflow-auto p-2" role="tree">
       <div className="flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
         <span className="flex-1">Projects</span>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          title={archived ? "Hide archived tasks" : "Show archived tasks and their sessions"}
-          className={cn(archived && "text-foreground")}
-          onClick={() => setArchived(!archived)}
-        >
+        <Button variant="ghost" size="icon-xs" title="Archived tasks" onClick={() => openPanel("archived")}>
           <Archive />
         </Button>
         <Button variant="ghost" size="icon-xs" title="Quick session, outside any project" onClick={() => newDraft(quickProject)}>
@@ -244,7 +251,7 @@ export function TasksPanel() {
       </div>
       {error && <p className="px-2 text-bad">{error.message}</p>}
       {message && <p className="px-2 text-bad">{message}</p>}
-      {rows(tree, collapsed, archived).map((r) =>
+      {rows(tree, collapsed).map((r) =>
         r.kind === "session" ? (
           <SessionRow key={r.session.addr} session={r.session} task={r.task} depth={r.depth} />
         ) : (

@@ -23,9 +23,10 @@ it("saves an edited built-in under its name with an action step", async () => {
   fireEvent.click(screen.getByText("Add step"));
   const third = screen.getByRole("group", { name: "Step 3" });
   fireEvent.change(within(third).getByLabelText("Step name"), { target: { value: "close" } });
-  fireEvent.change(within(third).getByLabelText("Step kind"), { target: { value: "action" } });
-  await within(third).findByRole("option", { name: "done" });
-  fireEvent.change(within(third).getByLabelText("Action"), { target: { value: "done" } });
+  fireEvent.keyDown(within(third).getByRole("button", { name: "Step kind" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "action" }));
+  fireEvent.keyDown(await within(third).findByRole("button", { name: "Action" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "done" }));
   fireEvent.click(screen.getByText("Save"));
 
   await waitFor(() =>

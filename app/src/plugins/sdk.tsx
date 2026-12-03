@@ -2,7 +2,8 @@ import { icons, Puzzle, type LucideIcon } from "lucide-react";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import { Input, Textarea } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { openPanel, show } from "@/dock/Dock";
 import { registerPanel, type Slot } from "@/dock/registry";
 import { useFocus } from "@/lib/focus";
@@ -28,7 +29,23 @@ function ScrollArea({ className, ...props }: React.ComponentProps<"div">) {
   return <div className={cn("overflow-auto", className)} {...props} />;
 }
 
-const ui = { Button, Input, Textarea, NativeSelect, Badge, Card, ScrollArea, Dialog, DialogContent, DialogTitle, DialogDescription };
+/** Plugin-facing `<select>` with `<option>` children, rendered as the app's Select. */
+function NativeSelect({
+  value,
+  onChange,
+  children,
+  ...props
+}: Omit<React.ComponentProps<"button">, "value" | "onChange"> & {
+  value: string;
+  onChange: (e: { target: { value: string } }) => void;
+}) {
+  const options = React.Children.toArray(children)
+    .filter(React.isValidElement<{ value?: string; children?: React.ReactNode }>)
+    .map(({ props: o }) => [String(o.value ?? o.children), String(o.children ?? o.value)] as const);
+  return <Select value={value} options={options} onValueChange={(v) => onChange({ target: { value: v } })} {...props} />;
+}
+
+const ui = { Button, Input, Textarea, Select, NativeSelect, Badge, Card, ScrollArea, Dialog, DialogContent, DialogTitle, DialogDescription };
 
 export interface PluginPanel {
   id: string;

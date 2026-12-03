@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { newDraft, show } from "@/dock/Dock";
+import { closeTabsOf, newDraft, show } from "@/dock/Dock";
 import { openAction } from "@/shell/Palette";
 import { toast } from "@/shell/Toasts";
 import { mockClient } from "./mock";
 import { runAction } from "./run-action";
 
 vi.mock("@/shell/Palette", () => ({ openAction: vi.fn() }));
-vi.mock("@/dock/Dock", () => ({ newDraft: vi.fn(), show: vi.fn() }));
+vi.mock("@/dock/Dock", () => ({ closeTabsOf: vi.fn(), newDraft: vi.fn(), show: vi.fn() }));
 vi.mock("@/shell/Toasts", () => ({ toast: vi.fn() }));
 
 afterEach(() => vi.clearAllMocks());
@@ -47,6 +47,7 @@ it("archives at once and undoes it parent first, restoring each task's status", 
   await runAction(client, "task:eng-482", { name: "archive" });
   const [, text, action] = vi.mocked(toast).mock.calls[0];
   expect(text).toBe("Archived 2 tasks");
+  expect(closeTabsOf).toHaveBeenCalledWith(["task:eng-482", "task:eng-482/api"]);
 
   const doOps = vi.spyOn(client, "doOps");
   action!.run();
