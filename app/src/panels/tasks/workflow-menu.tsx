@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -32,7 +31,7 @@ function WorkflowItem({ name }: { name: string }) {
   );
 }
 
-/** The workflow picker: lists the app's workflows with their description and steps, and arms the picked one on task with an Autopilot toggle. */
+/** The workflow picker: lists the app's workflows with their description and steps, and arms the picked one on task. */
 export function WorkflowMenu({ task, children, onPick }: { task: Addr; children: ReactNode; onPick?: () => void }) {
   const armed = useArmed(task);
   const workflows = useNode("app").node?.children.filter((c) => c.kind === "workflow" && c.status !== "invalid") ?? [];
@@ -58,15 +57,6 @@ export function WorkflowMenu({ task, children, onPick }: { task: Addr; children:
             <WorkflowItem key={w.addr} name={w.title} />
           ))}
         </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuCheckboxItem
-          checked={armed?.autopilot ?? false}
-          disabled={!armed}
-          onSelect={(e) => e.preventDefault()}
-          onCheckedChange={(autopilot) => armed && arm(task, { ...armed, autopilot })}
-        >
-          Autopilot <span className="text-muted-foreground">· start each step when the last ends</span>
-        </DropdownMenuCheckboxItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => openPanel("workflows")}>Edit workflows…</DropdownMenuItem>
       </DropdownMenuContent>
