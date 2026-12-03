@@ -1,0 +1,57 @@
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { show } from "@/dock/Dock";
+import { useClient } from "@/lib/react";
+import { toast } from "@/shell/Toasts";
+import { archivedRoots, counts, type TreeItem } from "./tasks/tree";
+import { useTree } from "./tasks/use-tree";
+
+function ArchivedRow({ item }: { item: TreeItem }) {
+  const client = useClient();
+  const [busy, setBusy] = useState(false);
+  const subtasks = counts(item).subtasks;
+  const unarchive = () => {
+    setBusy(true);
+    client
+      .doOps([{ target: item.addr, action: "reopen" }])
+      .then(([r]) => !r.ok && toast("error", r.message ?? "reopen failed"))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted">
+      <span className="truncate">{item.title}</span>
+      {subtasks > 0 && <span className="font-mono text-[11px] text-muted-foreground">↳{subtasks}</span>}
+      <span className="ml-auto flex shrink-0 gap-1">
+        <Button variant="ghost" size="xs" onClick={() => show(item.addr)}>
+          Open
+        </Button>
+        <Button variant="ghost" size="xs" disabled={busy} onClick={unarchive}>
+          Unarchive
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+/** The archived tasks grouped by project, each to open read-only or unarchive. */
+export function ArchivedPanel() {
+  const { tree, error } = useTree();
+  if (error) return <p className="p-3 text-muted-foreground">{error.message}</p>;
+  const roots = archivedRoots(tree);
+  if (roots.length === 0) return <p className="p-3 text-muted-foreground">No archived tasks.</p>;
+  const projects = [...new Set(roots.map((r) => r.project))];
+  return (
+    <div className="grid h-full content-start gap-1 overflow-auto p-2">
+      {projects.map((p) => (
+        <section key={p.addr}>
+          <h3 className="mt-2 px-1.5 text-[11px] text-muted-foreground">{p.title}</h3>
+          {roots
+            .filter((r) => r.project === p)
+            .map(({ item }) => (
+              <ArchivedRow key={item.addr} item={item} />
+            ))}
+        </section>
+      ))}
+    </div>
+  );
+}

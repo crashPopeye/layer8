@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { demoSeed, mockClient } from "@/lib/mock";
 import type { Node, Summary } from "@/lib/types";
-import { collapsedSet, counts, loadTree, menuActions, rows, type Row, type TreeItem } from "./tree";
+import { archivedRoots, collapsedSet, counts, loadTree, menuActions, rows, type Row, type TreeItem } from "./tree";
 
 it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", async () => {
   const client = mockClient([
@@ -34,20 +34,19 @@ it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", 
   ]);
 });
 
-it("flattens to rows, honouring collapsed nodes and hiding archived tasks unless asked", async () => {
+it("flattens to rows, honouring collapsed nodes and hiding archived tasks", async () => {
   const client = mockClient([...demoSeed, { target: "task:eng-470", action: "archive" }]);
   const tree = await loadTree(client.getNode);
   const show = (r: Row[]) => r.filter((x) => x.kind === "item").map(({ item, depth }) => `${"  ".repeat(depth)}${item.title}`);
 
-  expect(show(rows(tree, new Set(["task:eng-482"]), false))).toEqual([
+  expect(show(rows(tree, new Set(["task:eng-482"])))).toEqual([
     "api-gateway",
     "  ENG-482 Rate-limit uploads",
     "web-app",
     "  ENG-501 Upload progress UI",
   ]);
-  expect(show(rows(tree, new Set(["project:web-app"]), true))).toEqual([
+  expect(show(rows(tree, new Set(["project:web-app"])))).toEqual([
     "api-gateway",
-    "  ENG-470 Retry webhooks",
     "  ENG-482 Rate-limit uploads",
     "    pr1-store",
     "    pr2-middleware",
@@ -69,26 +68,29 @@ const sample = () => [
   task("task:a", [task("task:a/pr1", [], [["s2", "waiting"]]), task("task:a/pr2", [], [["s3", "done"]], "done")], [["s1", "running"], ["s0", "done"]]),
 ];
 
-it("places a task's sessions before its sub-tasks, hiding done sessions unless archived are shown", () => {
+it("places a task's sessions before its sub-tasks, hiding done sessions", () => {
   const show = (r: Row[]) =>
     r.map((x) => `${"  ".repeat(x.depth)}${x.kind === "item" ? x.item.addr : `${x.session.addr} of ${x.task}`}`);
 
-  expect(show(rows(sample(), new Set(), false))).toEqual([
+  expect(show(rows(sample(), new Set()))).toEqual([
     "task:a",
     "  session:s1 of task:a",
     "  task:a/pr1",
     "    session:s2 of task:a/pr1",
     "  task:a/pr2",
   ]);
-  expect(show(rows(sample(), new Set(["task:a/pr1"]), true))).toEqual([
-    "task:a",
-    "  session:s1 of task:a",
-    "  session:s0 of task:a",
-    "  task:a/pr1",
-    "  task:a/pr2",
-    "    session:s3 of task:a/pr2",
+  expect(show(rows(sample(), new Set(["task:a/pr1"])))).toEqual(["task:a", "  session:s1 of task:a", "  task:a/pr1", "  task:a/pr2"]);
+  expect(show(rows(sample(), new Set(["task:a"])))).toEqual(["task:a"]);
+});
+
+it("lists the archived tasks whose parent is not archived, with their project", () => {
+  const a = task("task:a", [task("task:a/pr1", [], [], "archived")], [], "archived");
+  const b = task("task:b", [task("task:b/pr1", [], [], "archived")], []);
+  const project: TreeItem = { addr: "project:p", kind: "project", title: "p", children: [a, b], sessions: [] };
+  expect(archivedRoots([project]).map(({ item, project }) => [item.addr, project.addr])).toEqual([
+    ["task:a", "project:p"],
+    ["task:b/pr1", "project:p"],
   ]);
-  expect(show(rows(sample(), new Set(["task:a"]), true))).toEqual(["task:a"]);
 });
 
 it("counts live and total sessions across sub-tasks, and the sub-tasks", () => {

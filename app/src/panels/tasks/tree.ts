@@ -63,23 +63,29 @@ export type Row =
   | { kind: "session"; session: Summary; task: Addr; depth: number };
 
 /**
- * Flattens the tree into visible rows, each task followed by its sub-tasks then its sessions,
- * skipping collapsed sub-trees and, unless asked, archived tasks and done sessions.
+ * Flattens the tree into visible rows, each task followed by its sessions then its sub-tasks,
+ * skipping collapsed sub-trees, archived tasks and done sessions.
  */
-export function rows(items: TreeItem[], collapsed: Set<Addr>, archived: boolean, depth = 0): Row[] {
+export function rows(items: TreeItem[], collapsed: Set<Addr>, depth = 0): Row[] {
   return items
-    .filter((i) => archived || i.status !== "archived")
+    .filter((i) => i.status !== "archived")
     .flatMap((item): Row[] => [
       { kind: "item", item, depth },
       ...(collapsed.has(item.addr)
         ? []
         : [
             ...item.sessions
-              .filter((s) => archived || s.status !== "done")
+              .filter((s) => s.status !== "done")
               .map((session): Row => ({ kind: "session", session, task: item.addr, depth: depth + 1 })),
-            ...rows(item.children, collapsed, archived, depth + 1),
+            ...rows(item.children, collapsed, depth + 1),
           ]),
     ]);
+}
+
+/** The archived tasks whose parent is not archived, each with its project, in tree order. */
+export function archivedRoots(projects: TreeItem[]): { item: TreeItem; project: TreeItem }[] {
+  const roots = (items: TreeItem[]): TreeItem[] => items.flatMap((i) => (i.status === "archived" ? [i] : roots(i.children)));
+  return projects.flatMap((project) => roots(project.children).map((item) => ({ item, project })));
 }
 
 const live = new Set(["running", "starting", "waiting"]);
