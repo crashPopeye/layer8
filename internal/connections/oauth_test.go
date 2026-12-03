@@ -82,7 +82,7 @@ func TestCallbackConnects(t *testing.T) {
 	q := e.startFlow()
 	verifier := e.svc.find(acme).pending.verifier
 	code, body := e.callback("code=9a8b7c&state=" + q.Get("state"))
-	if code != http.StatusOK || !strings.Contains(body, "Connected to Acme. You can close this tab.") {
+	if code != http.StatusOK || !strings.Contains(body, "<h1>Connected to Acme</h1>") {
 		t.Fatalf("callback %d: %s", code, body)
 	}
 	form := e.acme.forms[0]
