@@ -36,7 +36,6 @@ export interface Item {
   title: string;
   hint?: string;
   help?: string;
-  page?: "archived";
   alt?: { label: string; run: () => void };
   run: () => void;
 }
@@ -122,7 +121,7 @@ export interface PaletteDeps {
 
 const navigable = new Set(["project", "task", "session", "artifact"]);
 
-/** Builds the palette rows: actions of the focused node and its parents grouped by node, workflows, commands, panels, presets and themes, then nodes to focus, archived tasks on their own page. */
+/** Builds the palette rows: actions of the focused node and its parents grouped by node, workflows, commands, panels, presets and themes, then nodes to focus, archived ones left out. */
 export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   const items: Item[] = [];
   const seen = new Set<string>();
@@ -181,11 +180,9 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
     ...(input.app?.children ?? []).flatMap((p): [Summary, Addr][] => [[p, "app"], ...(p.children ?? []).map((t): [Summary, Addr] => [t, p.addr])]),
     ...input.chain.flatMap((n) => n.children.map((c): [Summary, Addr] => [c, n.addr])),
   ];
-  for (const [s, parent] of summaries.filter(([s]) => navigable.has(s.kind))) {
+  for (const [s, parent] of summaries.filter(([s]) => navigable.has(s.kind) && s.status !== "archived")) {
     const task = s.kind === "session" ? parent : undefined;
-    const run = () => deps.focus(s.addr, task);
-    if (s.status === "archived") add({ id: `go:${s.addr}`, group: "Archived tasks", title: s.title, hint: s.kind, help: s.addr, page: "archived", run });
-    else add({ id: `go:${s.addr}`, group: "Go to", title: s.title, hint: s.kind, help: s.addr, run });
+    add({ id: `go:${s.addr}`, group: "Go to", title: s.title, hint: s.kind, help: s.addr, run: () => deps.focus(s.addr, task) });
   }
   return items;
 }

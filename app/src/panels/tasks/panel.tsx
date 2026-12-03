@@ -111,7 +111,6 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
             "group flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted",
             project && "mt-2 text-[11px] text-muted-foreground",
             selected && "bg-muted text-foreground",
-            item.status === "archived" && "opacity-60",
             archiving && "pointer-events-none opacity-60",
           )}
         >
@@ -222,7 +221,6 @@ export function TasksPanel() {
   const client = useClient();
   const { tree, error } = useTree();
   const [toggled, setToggled] = useState(readToggled);
-  const [archived, setArchived] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const collapsed = collapsedSet(tree, toggled);
@@ -241,13 +239,7 @@ export function TasksPanel() {
     <div className="flex h-full flex-col overflow-auto p-2" role="tree">
       <div className="flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
         <span className="flex-1">Projects</span>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          title={archived ? "Hide archived tasks" : "Show archived tasks and their sessions"}
-          className={cn(archived && "text-foreground")}
-          onClick={() => setArchived(!archived)}
-        >
+        <Button variant="ghost" size="icon-xs" title="Archived tasks" onClick={() => openPanel("archived")}>
           <Archive />
         </Button>
         <Button variant="ghost" size="icon-xs" title="Quick session, outside any project" onClick={() => newDraft(quickProject)}>
@@ -259,7 +251,7 @@ export function TasksPanel() {
       </div>
       {error && <p className="px-2 text-bad">{error.message}</p>}
       {message && <p className="px-2 text-bad">{message}</p>}
-      {rows(tree, collapsed, archived).map((r) =>
+      {rows(tree, collapsed).map((r) =>
         r.kind === "session" ? (
           <SessionRow key={r.session.addr} session={r.session} task={r.task} depth={r.depth} />
         ) : (

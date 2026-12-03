@@ -12,7 +12,7 @@ import { usePrefersDark } from "@/lib/theme";
 import type { Addr, Node } from "@/lib/types";
 import { toast } from "./Toasts";
 
-type Page = "archived" | { addr: Addr; action: string };
+type Page = { addr: Addr; action: string };
 
 let state: { open: boolean; page?: Page } = { open: false };
 const subscribers = new Set<() => void>();
@@ -67,16 +67,16 @@ export function Palette() {
       overlayClassName="fixed inset-0 z-50 bg-black/40"
       contentClassName="fixed top-[14%] left-1/2 z-50 w-[560px] -translate-x-1/2 overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-xl"
     >
-      {typeof page === "object" ? (
+      {page ? (
         <ActionPage key={page.addr + page.action} {...page} search={search} setSearch={setSearch} back={back} />
       ) : (
-        <Rows page={page} search={search} setSearch={setSearch} selected={selected} />
+        <Rows search={search} setSearch={setSearch} selected={selected} />
       )}
     </Command.Dialog>
   );
 }
 
-function Rows({ page, search, setSearch, selected }: { page?: "archived"; search: string; setSearch: (s: string) => void; selected: string }) {
+function Rows({ search, setSearch, selected }: { search: string; setSearch: (s: string) => void; selected: string }) {
   const client = useClient();
   const focus = useFocus();
   const panels = usePanels();
@@ -107,10 +107,8 @@ function Rows({ page, search, setSearch, selected }: { page?: "archived"; search
     };
   }, [client, focus, panels, prefersDark]);
 
-  const visible = items.filter((i) => i.page === page);
-  const archived = items.filter((i) => i.page === "archived").length;
-  const groups = [...new Set(visible.map((i) => i.group))];
-  const current = visible.find((i) => i.id === selected);
+  const groups = [...new Set(items.map((i) => i.group))];
+  const current = items.find((i) => i.id === selected);
   const pick = (run: () => void) => {
     setPaletteOpen(false);
     run();
@@ -127,14 +125,14 @@ function Rows({ page, search, setSearch, selected }: { page?: "archived"; search
         autoFocus
         value={search}
         onValueChange={setSearch}
-        placeholder={page ? "Search archived tasks… (⌫ to go back)" : "Type a command or search…"}
+        placeholder="Type a command or search…"
         className={inputClass}
       />
       <Command.List className="max-h-[50vh] overflow-auto p-1 text-[13px]">
         <Command.Empty className="p-3 text-muted-foreground">Nothing matches.</Command.Empty>
         {groups.map((g) => (
           <Command.Group key={g} heading={g} className={groupClass}>
-            {visible
+            {items
               .filter((i) => i.group === g)
               .map((i) => (
                 <Command.Item key={i.id} value={i.id} keywords={[i.title, g, i.help ?? ""]} onSelect={() => pick(i.run)} className={row}>
@@ -144,12 +142,6 @@ function Rows({ page, search, setSearch, selected }: { page?: "archived"; search
               ))}
           </Command.Group>
         ))}
-        {!page && archived > 0 && (
-          <Command.Item value="archived" keywords={["archived tasks"]} onSelect={() => setState({ open: true, page: "archived" })} className={row}>
-            <span className="truncate">Archived tasks…</span>
-            <span className="ml-auto text-[11px] text-muted-foreground">{archived}</span>
-          </Command.Item>
-        )}
       </Command.List>
       <Footer help={current?.help} keys={[["↵", "run"], ...(current?.alt ? [["⌘↵", current.alt.label]] : [])]} />
     </div>
