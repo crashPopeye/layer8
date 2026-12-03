@@ -108,7 +108,8 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 				Args: json.RawMessage(`{"type":"object","properties":{"message":{"type":"string","description":"The queued user message's id; defaults to the oldest"}}}`)},
 			{Name: "interrupt", Help: "Stop the current turn", When: statusIn("running", "waiting"), Run: m.interruptAction},
 			{Name: "allow", Help: "Allow a pending tool call (user only)", When: statusIn("waiting"), Run: m.allow,
-				Args: json.RawMessage(`{"type":"object","properties":{"approval":{"type":"integer","description":"Defaults to the oldest pending"},"always":{"type":"boolean"}}}`)},
+				Args: json.RawMessage(`{"type":"object","properties":{"approval":{"type":"integer","description":"Defaults to the oldest pending"},"always":{"type":"boolean"},
+					"input":{"type":"object","description":"Replaces the tool input, e.g. AskUserQuestion's questions plus the user's answers"}}}`)},
 			{Name: "deny", Help: "Deny a pending tool call (user only)", When: statusIn("waiting"), Run: m.deny,
 				Args: json.RawMessage(`{"type":"object","properties":{"approval":{"type":"integer","description":"Defaults to the oldest pending"},"message":{"type":"string"}}}`)},
 			{Name: "close", Help: "End the session and its agent process", When: func(n tree.Node) bool { return n.Fields["status"] != "done" }, Run: m.closeAction},
@@ -350,9 +351,10 @@ func (m *Manager) allow(_ context.Context, n tree.Node, args json.RawMessage, by
 	var a struct {
 		Approval int64
 		Always   bool
+		Input    json.RawMessage
 	}
 	json.Unmarshal(args, &a)
-	id, err := m.answer(n.Addr.Path(), a.Approval, harness.Decision{Allow: true, Always: a.Always}, by)
+	id, err := m.answer(n.Addr.Path(), a.Approval, harness.Decision{Allow: true, Always: a.Always, UpdatedInput: a.Input}, by)
 	if err != nil {
 		return tree.Result{}, err
 	}

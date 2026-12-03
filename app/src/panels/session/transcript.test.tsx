@@ -23,3 +23,22 @@ it("offers to send a queued message now", () => {
   rerender(<ItemView item={{ ...item, delivered: true }} sendNow={sendNow} answer={vi.fn()} pending={new Set()} />);
   expect(screen.queryByRole("button", { name: "Send now" })).toBeNull();
 });
+
+it("asks the agent's questions and hands back the answers", () => {
+  const answer = vi.fn();
+  const input = {
+    questions: [
+      { question: "Which workflow?", header: "Workflow", options: [{ label: "Stacked PRs" }, { label: "Single PR" }] },
+      { question: "Which checks?", multiSelect: true, options: [{ label: "Go" }, { label: "Vitest" }] },
+    ],
+  };
+  const item = { kind: "approval" as const, key: "e4", id: 9, tool: "AskUserQuestion", input, decision: "pending" };
+  render(<ItemView item={item} answer={answer} pending={new Set([9])} />);
+  const submit = screen.getByRole("button", { name: "Answer" }) as HTMLButtonElement;
+  fireEvent.click(screen.getByRole("button", { name: "Stacked PRs" }));
+  expect(submit.disabled).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Go" }));
+  fireEvent.change(screen.getAllByPlaceholderText("Other…")[1], { target: { value: "e2e" } });
+  fireEvent.click(submit);
+  expect(answer).toHaveBeenCalledWith(9, "allow", false, { ...input, answers: { "Which workflow?": "Stacked PRs", "Which checks?": "Go, e2e" } });
+});
