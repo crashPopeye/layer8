@@ -173,12 +173,12 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const status = String(node.fields?.status ?? "");
-  const approvals = (node.fields?.approvals ?? []) as { id: number }[];
+  const approvals = (node.fields?.approvals ?? []) as { id: number; tool: string }[];
   const pending = useMemo(() => new Set(approvals.map((a) => a.id)), [approvals.map((a) => a.id).join()]);
 
   const answer: Answer = useCallback(
-    async (id, action, always) => {
-      const [r] = await client.doOps([{ target: node.addr, action, args: always ? { approval: id, always } : { approval: id } }]);
+    async (id, action, always, input) => {
+      const [r] = await client.doOps([{ target: node.addr, action, args: { approval: id, ...(always && { always }), ...(input !== undefined && { input }) } }]);
       setMessage(r.ok ? null : (r.message ?? `${action} failed`));
     },
     [client, node.addr],
@@ -204,7 +204,7 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      if (e.metaKey || e.ctrlKey || e.altKey || editable(e.target) || (key !== "a" && key !== "d") || !approvals.length) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || editable(e.target) || (key !== "a" && key !== "d") || !approvals.length || approvals[0].tool === "AskUserQuestion") return;
       e.preventDefault();
       answer(approvals[0].id, key === "a" ? "allow" : "deny");
     };

@@ -1,14 +1,15 @@
 import { Check, ChevronDown, ChevronRight, LoaderCircle, X, Zap } from "lucide-react";
 import { lazy, memo, Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { Code } from "@/viewers/code";
 import { editDiff, toolLabel, toolSummary, type ApprovalItem, type Item, type ToolItem } from "./model";
 
 const MarkdownView = lazy(() => import("@/viewers/markdown").then((m) => ({ default: m.MarkdownView })));
 
-/** How the transcript answers an approval card. */
-export type Answer = (id: number, action: "allow" | "deny", always?: boolean) => void;
+/** How the transcript answers an approval card; input replaces the tool's input, as AskUserQuestion's answers do. */
+export type Answer = (id: number, action: "allow" | "deny", always?: boolean, input?: unknown) => void;
 
 const kfmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
 
@@ -89,8 +90,69 @@ function Tool({ item, answer, pending }: { item: ToolItem; answer: Answer; pendi
   );
 }
 
+interface Question {
+  question: string;
+  header?: string;
+  multiSelect?: boolean;
+  options: { label: string; description?: string }[];
+}
+
+/** AskUserQuestion's questions as a form; submitting hands the agent the answers keyed by question. */
+function Questions({ item, answer }: { item: ApprovalItem; answer: Answer }) {
+  const questions: Question[] = item.input?.questions ?? [];
+  const [picked, setPicked] = useState<Record<string, string[]>>({});
+  const [other, setOther] = useState<Record<string, string>>({});
+  const chosen = (q: Question) => [...(picked[q.question] ?? []), other[q.question]?.trim()].filter(Boolean);
+  const pick = (q: Question, label: string) => {
+    const cur = picked[q.question] ?? [];
+    setPicked({ ...picked, [q.question]: q.multiSelect ? (cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label]) : [label] });
+    if (!q.multiSelect) setOther({ ...other, [q.question]: "" });
+  };
+  const write = (q: Question, text: string) => {
+    setOther({ ...other, [q.question]: text });
+    if (!q.multiSelect) setPicked({ ...picked, [q.question]: [] });
+  };
+  const submit = () =>
+    answer(item.id, "allow", false, { ...item.input, answers: Object.fromEntries(questions.map((q) => [q.question, chosen(q).join(", ")])) });
+  return (
+    <div className="my-2 grid gap-3 rounded-lg border border-wait/40 bg-wait/5 p-2.5" role="form" aria-label="Questions from the agent">
+      {questions.map((q) => (
+        <fieldset key={q.question} className="grid gap-1.5">
+          <legend className="mb-1.5">
+            {q.header && <span className="mr-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{q.header}</span>}
+            <b>{q.question}</b>
+          </legend>
+          {q.options.map((o) => (
+            <button
+              key={o.label}
+              type="button"
+              aria-pressed={picked[q.question]?.includes(o.label) ?? false}
+              onClick={() => pick(q, o.label)}
+              className="rounded-md border px-2.5 py-1.5 text-left hover:bg-muted/50 aria-pressed:border-wait aria-pressed:bg-wait/10"
+            >
+              <span className="font-medium">{o.label}</span>
+              {o.description && <span className="block text-[12px] text-muted-foreground">{o.description}</span>}
+            </button>
+          ))}
+          <Input placeholder="Other…" value={other[q.question] ?? ""} onChange={(e) => write(q, e.target.value)} />
+        </fieldset>
+      ))}
+      <div className="flex gap-1.5">
+        <Button size="xs" disabled={!questions.every((q) => chosen(q).length)} onClick={submit}>
+          Answer
+        </Button>
+        <Button size="xs" variant="outline" onClick={() => answer(item.id, "deny")}>
+          Skip
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function Approval({ item, answer, live }: { item: ApprovalItem; answer: Answer; live: boolean }) {
-  if (!live || item.decision !== "pending") {
+  const settled = !live || item.decision !== "pending";
+  if (!settled && item.tool === "AskUserQuestion") return <Questions item={item} answer={answer} />;
+  if (settled) {
     const label = item.decision === "allow" ? (item.always ? "Always allowed" : "Allowed") : item.decision === "deny" ? "Denied" : "Expired";
     return (
       <p className="my-1 flex items-center gap-1.5 font-mono text-[12px] text-muted-foreground">
@@ -160,7 +222,7 @@ export const ItemView = memo(function ItemView({
   switch (item.kind) {
     case "user":
       return (
-        <div className="my-2 rounded-lg bg-muted px-2.5 py-2">
+        <div className="my-2 ml-auto w-fit max-w-[85%] rounded-lg bg-muted px-2.5 py-2">
           {item.by?.startsWith("session:") && (
             <button
               className="mb-1 block font-mono text-[11px] text-muted-foreground hover:text-foreground hover:underline"
@@ -203,7 +265,7 @@ export const ItemView = memo(function ItemView({
       return item.streaming ? <p className="my-1.5 whitespace-pre-wrap select-text">{item.text}</p> : <Markdown text={item.text} />;
     case "thinking":
       return (
-        <details open={item.streaming} className="my-1 text-[12px] text-muted-foreground">
+        <details className="my-1 text-[12px] text-muted-foreground">
           <summary className="cursor-default">Thinking{item.streaming && "…"}</summary>
           <p className="border-l-2 pl-2.5 whitespace-pre-wrap italic select-text">{item.text}</p>
         </details>
