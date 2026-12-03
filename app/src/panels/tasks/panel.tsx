@@ -1,4 +1,4 @@
-import { Archive, ChevronDown, ChevronRight, FolderGit2, LoaderCircle, Plus, Zap } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, FolderGit2, LoaderCircle, MessageSquare, Plus, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/components/error-card";
 import { ShortcutIcons } from "@/components/shortcuts";
@@ -56,7 +56,12 @@ function TaskBadge({ item, status, open }: { item: TreeItem; status?: string; op
   const c = counts(item);
   const parts = [
     status === "waiting" ? <span className="text-wait">approve</span> : status !== "active" && status !== "running" && status,
-    c.sessions > 0 && (c.live > 0 ? `▶${c.live} · ${c.sessions}` : `${c.sessions}`),
+    c.sessions > 0 && (
+      <span className="flex items-center gap-0.5" title={`${c.sessions} session${c.sessions > 1 ? "s" : ""}${c.live > 0 ? `, ${c.live} live` : ""}`}>
+        <MessageSquare className="size-3" />
+        {c.live > 0 ? `▶${c.live} · ${c.sessions}` : c.sessions}
+      </span>
+    ),
     !open && c.subtasks > 0 && `↳${c.subtasks}`,
   ].filter(Boolean);
   return (
@@ -141,7 +146,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
                 <Plus />
               </Button>
             ) : (
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-2.5">
                 {hover && <ShortcutIcons addr={item.addr} go={() => show(item.addr)} />}
                 <Badges addr={item.addr} on="task" />
                 <TaskBadge item={item} status={status} open={open} />
