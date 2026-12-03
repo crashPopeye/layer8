@@ -87,7 +87,8 @@ it("starts the armed workflow with the first message, then disarms", async () =>
     </ClientProvider>,
   );
 
-  expect(screen.getByText(/quick-fix · autopilot/)).toBeTruthy();
+  expect(screen.getByText(/quick-fix/)).toBeTruthy();
+  expect(screen.getByRole("switch", { name: "Autopilot" }).getAttribute("aria-checked")).toBe("true");
   fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Retry failed uploads" } });
   fireEvent.click(screen.getByTitle("Start session (⏎)"));
 

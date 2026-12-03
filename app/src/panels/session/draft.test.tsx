@@ -64,8 +64,7 @@ it("runs the picked workflow on the new task with the first message as its promp
   const { doOps, send } = setup();
   fireEvent.keyDown(await screen.findByRole("button", { name: /Workflow:/ }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitemradio", { name: /^quick-fix/ }));
-  fireEvent.keyDown(screen.getByRole("button", { name: /Workflow:/ }), { key: "Enter" });
-  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: /Autopilot/ }));
+  fireEvent.click(await screen.findByRole("switch", { name: "Autopilot" }));
   expect(getArmed("project:api")).toEqual({ workflow: "quick-fix", autopilot: true });
   expect(doOps).not.toHaveBeenCalled();
 
