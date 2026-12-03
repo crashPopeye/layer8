@@ -1,5 +1,6 @@
-import { GitBranch, Play, Plus, Square, X } from "lucide-react";
+import { GitBranch, Plus, Square, X } from "lucide-react";
 import { useState } from "react";
+import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { ShortcutPills } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -94,20 +95,6 @@ function Title({ title, canRename, onRename }: { title: string; canRename: boole
     <span className="truncate font-medium" title={canRename ? "Double-click to rename" : undefined} onDoubleClick={() => canRename && setEditing(true)}>
       {title}
     </span>
-  );
-}
-
-function AutopilotSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
-  return (
-    <Button
-      variant={on ? "secondary" : "ghost"}
-      size="icon-xs"
-      aria-pressed={on}
-      title="Autopilot: start each step as soon as the previous one finishes"
-      onClick={onToggle}
-    >
-      <Play />
-    </Button>
   );
 }
 
