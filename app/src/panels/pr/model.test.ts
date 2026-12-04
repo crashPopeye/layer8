@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { prStatus, type PR } from "./model";
+import { prStatus, prsOf, rollup, type PR } from "./model";
 
 const pr = (p: Partial<PR>): PR => ({
   number: 42,
@@ -36,4 +36,15 @@ it("names what a PR most needs, most urgent first", () => {
     tone: "ok",
   });
   expect(prStatus(pr({}))).toEqual({ text: "review", tone: "wait" });
+});
+
+it("rolls sub-task PRs up to a merged count and the most urgent status", () => {
+  const merged = pr({ state: "merged" });
+  expect(rollup([merged, merged, merged])).toEqual({ merged: 3, total: 3, label: { text: "merged", tone: "primary" } });
+  expect(rollup([merged, pr({ checksState: "failure" }), pr({ draft: true })])).toEqual({ merged: 1, total: 3, label: { text: "failing", tone: "bad" } });
+  expect(rollup([pr({ draft: true }), pr({ checksState: "pending" })]).label).toEqual({ text: "checks", tone: "wait" });
+});
+
+it("reads no sub-task PRs from a node without the field", () => {
+  expect(prsOf({ addr: "task:a", kind: "task", title: "a", fields: {}, children: [], actions: [] })).toEqual([]);
 });
