@@ -67,7 +67,7 @@ Ready-made plugins live in the [crashPopeye/layer8-plugins](https://github.com/c
 layer8 do ui:marketplace add-source source=crashPopeye/layer8-plugins
 ```
 
-Or ask an agent: the `make-panel` skill writes the plugin from a plain-language request.
+Or ask an agent: the `make-panel` skill interviews you (what it shows, badges, third-party sign-in, area, refresh, actions) and writes the plugin.
 
 ### Plugin sources
 
