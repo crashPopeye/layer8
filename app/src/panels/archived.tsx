@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { Loading, Spinner } from "@/components/ui/spinner";
 import { show } from "@/dock/Dock";
 import { usePending } from "@/lib/pending";
 import { useClient } from "@/lib/react";
@@ -34,8 +34,9 @@ function ArchivedRow({ item, reopenable }: { item: TreeItem; reopenable: boolean
 
 /** The archived tasks grouped by project, each to open read-only or unarchive; those of removed projects come last, open-only. */
 export function ArchivedPanel() {
-  const { tree, loose, error } = useTree();
+  const { tree, loose, error, loaded } = useTree();
   if (error) return <p className="p-3 text-muted-foreground">{error.message}</p>;
+  if (!loaded) return <Loading className="p-3" />;
   const roots = archivedRoots(tree);
   const groups = [...new Set(roots.map((r) => r.project))].map((p) => ({
     key: p.addr,

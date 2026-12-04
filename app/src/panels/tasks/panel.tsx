@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/components/error-card";
 import { ShortcutIcons } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { Loading, Spinner } from "@/components/ui/spinner";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -232,7 +232,7 @@ function readToggled(): Record<Addr, boolean> {
 
 /** The sidebar: the menu on top, the scrolling tree of projects, tasks, sub-tasks and sessions, and the focused task's card pinned below. */
 export function TasksPanel() {
-  const { tree, error } = useTree();
+  const { tree, error, loaded } = useTree();
   const [toggled, setToggled] = useState(readToggled);
 
   const collapsed = collapsedSet(tree, toggled);
@@ -263,7 +263,8 @@ export function TasksPanel() {
             <TreeRow key={r.item.addr} item={r.item} depth={r.depth} open={!collapsed.has(r.item.addr)} onToggle={() => toggle(r.item.addr)} />
           ),
         )}
-        {tree.length === 0 && !error && (
+        {!loaded && <Loading />}
+        {loaded && tree.length === 0 && !error && (
           <p className="px-2 text-muted-foreground">
             No projects yet. Add a git repository from Projects, or{" "}
             <button type="button" className="underline hover:text-foreground" onClick={() => openPanel("welcome")}>

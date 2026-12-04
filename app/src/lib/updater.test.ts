@@ -81,3 +81,13 @@ it("stays quiet without an update unless asked", async () => {
   await updater.checkForUpdate(true);
   expect(state().message).toBe("layer8 is up to date.");
 });
+
+it("reports checking during a manual check and clears it on the result", async () => {
+  let resolve!: (u: null) => void;
+  tauri.check.mockReturnValue(new Promise((r) => (resolve = r)));
+  const done = updater.checkForUpdate(true);
+  expect(state().checking).toBe(true);
+  resolve(null);
+  await done;
+  expect(state()).toEqual({ message: "layer8 is up to date." });
+});

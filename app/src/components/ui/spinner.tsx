@@ -6,4 +6,14 @@ function Spinner({ className }: { className?: string }) {
   return <LoaderCircle role="status" aria-label="Working" className={cn("size-3 shrink-0 animate-spin text-muted-foreground", className)} />
 }
 
-export { Spinner }
+/** A spinner with a short label, shown while a panel's first read is pending. */
+function Loading({ label = "Loading…", className }: { label?: string; className?: string }) {
+  return (
+    <p className={cn("flex items-center gap-1.5 px-2 text-muted-foreground", className)}>
+      <Spinner />
+      {label}
+    </p>
+  )
+}
+
+export { Loading, Spinner }

@@ -500,7 +500,10 @@ export function mockClient(seed: Op[] = [], { delay = 0 } = {}): Client {
   return {
     mode: "mock",
     label: "mock",
-    getNode: async (addr, depth = 1) => ({ ...get(addr), children: summaries(addr, depth) }),
+    getNode: async (addr, depth = 1) => {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      return { ...get(addr), children: summaries(addr, depth) };
+    },
     getJSON: async <T>(path: string) => {
       if (path.startsWith("/api/files?")) return { files: Object.keys(demoFiles).sort(), truncated: false } as T;
       const body = sessions.json(path);

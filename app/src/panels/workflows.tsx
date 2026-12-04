@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { taskOf, useFocus } from "@/lib/focus";
+import { Loading } from "@/components/ui/spinner";
 import { useClient, useNode } from "@/lib/react";
 import { cn } from "@/lib/utils";
 import { capabilities } from "@/panels/session/composer";
@@ -199,6 +200,12 @@ function ListRow({ name, status, selected, onSelect }: { name: string; status?: 
   );
 }
 
+function WorkflowPlaceholder({ selected, error }: { selected: string | null; error: Error | null }) {
+  if (!selected) return <p className="text-muted-foreground">Pick a workflow to edit, or start a new one.</p>;
+  if (error) return <p className="text-bad">{error.message}</p>;
+  return <Loading className="px-0" />;
+}
+
 /** The workflows of the app: pick one to edit its steps, or start a new one, and save it to the workflows folder. */
 export function WorkflowsPanel() {
   const list = useNode("app").node?.children.filter((c) => c.kind === "workflow") ?? [];
@@ -228,7 +235,7 @@ export function WorkflowsPanel() {
         {initial ? (
           <Editor key={selected} name={selected!} initial={initial} onSaved={setSelected} />
         ) : (
-          <p className="text-muted-foreground">{selected ? "Loading…" : "Pick a workflow to edit, or start a new one."}</p>
+          <WorkflowPlaceholder selected={selected} error={picked.error} />
         )}
       </div>
     </div>

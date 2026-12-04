@@ -53,3 +53,19 @@ it("previews the steps as the YAML file", () => {
     'description: "Ship it"\nsteps:\n  - name: a\n    skill: layer8:plan\n  - name: close\n    action: set-link\n    args: {"url":"https://x"}\n',
   );
 });
+
+it("shows the read error of a picked workflow instead of loading forever", async () => {
+  const client = mockClient([]);
+  const getNode = client.getNode;
+  vi.spyOn(client, "getNode").mockImplementation((addr, depth) =>
+    addr === "workflow:quick-fix" ? Promise.reject(new Error("workflow:quick-fix not found")) : getNode(addr, depth),
+  );
+  render(
+    <ClientProvider client={client}>
+      <WorkflowsPanel />
+    </ClientProvider>,
+  );
+  fireEvent.click(await screen.findByText("quick-fix"));
+  expect(await screen.findByText("workflow:quick-fix not found")).toBeTruthy();
+  expect(screen.queryByText("Loading…")).toBeNull();
+});

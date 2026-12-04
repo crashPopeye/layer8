@@ -2,6 +2,7 @@ import { FileCode, FileImage, FileText, Globe, MessageSquarePlus } from "lucide-
 import { useMemo, useRef, useState } from "react";
 import { openArtifact } from "@/dock/Dock";
 import { Button } from "@/components/ui/button";
+import { Loading } from "@/components/ui/spinner";
 import { commentsOf, marksOf } from "@/comments/model";
 import { CommentBox, CommentList, SendComments, useCShortcut } from "@/comments/ui";
 import { taskOf, useFocus } from "@/lib/focus";
@@ -28,7 +29,8 @@ function ArtifactView({ addr, task }: { addr: Addr; task: Addr }) {
   const comments = useMemo(() => commentsOf(node), [node]);
   const marks = useMemo(() => marksOf(comments), [comments]);
   if (error) return <p className="p-3 text-bad">{error.message}</p>;
-  if (!node?.fields?.url) return null;
+  if (!node) return <Loading className="p-3" />;
+  if (!node.fields?.url) return null;
 
   const pick = (s: TextSelection | null) => {
     if (writing) return;
@@ -125,7 +127,8 @@ export function ArtifactList() {
           </button>
         );
       })}
-      {node && files.length === 0 && <p className="p-1.5 text-muted-foreground">No artifacts yet.</p>}
+      {node?.addr !== task && <Loading />}
+      {node?.addr === task && files.length === 0 && <p className="p-1.5 text-muted-foreground">No artifacts yet.</p>}
     </div>
   );
 }
