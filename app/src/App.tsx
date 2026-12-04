@@ -7,6 +7,7 @@ import { registerCommand } from "@/lib/palette";
 import { useClient } from "@/lib/react";
 import { useTurnSound } from "@/lib/sound";
 import { useThemeSync } from "@/lib/theme";
+import { useUnreadTracker } from "@/lib/unread";
 import { applyUi } from "@/lib/ui";
 import { usePluginHost } from "@/plugins/host";
 import { Sidebar } from "@/shell/Areas";
@@ -23,6 +24,7 @@ export function App() {
   useThemeSync();
   usePluginHost();
   useTurnSound();
+  useUnreadTracker();
   const keys = useKeys();
   useEffect(() => client.subscribe((e) => e.type === "ui" && applyUi(e.data, client)), [client]);
   useEffect(() => {
