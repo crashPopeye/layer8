@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,9 +16,14 @@ import (
 )
 
 // fakeGitHub serves the REST and GraphQL calls the package makes, for repository o/api.
+type pull struct {
+	Number int    `json:"number"`
+	State  string `json:"state"`
+}
+
 type fakeGitHub struct {
 	mu       sync.Mutex
-	open     map[string]int
+	pulls    map[string][]pull
 	created  []github.NewPR
 	state    string
 	graphql  int
@@ -33,16 +39,16 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case r.Method == "GET" && r.URL.Path == "/repos/o/api/pulls":
-		list := []map[string]int{}
-		if n, ok := f.open[strings.TrimPrefix(r.URL.Query().Get("head"), "o:")]; ok {
-			list = append(list, map[string]int{"number": n})
+		if r.URL.Query().Get("state") != "all" {
+			http.Error(w, `{"message":"state must be all"}`, 400)
+			return
 		}
-		json.NewEncoder(w).Encode(list)
+		json.NewEncoder(w).Encode(append([]pull{}, f.pulls[strings.TrimPrefix(r.URL.Query().Get("head"), "o:")]...))
 	case r.Method == "POST" && r.URL.Path == "/repos/o/api/pulls":
 		var pr github.NewPR
 		json.NewDecoder(r.Body).Decode(&pr)
 		f.created = append(f.created, pr)
-		f.open[pr.Head] = 7
+		f.pulls[pr.Head] = append([]pull{{7, "open"}}, f.pulls[pr.Head]...)
 		w.WriteHeader(201)
 		w.Write([]byte(`{"number":7}`))
 	case r.URL.Path == "/graphql":
@@ -86,7 +92,7 @@ type env struct {
 
 func setup(t *testing.T) *env {
 	t.Helper()
-	e := &env{gh: &fakeGitHub{open: map[string]int{}, state: "OPEN"}}
+	e := &env{gh: &fakeGitHub{pulls: map[string][]pull{}, state: "OPEN"}}
 	srv := httptest.NewServer(e.gh)
 	t.Cleanup(srv.Close)
 	client := &github.Client{API: srv.URL, HTTP: srv.Client(), Token: github.GHToken("t0k")}
@@ -157,33 +163,142 @@ func TestOpenPRLinksExisting(t *testing.T) {
 	e := setup(t)
 	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
 	e.commit("task:rate-limit")
-	e.gh.open["rate-limit"] = 3
+	e.gh.pulls["rate-limit"] = []pull{{3, "open"}}
 	res := e.OK("task:rate-limit", "open-pr", nil)
 	if len(e.gh.created) != 0 || !strings.HasPrefix(res.Message, "linked PR #3") {
 		t.Fatalf("created %+v, message %s", e.gh.created, res.Message)
 	}
 }
 
-func TestRefreshOpenPublishesChanges(t *testing.T) {
+func TestRefreshAllPublishesChanges(t *testing.T) {
 	e := setup(t)
 	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
 	e.commit("task:rate-limit")
 	e.OK("task:rate-limit", "open-pr", nil)
 
 	e.changes = nil
-	e.svc.RefreshOpen(t.Context())
+	e.svc.RefreshAll(t.Context())
 	if len(e.changes) != 0 {
 		t.Fatalf("unchanged PR published %v", e.changes)
 	}
 	e.gh.state = "MERGED"
-	e.svc.RefreshOpen(t.Context())
+	e.svc.RefreshAll(t.Context())
 	if len(e.changes) != 1 || e.changes[0][0] != "task:rate-limit" {
 		t.Fatalf("changes = %v", e.changes)
 	}
 	calls := e.gh.graphql
-	e.svc.RefreshOpen(t.Context())
+	e.svc.RefreshAll(t.Context())
 	if e.gh.graphql != calls {
 		t.Error("merged PR polled again")
+	}
+}
+
+func (e *env) pr(task tree.Addr) *github.PR {
+	e.T.Helper()
+	var pr *github.PR
+	raw, _ := e.Get(task).Fields["pr"].(json.RawMessage)
+	json.Unmarshal(raw, &pr)
+	return pr
+}
+
+func TestRefreshAllLinksOutsidePR(t *testing.T) {
+	e := setup(t)
+	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
+	e.OK("task:rate-limit", "create-subtask", map[string]any{"name": "pr2"})
+	e.gh.pulls["rate-limit-pr2"] = []pull{{9, "open"}}
+
+	e.changes = nil
+	e.svc.RefreshAll(t.Context())
+	if pr := e.pr("task:rate-limit/pr2"); pr == nil || pr.Number != 9 {
+		t.Fatalf("pr = %+v", pr)
+	}
+	if e.pr("task:rate-limit") != nil {
+		t.Error("parent linked to a PR it does not have")
+	}
+	if len(e.changes) != 1 || !slices.Equal(slices.Sorted(slices.Values(e.changes[0])), []tree.Addr{"task:rate-limit", "task:rate-limit/pr2"}) {
+		t.Errorf("changes = %v", e.changes)
+	}
+}
+
+func TestFindPR(t *testing.T) {
+	f := &fakeGitHub{pulls: map[string][]pull{
+		"mixed":    {{3, "closed"}, {2, "open"}},
+		"finished": {{5, "merged"}, {4, "closed"}},
+	}}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	c := &github.Client{API: srv.URL, HTTP: srv.Client(), Token: github.GHToken("t0k")}
+	for branch, want := range map[string]struct {
+		number int
+		open   bool
+	}{"mixed": {2, true}, "finished": {5, false}, "none": {0, false}} {
+		number, open, err := c.FindPR(t.Context(), "o/api", branch)
+		if err != nil || number != want.number || open != want.open {
+			t.Errorf("%s → %d %v %v, want %+v", branch, number, open, err, want)
+		}
+	}
+}
+
+func TestRepoOfURL(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://github.com/o/api/pull/7": "o/api",
+		"https://github.com/o/api":        "",
+		"":                                "",
+	} {
+		if got := github.RepoOfURL(url); got != want {
+			t.Errorf("%q → %q", url, got)
+		}
+	}
+}
+
+func TestRefreshAllArchivedOpenPR(t *testing.T) {
+	e := setup(t)
+	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
+	e.commit("task:rate-limit")
+	e.OK("task:rate-limit", "open-pr", nil)
+	e.OK("task:rate-limit", "archive", nil)
+
+	e.gh.state = "MERGED"
+	e.svc.RefreshAll(t.Context())
+	if pr := e.pr("task:rate-limit"); pr.State != "merged" {
+		t.Fatalf("state = %s", pr.State)
+	}
+}
+
+func TestRefreshAllSkipsFinishedPR(t *testing.T) {
+	e := setup(t)
+	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
+	if _, err := e.DB.Exec(`UPDATE tasks SET pr = '{"number":5,"url":"https://github.com/o/api/pull/5","state":"merged"}' WHERE slug = 'rate-limit'`); err != nil {
+		t.Fatal(err)
+	}
+	e.gh.pulls["rate-limit"] = []pull{{5, "merged"}}
+
+	e.svc.RefreshAll(t.Context())
+	if e.gh.graphql != 0 {
+		t.Errorf("merged PR read %d times", e.gh.graphql)
+	}
+}
+
+func TestOpenPRAfterMerged(t *testing.T) {
+	e := setup(t)
+	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
+	e.commit("task:rate-limit")
+	e.gh.pulls["rate-limit"] = []pull{{5, "merged"}}
+
+	res := e.OK("task:rate-limit", "open-pr", nil)
+	if len(e.gh.created) != 1 || !strings.HasPrefix(res.Message, "opened PR #7") {
+		t.Fatalf("created %+v, message %s", e.gh.created, res.Message)
+	}
+}
+
+func TestRefreshPRWithoutStoredPR(t *testing.T) {
+	e := setup(t)
+	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
+	if !testkit.Has(e.Get("task:rate-limit"), "refresh-pr") {
+		t.Fatal("refresh-pr not offered")
+	}
+	if res := e.OK("task:rate-limit", "refresh-pr", nil); res.Message != "no pull request from rate-limit" {
+		t.Errorf("message = %s", res.Message)
 	}
 }
 

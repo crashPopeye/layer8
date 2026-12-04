@@ -2,6 +2,7 @@ package tasks_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -25,6 +26,7 @@ import (
 type env struct {
 	t      *testing.T
 	tree   *tree.Tree
+	db     *sql.DB
 	svc    *tasks.Service
 	home   string
 	repo   string
@@ -70,7 +72,7 @@ func newEnvWith(t *testing.T, o tasks.Options) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	e := &env{t: t, tree: tree.New(db), home: t.TempDir(), repo: gitRepo(t, "api-gateway")}
+	e := &env{t: t, tree: tree.New(db), db: db, home: t.TempDir(), repo: gitRepo(t, "api-gateway")}
 	projects.Register(e.tree, db, "test")
 	o.Home = e.home
 	o.Apps = config.Apps{Terminal: "iTerm", Editor: "Cursor"}
@@ -472,5 +474,27 @@ func TestFailedGenerationKeepsStandIn(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if got := titleOf(t, e, addr); got != standIn {
 		t.Fatalf("title = %q", got)
+	}
+}
+
+func TestSubtaskPRs(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Rate limit","slug":"eng-482"}`)
+	e.ok("task:eng-482", "create-subtask", `{"name":"pr1"}`)
+	e.ok("task:eng-482/pr1", "create-subtask", `{"name":"deep"}`)
+	e.ok("task:eng-482", "create-subtask", `{"name":"pr2"}`)
+	for slug, pr := range map[string]string{"eng-482--pr1": `{"number":41}`, "eng-482--pr1--deep": `{"number":42}`} {
+		if _, err := e.db.Exec(`UPDATE tasks SET pr = ? WHERE slug = ?`, pr, slug); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for addr, want := range map[tree.Addr]string{
+		"task:eng-482":     `[{"addr":"task:eng-482/pr1","title":"pr1","pr":{"number":41}},{"addr":"task:eng-482/pr1/deep","title":"deep","pr":{"number":42}}]`,
+		"task:eng-482/pr2": `[]`,
+	} {
+		if got, _ := json.Marshal(e.get(addr).Fields["prs"]); string(got) != want {
+			t.Errorf("%s prs = %s", addr, got)
+		}
 	}
 }

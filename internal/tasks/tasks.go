@@ -262,6 +262,23 @@ func (s *Service) rename(ctx context.Context, n tree.Node, args json.RawMessage,
 	return tree.Result{Message: fmt.Sprintf("%s renamed to %q", t.Addr(), title), Addr: t.Addr()}, nil
 }
 
+// PRRef is a sub-task's pull request, as its ancestors list it.
+type PRRef struct {
+	Addr  tree.Addr       `json:"addr"`
+	Title string          `json:"title"`
+	PR    json.RawMessage `json:"pr"`
+}
+
+// subPRs returns the pull request of every task below slug, in slug order.
+func (s *Service) subPRs(ctx context.Context, slug string) ([]PRRef, error) {
+	list, err := s.query(ctx, `WHERE t.slug LIKE ? || '--%' AND t.pr IS NOT NULL ORDER BY t.slug`, slug)
+	refs := make([]PRRef, len(list))
+	for i, t := range list {
+		refs[i] = PRRef{Addr: t.Addr(), Title: t.Title, PR: t.PR}
+	}
+	return refs, err
+}
+
 // subtree returns the task with slug and all its descendants.
 func (s *Service) subtree(ctx context.Context, slug string) ([]Task, error) {
 	return s.query(ctx, `WHERE t.slug = ? OR t.slug LIKE ? || '--%' ORDER BY t.slug`, slug, slug)
@@ -276,8 +293,12 @@ func (s *Service) get(ctx context.Context, a tree.Addr) (tree.Node, error) {
 	if err != nil {
 		return tree.Node{}, err
 	}
+	prs, err := s.subPRs(ctx, t.Slug)
+	if err != nil {
+		return tree.Node{}, err
+	}
 	fields := map[string]any{
-		"slug": t.Slug, "branch": t.Branch, "base": t.Base, "status": t.Status, "stage": t.Stage, "worktree": t.Worktree,
+		"prs": prs, "slug": t.Slug, "branch": t.Branch, "base": t.Base, "status": t.Status, "stage": t.Stage, "worktree": t.Worktree,
 		"artifacts": t.Artifacts, "artifactFiles": files, "project": "project:" + t.Project, "parent": t.parent(),
 		"createdBy": t.CreatedBy, "link": t.Link, "pr": t.PR, "shortcuts": t.Shortcuts,
 	}
