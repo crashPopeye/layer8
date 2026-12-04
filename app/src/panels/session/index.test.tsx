@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { mockClient } from "@/lib/mock";
@@ -6,6 +6,7 @@ import { ClientProvider } from "@/lib/react";
 import type { Client, L8Event } from "@/lib/types";
 import { SessionTab, useTranscript } from "./index";
 import type { SessionEvent } from "./model";
+import { showTerminal } from "./terminal-store";
 
 const resized: (() => void)[] = [];
 globalThis.ResizeObserver = class {
@@ -88,4 +89,44 @@ it("folds the live events of one animation frame in a single render", async () =
   expect(renders).toBe(before + 1);
   expect(result.current.items).toMatchObject([{ kind: "text", text: "x".repeat(100), streaming: true }]);
   vi.unstubAllGlobals();
+});
+
+it("shows the task's terminal pane under the chat until its header button hides it", async () => {
+  const client = mockClient([
+    { target: "app", action: "add-project", args: { path: "/src/api" } },
+    { target: "project:api", action: "create-task", args: { title: "Pane", slug: "pane" } },
+  ]);
+  const [r] = await client.doOps([{ target: "task:pane", action: "start-session", args: { prompt: "go" } }]);
+  render(
+    <ClientProvider client={client}>
+      <SessionTab session={r.addr} task="task:pane" />
+    </ClientProvider>,
+  );
+  const toggle = await screen.findByTitle("Toggle terminal");
+  expect(screen.queryByRole("separator")).toBeNull();
+
+  act(() => showTerminal("task:pane", "terminal:x"));
+  expect(screen.getByRole("separator")).toBeTruthy();
+  expect(screen.getByText("Terminals need the layer8 daemon.")).toBeTruthy();
+  expect(toggle.getAttribute("aria-pressed")).toBe("true");
+
+  fireEvent.click(screen.getByTitle("Hide terminal"));
+  expect(screen.queryByRole("separator")).toBeNull();
+  expect(toggle.getAttribute("aria-pressed")).toBe("false");
+});
+
+it("never shows the terminal pane on an archived task", async () => {
+  const client = mockClient([
+    { target: "app", action: "add-project", args: { path: "/src/api" } },
+    { target: "project:api", action: "create-task", args: { title: "Old", slug: "old" } },
+    { target: "task:old", action: "archive" },
+  ]);
+  showTerminal("task:old", "terminal:y");
+  render(
+    <ClientProvider client={client}>
+      <SessionTab session={null} task="task:old" />
+    </ClientProvider>,
+  );
+  await screen.findByText("Reopen task");
+  expect(screen.queryByRole("separator")).toBeNull();
 });
