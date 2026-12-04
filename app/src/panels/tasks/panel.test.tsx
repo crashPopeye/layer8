@@ -104,7 +104,7 @@ it("sets a task's status from the Status submenu of its right-click menu", async
 it("keeps the menu above the scrolling tree and the focused card below it", async () => {
   await renderPanel();
   const menu = screen.getByRole("navigation", { name: "Menu" });
-  expect([...menu.querySelectorAll("button > span")].map((b) => b.textContent)).toEqual(["Projects", "Search shortcuts", "Workflows", "Omnisearch", "New task"]);
+  expect([...menu.querySelectorAll("button > span")].map((b) => b.textContent)).toEqual(["Projects", "Search", "Workflows", "New task"]);
   fireEvent.click(screen.getByText("Workflows"));
   expect(openPanel).toHaveBeenCalledWith("workflows");
 

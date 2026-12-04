@@ -1,20 +1,18 @@
-import { FolderGit2, Keyboard, type LucideIcon, Plus, Search, Workflow } from "lucide-react";
+import { FolderGit2, type LucideIcon, Plus, Search, Workflow } from "lucide-react";
 import { openPanel } from "@/dock/Dock";
 import { newTask } from "@/lib/commands";
 import { useKeys } from "@/lib/keymap";
 import { useClient } from "@/lib/react";
 import { togglePalette } from "@/shell/Palette";
-import { setSettingsOpen } from "@/shell/Settings";
 
-/** The fixed entries above the task tree: projects, shortcuts, workflows, omnisearch and a new task. */
+/** The fixed entries above the task tree: projects, search, workflows and a new task. */
 export function SidebarMenu() {
   const client = useClient();
   const keys = useKeys();
   const entries: { label: string; icon: LucideIcon; run: () => void; hint?: string }[] = [
     { label: "Projects", icon: FolderGit2, run: () => openPanel("projects") },
-    { label: "Search shortcuts", icon: Keyboard, run: () => setSettingsOpen(true, "Keyboard shortcuts") },
+    { label: "Search", icon: Search, run: togglePalette, hint: keys.palette },
     { label: "Workflows", icon: Workflow, run: () => openPanel("workflows") },
-    { label: "Omnisearch", icon: Search, run: togglePalette, hint: keys.palette },
     { label: "New task", icon: Plus, run: () => newTask(client), hint: keys["new-task"] },
   ];
   return (
