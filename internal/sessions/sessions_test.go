@@ -575,6 +575,19 @@ func TestCapabilitiesAreCached(t *testing.T) {
 	}
 }
 
+func TestCapabilitiesOfAProject(t *testing.T) {
+	e := newEnv(t, sessions.Options{})
+	var name string
+	e.db.QueryRow(`SELECT name FROM projects`).Scan(&name)
+	for addr, code := range map[string]int{"project:" + name: 200, "project:ghost": 404} {
+		rec := httptest.NewRecorder()
+		e.m.ServeCapabilities(rec, httptest.NewRequest(http.MethodGet, "/api/capabilities?task="+addr, nil))
+		if rec.Code != code {
+			t.Fatalf("%s: capabilities = %d %s", addr, rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestUsageNode(t *testing.T) {
 	e := newEnv(t, sessions.Options{})
 	s, p := e.start(`{"prompt":"hi","title":"research"}`)
