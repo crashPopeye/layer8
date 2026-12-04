@@ -16,6 +16,7 @@ import { useClient } from "@/lib/react";
 import { runAction, useArchiving } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useUnread } from "@/lib/unread";
 import { toast } from "@/shell/Toasts";
 import { type Badge, useBadges } from "./badges";
 import { dots, TaskCard, TitleInput } from "./card";
@@ -61,7 +62,7 @@ const dot = (status?: string) => <span className={cn("size-[7px] shrink-0 rounde
 function TaskBadge({ item, status, open }: { item: TreeItem; status?: string; open: boolean }) {
   const c = counts(item);
   const parts = [
-    status === "waiting" ? <span className="text-wait">approve</span> : status !== "active" && status !== "running" && status,
+    status === "waiting" ? <span className="text-wait">approve</span> : !["active", "running", "unread"].includes(status ?? "") && status,
     c.sessions > 0 && (
       <span className="flex items-center gap-0.5" title={`${c.sessions} session${c.sessions > 1 ? "s" : ""}${c.live > 0 ? `, ${c.live} live` : ""}`}>
         <MessageSquare className="size-3" />
@@ -91,7 +92,7 @@ function Badges({ addr, on }: { addr: Addr; on: Badge["on"] }) {
 function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: number; open: boolean; onToggle: () => void }) {
   const focus = useFocus();
   const project = item.kind === "project";
-  const status = liveStatus(item);
+  const status = liveStatus(item, useUnread());
   const Chevron = open ? ChevronDown : ChevronRight;
   const selected = focus === item.addr;
   const expandable = item.children.length > 0 || item.sessions.length > 0;
@@ -135,7 +136,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           {renaming ? (
             <TitleInput title={item.title} onRename={rename} onClose={() => setRenaming(false)} className="font-normal" />
           ) : (
-            <span className="truncate">{item.title}</span>
+            <span className={cn("truncate", status === "unread" && "font-medium")}>{item.title}</span>
           )}
           <StageChip stage={item.stage} known={!stages || stages.includes(item.stage ?? "")} />
           <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
@@ -180,6 +181,7 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
   const selected = useFocus() === session.addr;
   const [hover, setHover] = useState(false);
   const archiving = useArchiving(task);
+  const unread = useUnread().has(session.addr);
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild disabled={archiving}>
@@ -198,8 +200,8 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
           )}
         >
           <span className="size-4 shrink-0" />
-          <span className="grid size-4 place-items-center">{dot(session.status)}</span>
-          <span className="truncate text-muted-foreground">{session.title}</span>
+          <span className="grid size-4 place-items-center">{dot(unread ? "unread" : session.status)}</span>
+          <span className={cn("truncate", unread ? "font-medium text-foreground" : "text-muted-foreground")}>{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
             {hover && <ShortcutIcons addr={session.addr} go={() => show(session.addr, task)} />}
             <Badges addr={session.addr} on="session" />

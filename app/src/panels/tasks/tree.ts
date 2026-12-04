@@ -44,10 +44,12 @@ export function walk(items: TreeItem[]): TreeItem[] {
   return items.flatMap((i) => [i, ...walk(i.children)]);
 }
 
-/** The status a task row shows: waiting or running when a session of it or its sub-tasks is, its own otherwise. */
-export function liveStatus(item: TreeItem): string | undefined {
-  const st = new Set(walk([item]).flatMap((i) => i.sessions.map((s) => s.status)));
+/** The status a task row shows: waiting, unread or running when a session of it or its sub-tasks is, its own otherwise. */
+export function liveStatus(item: TreeItem, unread: ReadonlySet<Addr> = new Set()): string | undefined {
+  const sessions = walk([item]).flatMap((i) => i.sessions);
+  const st = new Set(sessions.map((s) => s.status));
   if (st.has("waiting")) return "waiting";
+  if (sessions.some((s) => unread.has(s.addr))) return "unread";
   if (st.has("running") || st.has("starting")) return "running";
   return item.status;
 }

@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { demoSeed, mockClient } from "@/lib/mock";
 import type { Node, Summary } from "@/lib/types";
-import { archivedRoots, collapsedSet, counts, loadTree, menuActions, rows, stageChoices, type Row, type TreeItem } from "./tree";
+import { archivedRoots, collapsedSet, counts, liveStatus, loadTree, menuActions, rows, stageChoices, type Row, type TreeItem } from "./tree";
 
 it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", async () => {
   const client = mockClient([
@@ -147,4 +147,14 @@ it("offers a task's off-list status first, marked, then the user's list", () => 
   expect(stageChoices("Review", list)).toEqual([{ value: "Review", offList: true }, { value: "Spec" }, { value: "Build" }]);
   expect(stageChoices("Build", list)).toEqual([{ value: "Spec" }, { value: "Build" }]);
   expect(stageChoices("", list)).toEqual([{ value: "Spec" }, { value: "Build" }]);
+});
+
+it("shows a task unread when a session of it or its sub-tasks finished a turn out of sight, below waiting", () => {
+  const session = (addr: string, status: string) => ({ addr, kind: "session", title: addr, status }) as Summary;
+  const task = (sessions: Summary[], children: TreeItem[] = []): TreeItem => ({ addr: "task:t", kind: "task", title: "t", status: "active", children, sessions });
+  const sub = task([session("session:b", "idle")]);
+  const unread = new Set(["session:b"]);
+  expect(liveStatus(task([session("session:a", "running")], [sub]), unread)).toBe("unread");
+  expect(liveStatus(task([session("session:a", "waiting")], [sub]), unread)).toBe("waiting");
+  expect(liveStatus(task([session("session:a", "running")], [sub]))).toBe("running");
 });

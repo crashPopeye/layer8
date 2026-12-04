@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { UiSettings } from "@/lib/keymap";
 import { useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
-import { walk } from "@/panels/tasks/tree";
+import { walk, type TreeItem } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
 
 export interface Sound {
@@ -50,9 +50,14 @@ export function play(name: SoundName) {
 const busy = new Set(["starting", "running"]);
 const ready = new Set(["idle", "waiting"]);
 
-/** Whether any session went from working to waiting on the user between two reads of its status. */
-export function turnEnded(before: Map<Addr, string>, after: Map<Addr, string>): boolean {
-  return [...after].some(([addr, status]) => ready.has(status) && busy.has(before.get(addr) ?? ""));
+/** The sessions that went from working to waiting on the user between two reads of their status. */
+export function endedTurns(before: Map<Addr, string>, after: Map<Addr, string>): Addr[] {
+  return [...after].filter(([addr, status]) => ready.has(status) && busy.has(before.get(addr) ?? "")).map(([addr]) => addr);
+}
+
+/** The status of every session in the tree, by address. */
+export function sessionStatuses(tree: TreeItem[]): Map<Addr, string> {
+  return new Map(walk(tree).flatMap((i) => i.sessions.map((s) => [s.addr, s.status ?? ""] as const)));
 }
 
 /** The sound settings saved in ui:settings. */
@@ -66,8 +71,8 @@ export function useTurnSound() {
   const sound = useSound();
   const last = useRef(new Map<Addr, string>());
   useEffect(() => {
-    const now = new Map(walk(tree).flatMap((i) => i.sessions.map((s) => [s.addr, s.status ?? ""] as const)));
-    if (sound.on && turnEnded(last.current, now)) play(sound.name);
+    const now = sessionStatuses(tree);
+    if (sound.on && endedTurns(last.current, now).length > 0) play(sound.name);
     last.current = now;
   }, [tree, sound.on, sound.name]);
 }

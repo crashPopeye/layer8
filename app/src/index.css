@@ -210,3 +210,43 @@
   border-radius: calc(var(--radius) - 2px);
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
 }
+
+@keyframes dot-pulse {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 70%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 6px transparent;
+  }
+}
+
+@keyframes dot-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+.dot-running {
+  animation: dot-pulse 1.6s ease-out infinite;
+}
+
+.dot-unread {
+  background: linear-gradient(110deg, var(--primary) 35%, color-mix(in srgb, var(--primary) 25%, white) 50%, var(--primary) 65%) 0 0 / 300% 100%;
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent),
+    0 0 8px 2px color-mix(in srgb, var(--primary) 70%, transparent);
+  animation: dot-shimmer 2.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot-running,
+  .dot-unread {
+    animation: none;
+  }
+  .dot-running {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+  }
+}

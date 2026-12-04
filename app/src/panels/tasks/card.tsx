@@ -18,10 +18,11 @@ import { WorkflowMenu } from "./workflow-menu";
 
 export const dots: Record<string, string> = {
   active: "bg-primary",
-  running: "bg-primary shadow-[0_0_0_3px] shadow-primary/20",
+  running: "bg-primary dot-running",
+  unread: "dot-unread",
   waiting: "bg-wait",
   queued: "border border-wait bg-transparent",
-  starting: "bg-primary",
+  starting: "bg-primary dot-running",
   idle: "bg-muted-foreground",
   failed: "bg-bad",
   done: "bg-ok",
