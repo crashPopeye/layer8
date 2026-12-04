@@ -28,6 +28,8 @@ const actions: Record<string, Action> = {
       base: { type: "string", description: "Sibling sub-task name or branch to stack on, defaults to this task's branch" },
     }),
   },
+  "rename-project": { name: "rename", help: "Rename the project", args: schema(["name"], { name: { type: "string" } }) },
+  "remove-project": { name: "remove", help: "Remove the project from layer8; the repository stays on disk" },
   done: { name: "done", help: "Mark the task done; its worktree stays" },
   "set-stages": {
     name: "set-stages",
@@ -221,7 +223,7 @@ export function mockClient(seed: Op[] = []): Client {
         title: path,
         fields: { path: projects.get(path), defaultBranch: "main" },
         children,
-        actions: [actions["create-task"]],
+        actions: [actions["create-task"], actions["rename-project"], actions["remove-project"]],
       };
     }
     if (kind === "workflow" && workflows[path]) return { addr, kind, title: path, fields: { steps: workflows[path] }, children: [], actions: [] };
@@ -288,7 +290,26 @@ export function mockClient(seed: Op[] = []): Client {
     return { ok: true, addr: addrOf(t.slug), message: `created ${addrOf(t.slug)} on branch ${t.branch} from ${t.base}` };
   }
 
+  function applyProject(n: Node, action: string, args: Record<string, any>): Result {
+    const name = n.title;
+    const owned = [...tasks.values()].filter((t) => t.project === name);
+    if (action === "remove") {
+      if (owned.length > 0) return { ok: false, addr: n.addr, message: `project ${name} still has ${owned.length} tasks` };
+      projects.delete(name);
+      return { ok: true, addr: "app", message: `removed project ${name}` };
+    }
+    const next = String(args.name ?? "");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(next))
+      return { ok: false, addr: n.addr, message: `invalid project name "${next}": use letters, digits, '.', '_' and '-'` };
+    if (projects.has(next)) return { ok: false, addr: n.addr, message: `project "${next}" already exists` };
+    projects.set(next, projects.get(name)!);
+    projects.delete(name);
+    owned.forEach((t) => (t.project = next));
+    return { ok: true, addr: `project:${next}`, message: `renamed ${name} to ${next}` };
+  }
+
   function apply(n: Node, action: string, args: Record<string, any>): Result {
+    if (n.kind === "project" && (action === "rename" || action === "remove")) return applyProject(n, action, args);
     const ok = (message: string, addr = n.addr) => ({ ok: true, addr, message });
     const t = tasks.get(slugOf(n.addr));
     switch (action) {
