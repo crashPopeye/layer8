@@ -1,6 +1,6 @@
 import { GitPullRequest, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { Loading, Spinner } from "@/components/ui/spinner";
 import { show } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useAction, useNode } from "@/lib/react";
@@ -40,7 +40,7 @@ function PullRequest({ addr }: { addr: Addr }) {
   );
 
   if (error) return <p className="p-3 text-bad">{error.message}</p>;
-  if (!node) return null;
+  if (!node) return <Loading className="p-3" />;
   const subs = prsOf(node);
   if (!pr) {
     return (

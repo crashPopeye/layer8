@@ -2,7 +2,7 @@ import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useClient } from "@/lib/react";
+import { useClient, useNode } from "@/lib/react";
 import { useStages } from "@/panels/tasks/stage";
 import { toast } from "./Toasts";
 
@@ -10,6 +10,7 @@ import { toast } from "./Toasts";
 export function StageList() {
   const client = useClient();
   const saved = useStages();
+  const loaded = !!useNode("ui:settings", 0).node;
   const [stages, setStages] = useState<string[]>([]);
   useEffect(() => setStages(saved ?? []), [saved]);
 
@@ -44,7 +45,7 @@ export function StageList() {
         <Button size="xs" variant="outline" onClick={() => setStages([...stages, ""])}>
           <Plus /> Add
         </Button>
-        <Button size="xs" onClick={() => save({ stages })}>
+        <Button size="xs" disabled={!loaded} onClick={() => save({ stages })}>
           Save
         </Button>
         <Button size="xs" variant="ghost" onClick={() => save({})}>

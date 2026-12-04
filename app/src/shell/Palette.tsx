@@ -1,6 +1,7 @@
 import { Command } from "cmdk";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ActionForm } from "@/components/action-form";
+import { Loading } from "@/components/ui/spinner";
 import { flushLayout, openPanel, show } from "@/dock/Dock";
 import { usePanels } from "@/dock/registry";
 import { useFocus } from "@/lib/focus";
@@ -129,7 +130,7 @@ function Rows({ search, setSearch, selected }: { search: string; setSearch: (s: 
         className={inputClass}
       />
       <Command.List className="max-h-[50vh] overflow-auto p-1 text-[13px]">
-        <Command.Empty className="p-3 text-muted-foreground">Nothing matches.</Command.Empty>
+        <Command.Empty className="p-3 text-muted-foreground">{items.length ? "Nothing matches." : <Loading className="px-0" />}</Command.Empty>
         {groups.map((g) => (
           <Command.Group key={g} heading={g} className={groupClass}>
             {items
@@ -189,6 +190,7 @@ function ActionPage({
         <span className="font-medium">{actionTitle(name)}</span>
         {node && <span className="truncate text-[11px] text-muted-foreground">{scopeOf(node)}</span>}
       </div>
+      {node === undefined && <Loading className="p-3" />}
       {node !== undefined && !action && (
         <p className="p-3 text-[12px] text-bad">
           {addr} offers no {name} right now.

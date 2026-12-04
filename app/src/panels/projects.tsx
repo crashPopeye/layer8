@@ -1,7 +1,7 @@
 import { FolderGit2, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
+import { Loading, Spinner } from "@/components/ui/spinner";
 import { addProject } from "@/lib/add-project";
 import { usePending } from "@/lib/pending";
 import { useClient, useNode } from "@/lib/react";
@@ -75,7 +75,7 @@ function ProjectRow({ item }: { item: TreeItem }) {
 /** Every project with its folder, to add, rename or remove; removing one archives its live tasks after a confirmation. */
 export function ProjectsPanel() {
   const client = useClient();
-  const { tree, error } = useTree();
+  const { tree, error, loaded } = useTree();
   const add = () => addProject(client).then((r) => r && !r.ok && toast("error", r.message ?? "add-project failed"));
   const projects = tree.filter((p) => p.addr !== quickProject);
   return (
@@ -91,7 +91,8 @@ export function ProjectsPanel() {
       {projects.map((p) => (
         <ProjectRow key={p.addr} item={p} />
       ))}
-      {projects.length === 0 && !error && <p className="px-1.5 text-muted-foreground">No projects yet. Add a git repository.</p>}
+      {!loaded && <Loading />}
+      {loaded && projects.length === 0 && !error && <p className="px-1.5 text-muted-foreground">No projects yet. Add a git repository.</p>}
     </div>
   );
 }

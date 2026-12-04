@@ -130,3 +130,14 @@ it("shows a spinner in place of a row's dot while an action runs on it", async (
   await act(async () => finish());
   await waitFor(() => expect(row.querySelector("[role=status]")).toBeNull());
 });
+
+it("shows Loading, not the empty state, until the tree is read", async () => {
+  const client = mockClient(demoSeed);
+  render(
+    <ClientProvider client={{ ...client, getNode: () => new Promise(() => {}) }}>
+      <TasksPanel />
+    </ClientProvider>,
+  );
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByText(/No projects yet/)).toBeNull();
+});

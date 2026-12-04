@@ -1,6 +1,7 @@
 import { Archive, Ellipsis, Plug, SquareTerminal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Loading } from "@/components/ui/spinner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, menuLabel } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useClient, useNode } from "@/lib/react";
@@ -18,10 +19,13 @@ import { ItemView, Work, type Answer } from "./transcript";
 const page = 5000;
 const window0 = 200;
 
+/** The transcript before its first read settles, told apart from an empty one by identity. */
+export const loadingTranscript: Transcript = { ...empty };
+
 /** Reads a session's stored events, then follows its live ones, deltas included, catching up on what a dropped stream missed. */
 export function useTranscript(addr: Addr | null): Transcript {
   const client = useClient();
-  const [t, setT] = useState<{ addr: Addr | null; t: Transcript }>({ addr, t: empty });
+  const [t, setT] = useState<{ addr: Addr | null; t: Transcript }>({ addr, t: loadingTranscript });
   useEffect(() => {
     if (!addr) return;
     const id8 = addr.slice("session:".length);
@@ -69,7 +73,7 @@ export function useTranscript(addr: Addr | null): Transcript {
       off();
     };
   }, [client, addr]);
-  return t.addr === addr ? t.t : empty;
+  return t.addr === addr ? t.t : loadingTranscript;
 }
 
 /** The status dot colour of a session, by status. */
@@ -266,7 +270,11 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
             />
             ),
           )}
-          {t.items.length === 0 && <p className="text-muted-foreground">No messages yet.</p>}
+          {t === loadingTranscript ? (
+            <Loading className="px-0" />
+          ) : (
+            t.items.length === 0 && <p className="text-muted-foreground">No messages yet.</p>
+          )}
           {node.fields?.error ? <p className="my-2 text-bad">{String(node.fields.error)}</p> : null}
         </div>
       </div>
@@ -278,7 +286,7 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
 function SessionNode({ addr, task }: { addr: Addr; task: Addr }) {
   const { node, error } = useNode(addr, 0);
   if (error) return <p className="p-3 text-bad">{error.message}</p>;
-  if (!node) return <p className="p-3 text-muted-foreground">Loading…</p>;
+  if (!node) return <Loading className="p-3" />;
   return <SessionView node={node} task={task} />;
 }
 

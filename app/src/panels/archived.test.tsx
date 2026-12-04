@@ -40,3 +40,14 @@ it("says when nothing is archived", async () => {
   renderPanel(demoSeed);
   expect(await screen.findByText("No archived tasks.")).toBeTruthy();
 });
+
+it("shows Loading, not the empty state, until the tree is read", () => {
+  const client = mockClient(demoSeed);
+  render(
+    <ClientProvider client={{ ...client, getNode: () => new Promise(() => {}) }}>
+      <ArchivedPanel />
+    </ClientProvider>,
+  );
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByText("No archived tasks.")).toBeNull();
+});
