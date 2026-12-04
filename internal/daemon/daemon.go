@@ -51,7 +51,9 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 	hub := server.NewHub()
 	t.OnChange = server.NewCoalescer(hub, 100*time.Millisecond).Add
 	projects.Register(t, db, version)
-	ts := tasks.Register(t, db, tasks.Options{Home: cfg.Home, Apps: cfg.Apps, Title: claude.Harness{}.Title})
+	var uis *ui.Service
+	ts := tasks.Register(t, db, tasks.Options{Home: cfg.Home, Apps: cfg.Apps, Title: claude.Harness{}.Title,
+		Stages: func() []string { return uis.Stages() }})
 	go ts.Watch(ctx, 2*time.Second)
 	terms := terminals.Register(t, terminals.Options{Publish: hub.Publish})
 	var plugins []string
@@ -59,7 +61,7 @@ func build(ctx context.Context, cfg config.Config, db *sql.DB, token, version st
 		plugins = []string{cfg.PluginDir}
 	}
 	var cs *connections.Service
-	uis := ui.Register(t, ui.Options{Home: cfg.Home, Publish: hub.Publish, Installed: func(m map[string]ui.Installed) {
+	uis = ui.Register(t, ui.Options{Home: cfg.Home, Publish: hub.Publish, Installed: func(m map[string]ui.Installed) {
 		cs.Sync(ctx, pluginProviders(m))
 	}})
 	go uis.Watch(ctx, time.Second)

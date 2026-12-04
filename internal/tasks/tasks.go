@@ -32,6 +32,8 @@ type Options struct {
 	Open func(ctx context.Context, args ...string) error
 	// Title summarises a task's first prompt into its title; nil keeps the prompt's first line.
 	Title func(ctx context.Context, prompt string) (string, error)
+	// Stages returns the user's ordered task statuses; nil means new tasks start without one.
+	Stages func() []string
 }
 
 // Service owns the task and artifact kinds.
@@ -50,6 +52,7 @@ type Task struct {
 	Base        string
 	Worktree    string
 	Status      string
+	Stage       string
 	Project     string
 	ProjectPath string
 	CreatedBy   string
@@ -112,6 +115,8 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 				Args: json.RawMessage(`{"type":"object","properties":{
 					"url":{"type":"string"},
 					"label":{"type":"string","description":"Short text shown for the link, such as an issue id; defaults to the url"}}}`)},
+			{Name: "set-stage", Help: "Set the task's status from the user's list; an empty stage clears it", When: statusIn("active", "done"),
+				ArgsFor: s.stageArgs, Run: s.setStage},
 		}, shortcuts.Actions(db, "tasks", "slug", "slug", statusIn("active", "done"))),
 	})
 	t.Register(tree.Kind{
@@ -147,7 +152,7 @@ func statusIn(statuses ...string) func(tree.Node) bool {
 	return func(n tree.Node) bool { return slices.Contains(statuses, n.Fields["status"].(string)) }
 }
 
-const taskQuery = `SELECT t.id, t.slug, t.title, t.branch, t.base_ref, t.worktree, t.status, t.created_by, t.link, t.pr, t.shortcuts, p.name, p.path
+const taskQuery = `SELECT t.id, t.slug, t.title, t.branch, t.base_ref, t.worktree, t.status, t.stage, t.created_by, t.link, t.pr, t.shortcuts, p.name, p.path
 	FROM tasks t JOIN projects p ON p.id = t.project_id `
 
 func (s *Service) query(ctx context.Context, where string, args ...any) ([]Task, error) {
@@ -161,7 +166,7 @@ func (s *Service) query(ctx context.Context, where string, args ...any) ([]Task,
 		var t Task
 		var link, pr sql.NullString
 		var pinned string
-		if err := rows.Scan(&t.ID, &t.Slug, &t.Title, &t.Branch, &t.Base, &t.Worktree, &t.Status, &t.CreatedBy, &link, &pr, &pinned, &t.Project, &t.ProjectPath); err != nil {
+		if err := rows.Scan(&t.ID, &t.Slug, &t.Title, &t.Branch, &t.Base, &t.Worktree, &t.Status, &t.Stage, &t.CreatedBy, &link, &pr, &pinned, &t.Project, &t.ProjectPath); err != nil {
 			return nil, err
 		}
 		if link.Valid {
@@ -214,6 +219,31 @@ func (s *Service) setLink(ctx context.Context, n tree.Node, args json.RawMessage
 	return tree.Result{Message: msg}, err
 }
 
+func (s *Service) stages() []string {
+	if s.o.Stages == nil {
+		return nil
+	}
+	return s.o.Stages()
+}
+
+func (s *Service) stageArgs(tree.Node) json.RawMessage {
+	enum, _ := json.Marshal(append(s.stages(), ""))
+	return json.RawMessage(`{"type":"object","required":["stage"],"properties":{"stage":{"enum":` + string(enum) + `,"description":"Status name; empty clears it"}}}`)
+}
+
+func (s *Service) setStage(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	var a struct{ Stage string }
+	json.Unmarshal(args, &a)
+	if _, err := s.db.ExecContext(ctx, `UPDATE tasks SET stage = ? WHERE slug = ?`, a.Stage, n.Fields["slug"]); err != nil {
+		return tree.Result{}, err
+	}
+	s.tree.Changed(n.Fields["parent"].(tree.Addr))
+	if a.Stage == "" {
+		return tree.Result{Message: fmt.Sprintf("%s has no status", n.Addr)}, nil
+	}
+	return tree.Result{Message: fmt.Sprintf("%s status set to %q", n.Addr, a.Stage)}, nil
+}
+
 func (s *Service) rename(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
 	var a struct{ Title string }
 	json.Unmarshal(args, &a)
@@ -247,7 +277,7 @@ func (s *Service) get(ctx context.Context, a tree.Addr) (tree.Node, error) {
 		return tree.Node{}, err
 	}
 	fields := map[string]any{
-		"slug": t.Slug, "branch": t.Branch, "base": t.Base, "status": t.Status, "worktree": t.Worktree,
+		"slug": t.Slug, "branch": t.Branch, "base": t.Base, "status": t.Status, "stage": t.Stage, "worktree": t.Worktree,
 		"artifacts": t.Artifacts, "artifactFiles": files, "project": "project:" + t.Project, "parent": t.parent(),
 		"createdBy": t.CreatedBy, "link": t.Link, "pr": t.PR, "shortcuts": t.Shortcuts,
 	}
@@ -284,7 +314,7 @@ func (s *Service) projectTasks(ctx context.Context, a tree.Addr) ([]tree.Summary
 func summaries(list []Task) []tree.Summary {
 	out := make([]tree.Summary, len(list))
 	for i, t := range list {
-		out[i] = tree.Summary{Addr: t.Addr(), Kind: "task", Title: t.Title, Status: t.Status}
+		out[i] = tree.Summary{Addr: t.Addr(), Kind: "task", Title: t.Title, Status: t.Status, Stage: t.Stage}
 	}
 	return out
 }
@@ -395,9 +425,13 @@ func (s *Service) createSubtask(ctx context.Context, n tree.Node, args json.RawM
 
 func (s *Service) create(ctx context.Context, nt newTask) (tree.Result, error) {
 	worktree := filepath.Join(s.o.Home, "worktrees", nt.project, nt.slug)
-	res, err := s.db.ExecContext(ctx, `INSERT INTO tasks (slug, parent_id, root_id, project_id, title, branch, base_ref, worktree, created_by)
-		VALUES (?, ?, (SELECT root_id FROM tasks WHERE id = ?), (SELECT id FROM projects WHERE name = ?), ?, ?, ?, ?, ?)`,
-		nt.slug, nt.parentID, nt.parentID, nt.project, nt.title, nt.branch, nt.base, worktree, nt.by.String())
+	var stage string
+	if list := s.stages(); len(list) > 0 {
+		stage = list[0]
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO tasks (slug, parent_id, root_id, project_id, title, branch, base_ref, worktree, created_by, stage)
+		VALUES (?, ?, (SELECT root_id FROM tasks WHERE id = ?), (SELECT id FROM projects WHERE name = ?), ?, ?, ?, ?, ?, ?)`,
+		nt.slug, nt.parentID, nt.parentID, nt.project, nt.title, nt.branch, nt.base, worktree, nt.by.String(), stage)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return tree.Result{}, fmt.Errorf("task %s already exists", AddrOf(nt.slug))

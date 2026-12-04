@@ -48,6 +48,7 @@ type Summary struct {
 	Kind     string    `json:"kind"`
 	Title    string    `json:"title"`
 	Status   string    `json:"status,omitempty"`
+	Stage    string    `json:"stage,omitempty"`
 	Children []Summary `json:"children,omitempty"`
 }
 
@@ -59,13 +60,15 @@ type Kind struct {
 	Actions  []Action
 }
 
-// Action is a change a node offers. Args is a JSON Schema; When reports whether it applies now.
+// Action is a change a node offers. Args is a JSON Schema, or ArgsFor builds it from the
+// node when it depends on state; When reports whether it applies now.
 type Action struct {
-	Name string                                                                            `json:"name"`
-	Help string                                                                            `json:"help"`
-	Args json.RawMessage                                                                   `json:"args,omitempty"`
-	When func(n Node) bool                                                                 `json:"-"`
-	Run  func(ctx context.Context, n Node, args json.RawMessage, by Actor) (Result, error) `json:"-"`
+	Name    string                                                                            `json:"name"`
+	Help    string                                                                            `json:"help"`
+	Args    json.RawMessage                                                                   `json:"args,omitempty"`
+	ArgsFor func(n Node) json.RawMessage                                                      `json:"-"`
+	When    func(n Node) bool                                                                 `json:"-"`
+	Run     func(ctx context.Context, n Node, args json.RawMessage, by Actor) (Result, error) `json:"-"`
 }
 
 // Op asks for one action on one node.
@@ -247,6 +250,9 @@ func (t *Tree) Get(ctx context.Context, by Actor, addr Addr, depth int) (Node, e
 	n.Actions = []Action{}
 	for _, a := range k.Actions {
 		if a.When == nil || a.When(n) {
+			if a.ArgsFor != nil {
+				a.Args = a.ArgsFor(n)
+			}
 			n.Actions = append(n.Actions, a)
 		}
 	}

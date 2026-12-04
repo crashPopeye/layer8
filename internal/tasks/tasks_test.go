@@ -60,6 +60,11 @@ func newEnv(t *testing.T) *env {
 
 func newTitledEnv(t *testing.T, title func(context.Context, string) (string, error)) *env {
 	t.Helper()
+	return newEnvWith(t, tasks.Options{Title: title})
+}
+
+func newEnvWith(t *testing.T, o tasks.Options) *env {
+	t.Helper()
 	db, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -67,12 +72,10 @@ func newTitledEnv(t *testing.T, title func(context.Context, string) (string, err
 	t.Cleanup(func() { db.Close() })
 	e := &env{t: t, tree: tree.New(db), home: t.TempDir(), repo: gitRepo(t, "api-gateway")}
 	projects.Register(e.tree, db, "test")
-	e.svc = tasks.Register(e.tree, db, tasks.Options{
-		Home:  e.home,
-		Apps:  config.Apps{Terminal: "iTerm", Editor: "Cursor"},
-		Open:  func(_ context.Context, args ...string) error { e.opened = append(e.opened, args); return nil },
-		Title: title,
-	})
+	o.Home = e.home
+	o.Apps = config.Apps{Terminal: "iTerm", Editor: "Cursor"}
+	o.Open = func(_ context.Context, args ...string) error { e.opened = append(e.opened, args); return nil }
+	e.svc = tasks.Register(e.tree, db, o)
 	e.ok("app", "add-project", `{"path":"`+e.repo+`"}`)
 	return e
 }
@@ -126,7 +129,7 @@ func TestTaskLifecycle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.home, "tasks", "eng-482")); err != nil {
 		t.Fatal("artifacts folder missing")
 	}
-	if got := names(root); got != "create-subtask done archive open rename set-link add-shortcut" {
+	if got := names(root); got != "create-subtask done archive open rename set-link set-stage add-shortcut" {
 		t.Fatalf("actions = %q", got)
 	}
 	if p := e.get("project:api-gateway"); len(p.Children) != 1 || p.Children[0].Addr != "task:eng-482" || !slices.ContainsFunc(p.Actions, func(a tree.Action) bool { return a.Name == "create-task" }) {
@@ -179,7 +182,7 @@ func TestTaskLifecycle(t *testing.T) {
 	}
 
 	e.ok("task:eng-482/pr1-store", "done", "")
-	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive open rename set-link add-shortcut" {
+	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive open rename set-link set-stage add-shortcut" {
 		t.Fatalf("done actions = %q", got)
 	}
 	r = e.ok("task:eng-482", "archive", "")
@@ -286,6 +289,51 @@ func TestSetLink(t *testing.T) {
 	e.ok("task:eng-482", "set-link", `{}`)
 	if got := e.get("task:eng-482").Fields["link"].(json.RawMessage); got != nil {
 		t.Fatalf("cleared link = %s", got)
+	}
+}
+
+func TestStage(t *testing.T) {
+	list := []string{"Spec", "Build"}
+	e := newEnvWith(t, tasks.Options{Stages: func() []string { return list }})
+	e.ok("project:api-gateway", "create-task", `{"title":"Rate-limit uploads","slug":"eng-482"}`)
+	e.ok("task:eng-482", "create-subtask", `{"name":"pr1"}`)
+	stage := func(addr tree.Addr) any { return e.get(addr).Fields["stage"] }
+	if stage("task:eng-482") != "Spec" || stage("task:eng-482/pr1") != "Spec" {
+		t.Fatalf("new stages = %v, %v", stage("task:eng-482"), stage("task:eng-482/pr1"))
+	}
+
+	if r := e.ok("task:eng-482/pr1", "set-stage", `{"stage":"Build"}`); r.Message != `task:eng-482/pr1 status set to "Build"` {
+		t.Fatalf("message = %q", r.Message)
+	}
+	if sub := e.get("task:eng-482").Children[0]; sub.Stage != "Build" {
+		t.Fatalf("summary = %+v", sub)
+	}
+	r := e.do("task:eng-482/pr1", "set-stage", `{"stage":"Building"}`)
+	if r.OK || !strings.Contains(r.Message, `must be one of "Spec", "Build", ""`) {
+		t.Fatalf("unknown stage = %+v", r)
+	}
+	list = []string{"Spec", "Build", "Building"}
+	e.ok("task:eng-482/pr1", "set-stage", `{"stage":"Building"}`)
+
+	if r := e.ok("task:eng-482", "set-stage", `{"stage":""}`); r.Message != "task:eng-482 has no status" || stage("task:eng-482") != "" {
+		t.Fatalf("clear = %q, stage %v", r.Message, stage("task:eng-482"))
+	}
+
+	e.ok("task:eng-482/pr1", "done", "")
+	e.ok("task:eng-482/pr1", "set-stage", `{"stage":"Spec"}`)
+	e.ok("task:eng-482", "archive", "")
+	if n := e.get("task:eng-482/pr1"); strings.Contains(names(n), "set-stage") || n.Fields["stage"] != "Spec" {
+		t.Fatalf("archived: actions %q, stage %v", names(n), n.Fields["stage"])
+	}
+	e.ok("task:eng-482/pr1", "reopen", "")
+	if stage("task:eng-482/pr1") != "Spec" {
+		t.Fatalf("reopened stage = %v", stage("task:eng-482/pr1"))
+	}
+
+	bare := newEnv(t)
+	bare.ok("project:api-gateway", "create-task", `{"title":"t","slug":"eng-1"}`)
+	if got := bare.get("task:eng-1").Fields["stage"]; got != "" {
+		t.Fatalf("stage without a list = %v", got)
 	}
 }
 
