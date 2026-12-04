@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { closedStack, dropAt, othersOf, rightOf, stripOf } from "./tabs";
+import { closedStack, dropAt, othersOf, rightOf, stripDrop, stripOf } from "./tabs";
 
 const tab = (id: string, task = "task:eng-1") => ({ id, component: id.split(":")[0], tabComponent: "node", params: { task } });
 
@@ -55,4 +55,14 @@ test("a dropped tab goes beside its target, in the target's pane", () => {
   expect(dropAt(panes, "artifact:eng-1/plan.md", "session:9c41", false)).toEqual({ group: "1", index: 0 });
   expect(dropAt(panes, "session:9c41", "terminal:3f9a", false)).toEqual({ group: "2", index: 1 });
   expect(dropAt(panes, "session:9c41", "terminal:3f9a", true)).toEqual({ group: "2", index: 2 });
+});
+
+test("stripDrop appends past the last tab of the last pane, and equals dropAt over a tab", () => {
+  const groups = [
+    { id: "1", panels: ["session:9c41", "diff:task:eng-1"] },
+    { id: "2", panels: ["artifact:eng-1/plan.md"] },
+  ];
+  expect(stripDrop(groups, "pr", null, false)).toEqual({ group: "2", index: 1 });
+  expect(stripDrop(groups, "artifact:eng-1/plan.md", null, false)).toEqual({ group: "2", index: 0 });
+  expect(stripDrop(groups, "pr", "diff:task:eng-1", true)).toEqual(dropAt(groups, "pr", "diff:task:eng-1", true));
 });

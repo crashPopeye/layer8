@@ -15,7 +15,7 @@ The window has three areas. On the left, the **sidebar** lists projects, tasks, 
 | **Terminal** | a shell in the task's worktree, run by the daemon: it keeps running when you close the tab |
 | **Theme**, **Plugins** | the theme editor, your JS plugins and their status |
 
-The centre's tabs sit in the title bar, browser-style, in one strip even when the workspace is split: the focused tab is highlighted and tabs shown in another pane are outlined. Drag a tab to reorder it, middle-click to close it, ⌘1–9 to jump to it. The **+** at the end of the strip opens a new session, a new terminal, an artifact, or any panel, including plugin panels. Right-click a tab to close it, close the others or those to its right, split it right or down, move it to the right column or back to the centre, or pop it out; a popped-out window keeps its own tab bar. Tool and plugin panels open on the right by default, content tabs in the centre; ⌘K also offers each panel in the other column. **Welcome** only opens in the centre: it cannot be moved to the right column or popped out. The footer shows token usage and rate-limit windows for your agents.
+The centre's tabs sit in the title bar, browser-style, in one strip even when the workspace is split: the focused tab is highlighted and tabs shown in another pane are outlined. Drag a tab to reorder it, or drop any tab anywhere on the strip, including one from the right column, to move it into the centre; a marker shows where it lands. Middle-click a tab to close it, ⌘1–9 to jump to it. The **+** at the end of the strip opens a new session, a new terminal, an artifact, or any panel, including plugin panels. Right-click a tab to close it, close the others or those to its right, split it right or down, move it to the right column or back to the centre, or pop it out; a popped-out window keeps its own tab bar. Tool and plugin panels open on the right by default, content tabs in the centre; ⌘K also offers each panel in the other column. **Welcome** only opens in the centre: it cannot be moved to the right column or popped out. The footer shows token usage and rate-limit windows for your agents.
 
 ## Settings
 
@@ -40,7 +40,7 @@ All of these can be rebound in **Settings**.
 
 ## Layouts and presets
 
-Drag a tab to split or stack it, or pop a group out into its own window. The layout is saved to `~/.layer8/ui.json` as it changes.
+Drag a tab onto another pane to stack it, onto the lower part of a pane to split it down, onto an edge to split it sideways, or onto a right-column tab bar to move it to the right; pop a group out into its own window from the tab menu. The layout is saved to `~/.layer8/ui.json` as it changes.
 
 ⌘K switches between presets: **Default**, **Focus**, **Review** and **Wide diff**, plus any you save. From the CLI:
 

@@ -119,3 +119,29 @@ it("moves Welcome back to the center when a saved layout has it on the right", a
   act(() => applyPreset("saved", saved));
   expect(welcome()).toBeDefined();
 });
+
+/** Drags id over the strip and drops it there, returning whether the strip took it. */
+const dropOnStrip = (id: string) => {
+  const dataTransfer = { types: ["application/x-layer8-tab"], getData: () => id };
+  const taken = !fireEvent.dragOver(strip(), { dataTransfer });
+  fireEvent.drop(strip(), { dataTransfer });
+  return taken;
+};
+const inStrip = (title: string) => within(strip()).queryAllByRole("tab").some((t) => t.textContent?.includes(title));
+
+it("moves a right-column tab dropped on the strip into the center", async () => {
+  await mount();
+  expect(inStrip("Artifacts")).toBe(false);
+  act(() => void expect(dropOnStrip("artifacts")).toBe(true));
+  expect(inStrip("Artifacts")).toBe(true);
+});
+
+it("refuses a strip drop of a panel that may not sit in the center", async () => {
+  await mount();
+  const off = registerPanel({ id: "right-only", title: "Right only", icon: Puzzle, component: () => <p>right only</p>, defaultPosition: "right", areas: ["right"] });
+  act(() => openPanel("right-only"));
+  await screen.findByText("right only");
+  act(() => void expect(dropOnStrip("right-only")).toBe(false));
+  expect(inStrip("Right only")).toBe(false);
+  off();
+});
