@@ -197,3 +197,16 @@
   background: color-mix(in oklab, var(--primary) 14%, transparent);
   box-shadow: inset 2px 0 0 var(--primary);
 }
+
+.strip-drop-target {
+  background: var(--dv-drag-over-background-color);
+  border: var(--dv-drag-over-border);
+  border-radius: var(--radius);
+}
+
+.strip-drag-ghost {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+}

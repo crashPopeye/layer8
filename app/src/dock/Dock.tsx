@@ -1,8 +1,6 @@
 import {
   DockviewReact,
   getPanelData,
-  LocalSelectionTransfer,
-  PanelTransfer,
   themeAbyssSpaced,
   type AddPanelPositionOptions,
   type DockviewApi,
@@ -13,7 +11,8 @@ import {
   type IDockviewPanelProps,
 } from "dockview-react";
 import { FileText, GitCompare, MessageSquare, MessageSquarePlus, Plus, Puzzle, SquareTerminal, X } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FunctionComponent, type HTMLAttributes } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FunctionComponent, type HTMLAttributes, type PointerEvent, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { ErrorBoundary } from "@/components/error-card";
 import { TerminalView } from "@/components/terminal";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -60,7 +59,7 @@ import {
   type View,
 } from "./content";
 import { panel, usePanels, type Slot } from "./registry";
-import { closedStack, othersOf, rightOf, stripDrop, stripOf, type StripGroup, type TabState } from "./tabs";
+import { closedStack, othersOf, rightOf, stripDrop, stripOf, stripPoint, zoneAt, type StripGroup, type TabState } from "./tabs";
 
 let dock: DockviewApi | null = null;
 let client: Client | null = null;
@@ -569,25 +568,31 @@ function HeaderTab({ api, containerApi }: IDockviewPanelHeaderProps) {
   return panel ? <Tab panel={panel} /> : null;
 }
 
-const dragged = "application/x-layer8-tab";
+/** A tab drag in flight: the dragged tab, where the pointer is and what it would drop on. */
+interface Drag {
+  id: string;
+  x: number;
+  y: number;
+  target: Target | null;
+}
 
-function StripTab({ id, state }: { id: string; state: TabState }) {
+type Target = { kind: "strip"; over: string | null; after: boolean; marker: number } | { kind: "group"; group: DockviewGroupPanel; zone: "bottom" | "center" };
+
+let dockDragging: string | null = null;
+let draggedLately = false;
+
+function StripTab({ id, state, onPointerDown }: { id: string; state: TabState; onPointerDown: (e: PointerEvent<HTMLDivElement>) => void }) {
   const panel = dock?.getPanel(id);
   if (!panel) return null;
   return (
     <Tab
       panel={panel}
       state={state}
-      draggable
-      onClick={() => panel.api.setActive()}
-      onDragStart={(e) => {
-        e.dataTransfer.setData(dragged, id);
-        LocalSelectionTransfer.getInstance<PanelTransfer>().setData([new PanelTransfer(dock!.id, panel.group.id, id)], PanelTransfer.prototype);
-      }}
-      onDragEnd={() => LocalSelectionTransfer.getInstance<PanelTransfer>().clearData(PanelTransfer.prototype)}
+      onClick={() => !draggedLately && panel.api.setActive()}
+      onPointerDown={onPointerDown}
       data-id={id}
       className={cn(
-        "relative h-7 max-w-52 shrink-0 rounded-md text-[12px] text-muted-foreground hover:bg-muted/60",
+        "relative h-7 max-w-52 shrink-0 rounded-md text-[12px] text-muted-foreground select-none hover:bg-muted/60",
         "before:absolute before:left-0 before:h-4 before:w-px before:bg-border first:before:hidden hover:before:hidden data-[state=active]:before:hidden [[data-state=active]+&]:before:hidden [&:hover+*]:before:hidden",
         state === "active" && "bg-background text-foreground shadow-xs ring-1 ring-border hover:bg-background",
         state === "visible" && "rounded-b-none border-b-2 border-primary/50 text-foreground",
@@ -596,59 +601,132 @@ function StripTab({ id, state }: { id: string; state: TabState }) {
   );
 }
 
-/** The id of the tab being dragged when the strip may take it: a strip tab or a dockview panel allowed in the center. */
-function stripDragged(e: DragEvent) {
-  const id = getPanelData()?.panelId ?? (e.dataTransfer.types.includes(dragged) ? e.dataTransfer.getData(dragged) : null);
-  return id !== null && allowed(id, "center") ? id : null;
+/** Where the strip would put id dropped at x: the tab it lands by and the marker's offset in the tablist, or null when id may not sit in the center. */
+function stripTarget(id: string, list: HTMLElement, x: number): Target | null {
+  if (!allowed(id, "center")) return null;
+  const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const rects = tabs.map((t) => ({ id: t.dataset.id!, left: t.getBoundingClientRect().left, right: t.getBoundingClientRect().right }));
+  const { over, after } = stripPoint(rects, x);
+  const at = tabs.find((t) => t.dataset.id === over) ?? tabs[tabs.length - 1];
+  return { kind: "strip", over, after, marker: at ? at.offsetLeft + (after || !over ? at.offsetWidth : 0) : 0 };
 }
 
-/** Where a drag over the strip points: the tab under it and which half, or past the last tab, with the marker's offset in the tablist. */
-function stripTarget(e: DragEvent, list: HTMLElement) {
-  const over = (e.target as Element).closest<HTMLElement>('[role="tab"]');
-  const tab = over && list.contains(over) ? over : null;
-  const after = !tab || e.clientX > tab.getBoundingClientRect().left + tab.offsetWidth / 2;
-  const at = tab ?? [...list.querySelectorAll<HTMLElement>('[role="tab"]')].pop();
-  return { over: tab?.dataset.id ?? null, after, x: at ? at.offsetLeft + (after ? at.offsetWidth : 0) : 0 };
+/** The workspace pane at a point that would take id, and whether in its lower band. */
+function groupTarget(id: string, el: Element, y: number): Target | null {
+  const group = dock?.groups.find((g) => g.api.location.type === "grid" && g.element.contains(el));
+  if (!group) return null;
+  const { top, bottom } = group.element.getBoundingClientRect();
+  const zone = zoneAt(top, bottom, y);
+  return allowed(id, dropArea(areaOfGroup(group), "content", zone)!) ? { kind: "group", group, zone } : null;
+}
+
+/** Moves id where target says. */
+function dropOn(id: string, target: Target) {
+  const p = dock?.getPanel(id);
+  if (!p) return;
+  if (target.kind === "group") return p.api.moveTo(target.zone === "bottom" ? { group: target.group, position: "bottom" } : { group: target.group });
+  if (target.over === id) return;
+  const to = stripDrop(panes, id, target.over, target.after);
+  p.api.moveTo({ group: dock!.getGroup(to.group) as DockviewGroupPanel, index: to.index });
+}
+
+/**
+ * Drags a strip tab with pointer events onto the strip or a pane, and drops dockview's own tab drags on the strip;
+ * returns the drag in flight and the pointerdown handler of strip tabs.
+ */
+function useStripDrag(host: RefObject<HTMLDivElement | null>, list: RefObject<HTMLDivElement | null>) {
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const source = useRef<{ id: string; x: number; y: number; started: boolean; tab?: HTMLElement; pointer?: number } | null>(null);
+  useEffect(() => {
+    const targetAt = (id: string, x: number, y: number, panes: boolean) => {
+      const el = document.elementFromPoint(x, y);
+      if (!el || !list.current) return null;
+      if (host.current?.contains(el)) return stripTarget(id, list.current, x);
+      return panes ? groupTarget(id, el, y) : null;
+    };
+    const end = () => {
+      source.current = null;
+      dockDragging = null;
+      setDrag(null);
+    };
+    const move = (e: globalThis.PointerEvent) => {
+      if (!source.current && dockDragging) source.current = { id: dockDragging, x: e.clientX, y: e.clientY, started: true };
+      const s = source.current;
+      if (!s) return;
+      if (!s.started && Math.hypot(e.clientX - s.x, e.clientY - s.y) < 4) return;
+      if (!s.started) s.tab?.setPointerCapture?.(s.pointer!);
+      s.started = true;
+      setDrag({ id: s.id, x: e.clientX, y: e.clientY, target: targetAt(s.id, e.clientX, e.clientY, !!s.tab) });
+    };
+    const up = (e: globalThis.PointerEvent) => {
+      const s = source.current;
+      if (s?.started) {
+        const target = targetAt(s.id, e.clientX, e.clientY, !!s.tab);
+        if (target) dropOn(s.id, target);
+        draggedLately = true;
+        setTimeout(() => (draggedLately = false));
+      }
+      end();
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && end();
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", end);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", end);
+      document.removeEventListener("keydown", key);
+    };
+  }, [host, list]);
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    source.current = { id: e.currentTarget.dataset.id!, x: e.clientX, y: e.clientY, started: false, tab: e.currentTarget, pointer: e.pointerId };
+  };
+  return { drag, onPointerDown };
+}
+
+/** What a tab drag shows: the dragged tab following the pointer, and the pane it would land in highlighted. */
+function DragFeedback({ drag }: { drag: Drag }) {
+  const panel = dock?.getPanel(drag.id);
+  const t = drag.target;
+  const box = t?.kind === "group" ? t.group.element.getBoundingClientRect() : null;
+  const top = box && t?.kind === "group" && t.zone === "bottom" ? box.bottom - box.height * 0.35 : box?.top;
+  return createPortal(
+    <>
+      {box && <div className="strip-drop-target pointer-events-none fixed z-50" style={{ left: box.left, top, width: box.width, height: box.bottom - top! }} />}
+      {panel && t?.kind !== "strip" && (
+        <div className="strip-drag-ghost pointer-events-none fixed z-50 flex h-7 max-w-52 items-center gap-1.5 px-2.5 text-[12px]" style={{ left: drag.x + 12, top: drag.y + 8 }}>
+          <TabLabel panel={panel} />
+        </div>
+      )}
+    </>,
+    document.body,
+  );
 }
 
 /** The title-bar tab strip: every center-column tab, pane by pane, scrolling sideways, then the + menu; a tab dropped anywhere on it moves there, and its empty room drags the window. */
 export function Strip() {
   const tabs = useSyncExternalStore(onStrip, () => strip);
+  const host = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const [marker, setMarker] = useState<number | null>(null);
+  const { drag, onPointerDown } = useStripDrag(host, ref);
+  const marker = drag?.target?.kind === "strip" ? drag.target.marker : null;
   const active = tabs.find((t) => t.state === "active")?.id;
   useEffect(() => {
     ref.current?.querySelector('[data-state="active"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [active]);
   return (
-    <div
-      data-tauri-drag-region
-      className="flex min-w-0 flex-1 items-center gap-0.5 self-stretch pr-6"
-      onDragOver={(e) => {
-        if (!stripDragged(e) || !ref.current) return;
-        e.preventDefault();
-        setMarker(stripTarget(e, ref.current).x);
-      }}
-      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setMarker(null)}
-      onDragEnd={() => setMarker(null)}
-      onDrop={(e) => {
-        setMarker(null);
-        const from = dock?.getPanel(stripDragged(e) ?? "");
-        if (!from || !ref.current || !panes.length) return;
-        e.preventDefault();
-        const { over, after } = stripTarget(e, ref.current);
-        if (over === from.id) return;
-        const to = stripDrop(panes, from.id, over, after);
-        from.api.moveTo({ group: dock!.getGroup(to.group) as DockviewGroupPanel, index: to.index });
-      }}
-    >
+    <div ref={host} data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-0.5 self-stretch pr-6">
       <div ref={ref} role="tablist" aria-label="Tabs" data-tauri-drag-region className="relative flex min-w-0 items-center overflow-x-auto [scrollbar-width:none]">
         {tabs.map((t) => (
-          <StripTab key={t.id} {...t} />
+          <StripTab key={t.id} {...t} onPointerDown={onPointerDown} />
         ))}
         {marker !== null && <div className="pointer-events-none absolute inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-primary" style={{ left: marker }} />}
       </div>
       <AddMenu />
+      {drag && <DragFeedback drag={drag} />}
     </div>
   );
 }
@@ -724,6 +802,7 @@ export function Dock() {
       tabComponents={tabComponents}
       defaultTabComponent={HeaderTab}
       watermarkComponent={Watermark}
+      dndStrategy="pointer"
       rightHeaderActionsComponent={GroupAdd}
       dropOverlayModel={({ location }) => (location === "content" ? { activationSize: { type: "percentage", value: 35 } } : undefined)}
       onReady={async ({ api }) => {
@@ -733,6 +812,7 @@ export function Dock() {
           if (g?.api.location.type === "grid") lastActive[areaOfGroup(g)] = g.id;
         });
         api.onDidLayoutChange(() => regroup(api));
+        api.onWillDragPanel((e) => (dockDragging = e.panel.id));
         api.onWillShowOverlay((e) => {
           const id = e.getData()?.panelId ?? getPanelData()?.panelId;
           if (!id || !e.group) return;

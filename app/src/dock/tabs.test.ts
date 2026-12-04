@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { closedStack, dropAt, othersOf, rightOf, stripDrop, stripOf } from "./tabs";
+import { closedStack, dropAt, othersOf, rightOf, stripDrop, stripOf, stripPoint, zoneAt } from "./tabs";
 
 const tab = (id: string, task = "task:eng-1") => ({ id, component: id.split(":")[0], tabComponent: "node", params: { task } });
 
@@ -65,4 +65,20 @@ test("stripDrop appends past the last tab of the last pane, and equals dropAt ov
   expect(stripDrop(groups, "pr", null, false)).toEqual({ group: "2", index: 1 });
   expect(stripDrop(groups, "artifact:eng-1/plan.md", null, false)).toEqual({ group: "2", index: 0 });
   expect(stripDrop(groups, "pr", "diff:task:eng-1", true)).toEqual(dropAt(groups, "pr", "diff:task:eng-1", true));
+});
+
+test("stripPoint names the tab under x and its half, or none past the last tab", () => {
+  const tabs = [
+    { id: "session:9c41", left: 0, right: 100 },
+    { id: "diff:task:eng-1", left: 100, right: 200 },
+  ];
+  expect(stripPoint(tabs, 30)).toEqual({ over: "session:9c41", after: false });
+  expect(stripPoint(tabs, 160)).toEqual({ over: "diff:task:eng-1", after: true });
+  expect(stripPoint(tabs, 250)).toEqual({ over: null, after: false });
+});
+
+test("zoneAt puts the lower 35% of a pane, its edge excluded, in the bottom zone", () => {
+  expect(zoneAt(0, 400, 300)).toBe("bottom");
+  expect(zoneAt(0, 400, 100)).toBe("center");
+  expect(zoneAt(0, 400, 260)).toBe("center");
 });

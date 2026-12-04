@@ -57,3 +57,14 @@ export function stripDrop(groups: StripGroup[], dragged: string, over: string | 
   const last = groups[groups.length - 1];
   return { group: last.id, index: last.panels.filter((id) => id !== dragged).length };
 }
+
+/** Returns the strip tab x points at and whether past its middle; past the last tab it points at none. */
+export function stripPoint(tabs: { id: string; left: number; right: number }[], x: number) {
+  const tab = tabs.find((t) => x < t.right);
+  return tab ? { over: tab.id, after: x > (tab.left + tab.right) / 2 } : { over: null, after: false };
+}
+
+/** Returns the zone of a pane spanning top to bottom that y falls in: its lower band, else its center. */
+export function zoneAt(top: number, bottom: number, y: number, band = 0.35): "bottom" | "center" {
+  return y > bottom - (bottom - top) * band ? "bottom" : "center";
+}
