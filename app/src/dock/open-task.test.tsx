@@ -5,7 +5,8 @@ import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
 import type { Addr, Client } from "@/lib/types";
 import "@/panels";
-import { applyPreset, closeActive, closeTabsOf, Dock, newDraft, openArtifact, openDiff, openSession, openTask, Strip } from "./Dock";
+import { paneOf } from "@/panels/session/terminal-store";
+import { applyPreset, closeActive, closeTabsOf, Dock, newDraft, openArtifact, openDiff, openSession, openTask, show, Strip } from "./Dock";
 
 let client: Client;
 
@@ -109,4 +110,12 @@ it("replaces a draft tab with its new task's tab in place", async () => {
 it("falls back to the Default preset for a layout saved before task tabs", async () => {
   act(() => applyPreset("saved", { version: 3, dock: {}, chrome: {}, right: [] }));
   await waitFor(() => expect(tabs()).toHaveLength(1));
+});
+
+it("shows a terminal in its task's chat pane instead of a tab", async () => {
+  const [only] = await sessionsOf("task:one");
+  await act(() => show("terminal:x", "task:one"));
+  expect(paneOf("task:one")).toBe("terminal:x");
+  expect(getFocus()).toBe(only);
+  expect(screen.queryAllByRole("tab").some((t) => t.textContent?.includes("Terminal"))).toBe(false);
 });

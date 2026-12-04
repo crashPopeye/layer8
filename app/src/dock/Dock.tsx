@@ -37,6 +37,7 @@ import { ArtifactTab } from "@/panels/artifacts";
 import { Changes } from "@/panels/changes";
 import { SessionTab, statusDot } from "@/panels/session";
 import { DraftTask } from "@/panels/session/draft";
+import { hideTerminal, paneOf, showTerminal } from "@/panels/session/terminal-store";
 import { latest, walk } from "@/panels/tasks/tree";
 import { currentTree } from "@/panels/tasks/use-tree";
 import { FirstRun } from "@/panels/welcome";
@@ -251,14 +252,14 @@ export function openDiff(task: Addr, file?: string) {
   openView(task, diffView(file));
 }
 
-/** Shows a terminal in its task's tab, or in its own tab when it belongs to no task. */
+/** Shows a terminal in its task's chat pane and opens the task, or in its own tab when it belongs to no task. */
 export function openTerminal(terminal: Addr, task: Addr) {
-  setFocus(terminal, task);
-  if (task) openView(task, { kind: "terminal", addr: terminal });
-  else openContent(terminalTab(terminal));
+  if (!task) return openContent(terminalTab(terminal));
+  showTerminal(task, terminal);
+  return openTask(task);
 }
 
-/** Goes to a node: opens a task's tab, on the session, terminal or artifact when given one, focuses anything else. */
+/** Goes to a node: opens a task's tab, on the session or artifact when given one, a terminal in its task's chat pane, focuses anything else. */
 export function show(addr: Addr, task?: Addr) {
   if (addr.startsWith("task:")) return openTask(addr);
   if (addr.startsWith("artifact:")) return openArtifact(addr);
@@ -299,12 +300,24 @@ export function applyPreset(name: string, layout?: unknown) {
   }
 }
 
-/** Opens a terminal in the focused task's worktree; the daemon then shows its tab. */
+async function openTerminalIn(task: Addr) {
+  const [r] = await client!.doOps([{ target: task, action: "open-terminal" }]);
+  if (!r.ok) toast("error", r.message ?? "Could not open a terminal");
+}
+
+/** Opens a terminal in the focused task's worktree; the daemon then shows it in the task's chat pane. */
 export async function newTerminal() {
   const task = taskOf(getFocus());
+  if (client && task) await openTerminalIn(task);
+}
+
+/** Hides a task's terminal pane, or shows it with the task's first terminal, opening one when it has none; the task defaults to the focused one. */
+export async function toggleTerminal(task = taskOf(getFocus())) {
   if (!client || !task) return;
-  const [r] = await client.doOps([{ target: task, action: "open-terminal" }]);
-  if (!r.ok) toast("error", r.message ?? "Could not open a terminal");
+  if (paneOf(task)) return hideTerminal(task);
+  const first = (await client.getNode(task, 1)).children.find((c) => c.kind === "terminal");
+  if (first) return showTerminal(task, first.addr);
+  await openTerminalIn(task);
 }
 
 /** Closes a tab and remembers it, so reopenTab can bring it back. */

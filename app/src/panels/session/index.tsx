@@ -1,4 +1,4 @@
-import { Archive, Ellipsis, Plug } from "lucide-react";
+import { Archive, Ellipsis, Plug, SquareTerminal } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, menuLabel } from "@/components/ui/dropdown-menu";
@@ -8,9 +8,11 @@ import type { Addr, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Composer } from "./composer";
 import { bareCommand, empty, fold, isQueued, reduceAll, type SessionEvent, type Transcript } from "./model";
-import { openSession } from "@/dock/Dock";
+import { openSession, toggleTerminal } from "@/dock/Dock";
 import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
+import { TerminalPane } from "./terminal-pane";
+import { usePane } from "./terminal-store";
 import { ItemView, Work, type Answer } from "./transcript";
 
 const page = 5000;
@@ -123,6 +125,7 @@ const menuActions = ["interrupt", "fork", "open-terminal", "close"];
 function Header({ node, task, onMessage }: { node: Node; task: Addr; onMessage: (m: string | null) => void }) {
   const client = useClient();
   const taskNode = useNode(task, 0).node;
+  const terminal = usePane(task);
   const f = node.fields ?? {};
   const actions = node.actions.filter((a) => menuActions.includes(a.name));
   async function run(action: string) {
@@ -141,6 +144,9 @@ function Header({ node, task, onMessage }: { node: Node; task: Addr; onMessage: 
         {[f.harness, f.model, f.status, Number(f.costUsd) > 0 && `$${Number(f.costUsd).toFixed(2)}`].filter(Boolean).join(" · ")}
       </span>
       <span className="flex-1" />
+      <Button variant="ghost" size="icon-xs" title="Toggle terminal" aria-pressed={terminal !== null} onClick={() => toggleTerminal(task)}>
+        <SquareTerminal />
+      </Button>
       <Capabilities caps={f.capabilities} />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -303,17 +309,20 @@ export function SessionTab({ session, task }: { session: Addr | null; task: Addr
   const archived = item?.status === "archived";
   return (
     <div className="flex h-full flex-col">
-      {session ? (
-        <SessionNode addr={session} task={task} />
-      ) : archived ? (
-        <p className="flex-1 p-3 text-muted-foreground">This archived task has no sessions.</p>
-      ) : (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 text-muted-foreground">
-          <p>New session in {task}</p>
-          <p className="text-[12px]">Choose the model and worktree below, then send the first prompt.</p>
-        </div>
-      )}
-      {archived ? <Archived task={task} /> : <Composer task={task} session={session} sessions={sessions} />}
+      <div className="flex min-h-0 flex-1 flex-col">
+        {session ? (
+          <SessionNode addr={session} task={task} />
+        ) : archived ? (
+          <p className="flex-1 p-3 text-muted-foreground">This archived task has no sessions.</p>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 text-muted-foreground">
+            <p>New session in {task}</p>
+            <p className="text-[12px]">Choose the model and worktree below, then send the first prompt.</p>
+          </div>
+        )}
+        {archived ? <Archived task={task} /> : <Composer task={task} session={session} sessions={sessions} />}
+      </div>
+      {!archived && <TerminalPane task={task} />}
     </div>
   );
 }

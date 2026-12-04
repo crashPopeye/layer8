@@ -3,7 +3,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useAction, useClient, useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
@@ -26,8 +26,8 @@ export function terminalFont(mono: string): string {
   return `"MesloLGS NF", "JetBrainsMono Nerd Font", "Symbols Nerd Font Mono", ${mono}`;
 }
 
-/** A live daemon terminal: attaches over WebSocket, replays its scrollback, and reattaches while it runs; onClosed follows its close button. */
-export function TerminalView({ addr, onClosed }: { addr: Addr; onClosed?: () => void }) {
+/** A live daemon terminal: attaches over WebSocket, replays its scrollback, and reattaches while it runs; onClosed follows its close button, actions lead its header. */
+export function TerminalView({ addr, onClosed, actions }: { addr: Addr; onClosed?: () => void; actions?: ReactNode }) {
   const client = useClient();
   const host = useRef<HTMLDivElement>(null);
   const { node, error } = useNode(addr, 0);
@@ -91,12 +91,20 @@ export function TerminalView({ addr, onClosed }: { addr: Addr; onClosed?: () => 
     };
   }, [client, addr, exists]);
 
-  if (!client.socket) return <p className="p-3 text-muted-foreground">Terminals need the layer8 daemon.</p>;
-  if (error) return <p className="p-3 text-muted-foreground">This terminal has been closed.</p>;
+  const bar = "flex h-8 shrink-0 items-center gap-2 border-b px-3 text-[11px] text-muted-foreground";
+  const notice = !client.socket ? "Terminals need the layer8 daemon." : error ? "This terminal has been closed." : null;
+  if (notice)
+    return (
+      <div className="flex h-full flex-col">
+        {actions && <div className={bar}>{actions}</div>}
+        <p className="p-3 text-muted-foreground">{notice}</p>
+      </div>
+    );
   const f = node?.fields ?? {};
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b px-3 text-[11px] text-muted-foreground">
+      <div className={bar}>
+        {actions}
         <span className="truncate font-mono" title={String(f.cwd ?? "")}>
           {String(f.cwd ?? "")}
         </span>
