@@ -152,3 +152,28 @@ it("scrolls the selected suggestion into view", async () => {
   for (let i = 0; i < 4; i++) fireEvent.keyDown(box, { key: "ArrowUp" });
   await waitFor(() => expect(scroll.mock.contexts.at(-1)).toBe(screen.getAllByRole("option").at(-1)));
 });
+
+it("starts sessions with the default settings but never the autopilot default", async () => {
+  const client = mockClient(
+    [
+      { target: "app", action: "add-project", args: { path: "/src/api" } },
+      { target: "project:api", action: "create-task", args: { title: "Uploads", slug: "uploads" } },
+    ],
+    { defaults: { autopilot: "true", model: "opus" } },
+  );
+  const doOps = vi.spyOn(client, "doOps");
+  render(
+    <ClientProvider client={client}>
+      <Composer task="task:uploads" session={null} sessions={[]} />
+    </ClientProvider>,
+  );
+
+  await screen.findByText(/opus/i);
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Retry failed uploads" } });
+  fireEvent.click(screen.getByTitle("Start session (⏎)"));
+
+  await waitFor(() => expect(doOps).toHaveBeenCalled());
+  const args = doOps.mock.calls[0][0][0].args as Record<string, unknown>;
+  expect(args).toMatchObject({ model: "opus", prompt: "Retry failed uploads" });
+  expect(args).not.toHaveProperty("autopilot");
+});

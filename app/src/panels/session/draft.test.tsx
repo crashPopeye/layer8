@@ -4,7 +4,9 @@ import { openSession } from "@/dock/Dock";
 import { arm, getArmed } from "@/lib/armed";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
-import { DraftTask } from "./draft";
+import type { UiSettings } from "@/lib/keymap";
+import type { Addr } from "@/lib/types";
+import { DraftTask, workflowName } from "./draft";
 
 vi.mock("@/dock/Dock", () => ({ openSession: vi.fn(), newDraft: vi.fn(), closeTab: vi.fn() }));
 
@@ -16,7 +18,7 @@ globalThis.ResizeObserver ??= class {
 
 afterEach(() => {
   cleanup();
-  act(() => arm("project:api", null));
+  act(() => ["project:api", "project:quick-fix", "project:Quick Fix"].forEach((p) => arm(p, null)));
   vi.clearAllMocks();
 });
 
@@ -105,4 +107,43 @@ it("shows a create-task error in place and keeps the text", async () => {
   expect(await screen.findByText("task task:taken already exists")).toBeTruthy();
   expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Do the thing");
   expect(openSession).not.toHaveBeenCalled();
+});
+
+function draftIn(project: { path: string; name?: string }, ui: UiSettings = {}) {
+  const client = mockClient([{ target: "app", action: "add-project", args: project }], ui);
+  const addr: Addr = `project:${project.name ?? project.path.split("/").pop()}`;
+  render(
+    <ClientProvider client={client}>
+      <DraftTask project={addr} />
+    </ClientProvider>,
+  );
+  return addr;
+}
+
+it("pre-arms the project's own workflow with the autopilot default", async () => {
+  const project = draftIn({ path: "/src/quick-fix" }, { defaults: { autopilot: "true" } });
+  expect(await screen.findByRole("button", { name: /Workflow:\s*quick-fix/ })).toBeTruthy();
+  expect(getArmed(project)).toEqual({ workflow: "quick-fix", autopilot: true });
+});
+
+it("matches the workflow of a project named in mixed case", async () => {
+  expect(workflowName("Billing API")).toBe("billing-api");
+  const project = draftIn({ path: "/src/qf", name: "Quick Fix" });
+  await waitFor(() => expect(getArmed(project)).toEqual({ workflow: "quick-fix", autopilot: false }));
+});
+
+it("arms nothing when the project has no workflow of its own", async () => {
+  draftIn({ path: "/src/api" }, { defaults: { autopilot: "true" } });
+  expect(await screen.findByRole("button", { name: /Workflow:\s*none/ })).toBeTruthy();
+  await new Promise((r) => setTimeout(r, 10));
+  expect(getArmed("project:api")).toBeUndefined();
+});
+
+it("does not re-arm once the user picks no workflow", async () => {
+  const project = draftIn({ path: "/src/quick-fix" });
+  fireEvent.keyDown(await screen.findByRole("button", { name: /Workflow:\s*quick-fix/ }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: /^None/ }));
+  expect(await screen.findByRole("button", { name: /Workflow:\s*none/ })).toBeTruthy();
+  await new Promise((r) => setTimeout(r, 10));
+  expect(getArmed(project)).toBeUndefined();
 });
