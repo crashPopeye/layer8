@@ -34,6 +34,12 @@ Stop after 3 rounds without progress, or when the failure is outside the branch 
 
 ## 3. Finish
 
+When the PR is merged, set the stage to `Done` (skip it when `set-stage` is not listed on `here` or does not offer that stage):
+
+```json
+{"ops":[{"target":"here","action":"set-stage","args":{"stage":"Done"}}]}
+```
+
 Tell the user which checks you fixed and how. Then, if `advance` is listed on `here`:
 
 ```json

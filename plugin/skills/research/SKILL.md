@@ -29,6 +29,12 @@ Read `layer8://here` (MCP server `layer8`): `artifacts` (also `$LAYER8_ARTIFACTS
 
 ## 4. Finish
 
+Set the stage to `In progress` (skip it when `set-stage` is not listed on `here` or does not offer that stage):
+
+```json
+{"ops":[{"target":"here","action":"set-stage","args":{"stage":"In progress"}}]}
+```
+
 Give the user the file name and the summary. Then, if `advance` is listed on `here`:
 
 ```json

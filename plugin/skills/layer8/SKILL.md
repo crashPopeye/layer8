@@ -38,6 +38,14 @@ Always give `start-session` a one-line `prompt` with the skill: it is the first 
 
 All tasks in a tree share one artifacts folder. Name new files `NN-<type>-<slug>.md`, where `NN` is one more than the highest two-digit prefix already in the folder (`01` when empty), `<type>` is what the file is (`research`, `plan`, `review`…), and `<slug>` is a few words in kebab case. Write them with your normal file tools.
 
+## Stages
+
+A task's stage shows where its work is: `In progress` once research is done (or when implementing starts without research), `In review` once a PR is open, `Done` once the PR is merged or a deliverable without a PR is finished. Skills set it with `set-stage`; skip it when `set-stage` is not listed on `here` or does not offer that stage:
+
+```json
+{"ops":[{"target":"here","action":"set-stage","args":{"stage":"In progress"}}]}
+```
+
 ## Workflows
 
 When `here` has a `workflow` field, a workflow started this session for one of its steps. A workflow skill ends by telling the app its step is finished:
