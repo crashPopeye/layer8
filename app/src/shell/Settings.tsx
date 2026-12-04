@@ -1,5 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { play, soundNames, useSound, type SoundName } from "@/lib/sound";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { taskOf, useFocus } from "@/lib/focus";
 import { combo, hasModifier, shortcuts, useKeys, type UiSettings } from "@/lib/keymap";
@@ -26,7 +28,7 @@ export function setSettingsOpen(next: boolean) {
   subscribers.forEach((s) => s());
 }
 
-const sections = ["Appearance", "Defaults", "Keyboard shortcuts", "Task shortcuts", "Task statuses", "Status bar", "Plugins", "Connections"] as const;
+const sections = ["Appearance", "Defaults", "Keyboard shortcuts", "Task shortcuts", "Task statuses", "Sound", "Status bar", "Plugins", "Connections"] as const;
 
 function useRun() {
   const client = useClient();
@@ -58,6 +60,36 @@ function Defaults() {
     <div className="grid content-start gap-3">
       <p className="text-[12px] text-muted-foreground">New sessions start with these; a session can still change them in its composer.</p>
       <SettingsPicker settings={settings} models={models} harnesses={harnesses} onChange={(patch) => run("set-defaults", patch)} />
+    </div>
+  );
+}
+
+/** The sound played when a session finishes its turn: on or off, which one, and a button to hear it. */
+function SoundSettings() {
+  const run = useRun();
+  const sound = useSound();
+  return (
+    <div className="grid content-start gap-3 text-[12px]">
+      <p className="text-muted-foreground">Plays when a session finishes its turn or asks for approval.</p>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={sound.on} onChange={(e) => run("set-sound", { on: e.target.checked })} />
+        Play a sound
+      </label>
+      <div className="flex items-center gap-2">
+        <Select
+          aria-label="Sound"
+          className="w-40"
+          value={sound.name}
+          options={soundNames}
+          onValueChange={(name) => {
+            play(name as SoundName);
+            run("set-sound", { name });
+          }}
+        />
+        <Button size="xs" variant="ghost" onClick={() => play(sound.name)}>
+          Preview
+        </Button>
+      </div>
     </div>
   );
 }
@@ -116,7 +148,7 @@ function Shortcuts() {
   );
 }
 
-/** The settings dialog: appearance, defaults for new sessions, keyboard shortcuts, task shortcuts, task statuses, the status bar, plugin sources and connections. */
+/** The settings dialog: appearance, defaults for new sessions, keyboard shortcuts, task shortcuts, task statuses, the sound, the status bar, plugin sources and connections. */
 export function SettingsDialog() {
   const isOpen = useSyncExternalStore(
     (s) => {
@@ -130,7 +162,7 @@ export function SettingsDialog() {
     <Dialog open={isOpen} onOpenChange={setSettingsOpen}>
       <DialogContent className="h-[70vh] max-w-3xl grid-cols-[150px_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] p-0">
         <DialogTitle className="col-span-2 border-b px-5 py-3 text-[14px] font-medium">Settings</DialogTitle>
-        <DialogDescription className="sr-only">Appearance, defaults for new sessions, keyboard shortcuts, task shortcuts, task statuses, the status bar, plugin sources and connections.</DialogDescription>
+        <DialogDescription className="sr-only">Appearance, defaults for new sessions, keyboard shortcuts, task shortcuts, task statuses, the sound, the status bar, plugin sources and connections.</DialogDescription>
         <nav className="grid content-start gap-0.5 border-r p-2 text-[12px]">
           {sections.map((s) => (
             <button
@@ -149,6 +181,7 @@ export function SettingsDialog() {
           {section === "Keyboard shortcuts" && <Shortcuts />}
           {section === "Task shortcuts" && <ShortcutRules />}
           {section === "Task statuses" && <StageList />}
+          {section === "Sound" && <SoundSettings />}
           {section === "Status bar" && <StatusBarSettings />}
           {section === "Plugins" && <PluginSources />}
           {section === "Connections" && <Connections />}

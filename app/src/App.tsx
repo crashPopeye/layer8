@@ -5,6 +5,7 @@ import { quickProject } from "@/panels/tasks/tree";
 import { match, shortcuts, useKeys } from "@/lib/keymap";
 import { registerCommand } from "@/lib/palette";
 import { useClient } from "@/lib/react";
+import { useTurnSound } from "@/lib/sound";
 import { useThemeSync } from "@/lib/theme";
 import { applyUi } from "@/lib/ui";
 import { usePluginHost } from "@/plugins/host";
@@ -21,6 +22,7 @@ export function App() {
   const client = useClient();
   useThemeSync();
   usePluginHost();
+  useTurnSound();
   const keys = useKeys();
   useEffect(() => client.subscribe((e) => e.type === "ui" && applyUi(e.data, client)), [client]);
   useEffect(() => {

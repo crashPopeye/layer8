@@ -1,3 +1,4 @@
+import type { Sound } from "@/lib/sound";
 import type { StatusBarLayout } from "@/shell/statusbar/layout";
 import { useNode } from "./react";
 import type { Rule } from "./shortcuts";
@@ -54,6 +55,7 @@ export interface UiSettings {
   statusBar?: StatusBarLayout | null;
   shortcuts?: Rule[];
   stages?: string[];
+  sound?: Sound;
 }
 
 /** The key of every shortcut, following the bindings saved in ui:settings. */
