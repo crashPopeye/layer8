@@ -28,7 +28,26 @@ it("lists an archived task under its project and unarchives it", async () => {
   await waitFor(() => expect(screen.queryByText("ENG-470 Retry webhooks")).toBeNull());
 });
 
+it("lists the tasks of a removed project under No project, open-only", async () => {
+  renderPanel([...demoSeed, { target: "project:web-app", action: "remove" }]);
+  await screen.findByText("ENG-501 Upload progress UI");
+  expect(screen.getByText("No project")).toBeTruthy();
+  expect(screen.getByText("Open")).toBeTruthy();
+  expect(screen.queryByText("Unarchive")).toBeNull();
+});
+
 it("says when nothing is archived", async () => {
   renderPanel(demoSeed);
   expect(await screen.findByText("No archived tasks.")).toBeTruthy();
+});
+
+it("shows Loading, not the empty state, until the tree is read", () => {
+  const client = mockClient(demoSeed);
+  render(
+    <ClientProvider client={{ ...client, getNode: () => new Promise(() => {}) }}>
+      <ArchivedPanel />
+    </ClientProvider>,
+  );
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByText("No archived tasks.")).toBeNull();
 });

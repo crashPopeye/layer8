@@ -76,10 +76,18 @@ func rootOf(slug string) string {
 	return root
 }
 
-// parent returns the address of the task's parent task, or of its project for a root task.
+// parent returns the address of the task's parent task, or of its project for a root task, or the app for a root task without one.
 func (t Task) parent() tree.Addr {
 	if i := strings.LastIndex(t.Slug, "--"); i >= 0 {
 		return AddrOf(t.Slug[:i])
+	}
+	return t.project()
+}
+
+// project returns the address of the task's project, or the app when its project was removed.
+func (t Task) project() tree.Addr {
+	if t.Project == "" {
+		return "app"
 	}
 	return tree.Addr("project:" + t.Project)
 }
@@ -105,7 +113,7 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 					"name":{"type":"string","description":"Short name, becomes the last part of the address"},
 					"base":{"type":"string","description":"Sibling sub-task name or branch to stack on, defaults to this task's branch"}}}`)},
 			{Name: "done", Help: "Mark the task done; its worktree stays", When: statusIn("active"), Run: s.setStatus("done")},
-			{Name: "reopen", Help: "Make the task active again, restoring its worktree", When: statusIn("done", "archived"), Run: s.reopen},
+			{Name: "reopen", Help: "Make the task active again, restoring its worktree", When: reopenable, Run: s.reopen},
 			{Name: "archive", Help: "Archive the task and its sub-tasks, removing their worktrees and keeping branches and artifacts", When: statusIn("active", "done"), Run: s.archive},
 			{Name: "open", Help: "Open the worktree in the terminal, the editor or Finder", When: statusIn("active", "done"), Run: s.open,
 				Args: json.RawMessage(`{"type":"object","required":["target"],"properties":{"target":{"enum":["terminal","editor","finder"]}}}`)},
@@ -145,15 +153,31 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 			"slug":{"type":"string"}}}`),
 	})
 	t.AddChildren("project", s.projectTasks)
+	t.AddChildren("app", s.looseTasks)
+	t.Wrap("project", "remove", func(remove tree.Action) tree.Action {
+		run := remove.Run
+		remove.Run = func(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
+			if err := s.detach(ctx, n.Title); err != nil {
+				return tree.Result{}, err
+			}
+			return run(ctx, n, args, by)
+		}
+		return remove
+	})
 	return s
+}
+
+// reopenable reports whether a task is done or archived and still belongs to a project to restore its worktree from.
+func reopenable(n tree.Node) bool {
+	return statusIn("done", "archived")(n) && n.Fields["project"] != "app"
 }
 
 func statusIn(statuses ...string) func(tree.Node) bool {
 	return func(n tree.Node) bool { return slices.Contains(statuses, n.Fields["status"].(string)) }
 }
 
-const taskQuery = `SELECT t.id, t.slug, t.title, t.branch, t.base_ref, t.worktree, t.status, t.stage, t.created_by, t.link, t.pr, t.shortcuts, p.name, p.path
-	FROM tasks t JOIN projects p ON p.id = t.project_id `
+const taskQuery = `SELECT t.id, t.slug, t.title, t.branch, t.base_ref, t.worktree, t.status, t.stage, t.created_by, t.link, t.pr, t.shortcuts, coalesce(p.name, ''), coalesce(p.path, '')
+	FROM tasks t LEFT JOIN projects p ON p.id = t.project_id `
 
 func (s *Service) query(ctx context.Context, where string, args ...any) ([]Task, error) {
 	rows, err := s.db.QueryContext(ctx, taskQuery+where, args...)
@@ -262,6 +286,23 @@ func (s *Service) rename(ctx context.Context, n tree.Node, args json.RawMessage,
 	return tree.Result{Message: fmt.Sprintf("%s renamed to %q", t.Addr(), title), Addr: t.Addr()}, nil
 }
 
+// PRRef is a sub-task's pull request, as its ancestors list it.
+type PRRef struct {
+	Addr  tree.Addr       `json:"addr"`
+	Title string          `json:"title"`
+	PR    json.RawMessage `json:"pr"`
+}
+
+// subPRs returns the pull request of every task below slug, in slug order.
+func (s *Service) subPRs(ctx context.Context, slug string) ([]PRRef, error) {
+	list, err := s.query(ctx, `WHERE t.slug LIKE ? || '--%' AND t.pr IS NOT NULL ORDER BY t.slug`, slug)
+	refs := make([]PRRef, len(list))
+	for i, t := range list {
+		refs[i] = PRRef{Addr: t.Addr(), Title: t.Title, PR: t.PR}
+	}
+	return refs, err
+}
+
 // subtree returns the task with slug and all its descendants.
 func (s *Service) subtree(ctx context.Context, slug string) ([]Task, error) {
 	return s.query(ctx, `WHERE t.slug = ? OR t.slug LIKE ? || '--%' ORDER BY t.slug`, slug, slug)
@@ -276,9 +317,13 @@ func (s *Service) get(ctx context.Context, a tree.Addr) (tree.Node, error) {
 	if err != nil {
 		return tree.Node{}, err
 	}
+	prs, err := s.subPRs(ctx, t.Slug)
+	if err != nil {
+		return tree.Node{}, err
+	}
 	fields := map[string]any{
-		"slug": t.Slug, "branch": t.Branch, "base": t.Base, "status": t.Status, "stage": t.Stage, "worktree": t.Worktree,
-		"artifacts": t.Artifacts, "artifactFiles": files, "project": "project:" + t.Project, "parent": t.parent(),
+		"prs": prs, "slug": t.Slug, "branch": t.Branch, "base": t.Base, "status": t.Status, "stage": t.Stage, "worktree": t.Worktree,
+		"artifacts": t.Artifacts, "artifactFiles": files, "project": string(t.project()), "parent": t.parent(),
 		"createdBy": t.CreatedBy, "link": t.Link, "pr": t.PR, "shortcuts": t.Shortcuts,
 	}
 	if t.Status != "archived" {
@@ -309,6 +354,29 @@ func (s *Service) children(ctx context.Context, a tree.Addr) ([]tree.Summary, er
 func (s *Service) projectTasks(ctx context.Context, a tree.Addr) ([]tree.Summary, error) {
 	roots, err := s.query(ctx, `WHERE p.name = ? AND t.parent_id IS NULL ORDER BY t.id`, a.Path())
 	return summaries(roots), err
+}
+
+func (s *Service) looseTasks(ctx context.Context, _ tree.Addr) ([]tree.Summary, error) {
+	roots, err := s.query(ctx, `WHERE t.project_id IS NULL AND t.parent_id IS NULL ORDER BY t.id`)
+	return summaries(roots), err
+}
+
+// detach archives the live tasks of project, then unlinks all its tasks from it so it can be removed.
+func (s *Service) detach(ctx context.Context, project string) error {
+	live, err := s.query(ctx, `WHERE p.name = ? AND t.status != 'archived' ORDER BY t.slug`, project)
+	if err != nil {
+		return err
+	}
+	for _, t := range live {
+		if _, err := s.archive(ctx, tree.Node{Addr: t.Addr()}, nil, tree.Actor{}); err != nil {
+			return err
+		}
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE tasks SET project_id = NULL WHERE project_id = (SELECT id FROM projects WHERE name = ?)`, project); err != nil {
+		return err
+	}
+	s.tree.Changed("app")
+	return nil
 }
 
 func summaries(list []Task) []tree.Summary {

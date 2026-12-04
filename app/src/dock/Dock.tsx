@@ -519,7 +519,7 @@ function TabLabel({ panel }: { panel: IDockviewPanel }) {
   const Icon = view ? viewIcons[view.kind] : kind === "draft" ? MessageSquarePlus : kind === "terminal" ? SquareTerminal : (tool?.icon ?? Puzzle);
   return (
     <>
-      <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+      <Icon className="size-3.5 shrink-0 text-muted-foreground group-data-[state=active]:text-primary" />
       {view?.kind === "session" && <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", statusDot[String(own?.fields?.status)])} />}
       <span className="truncate" title={taskNode ? `${taskNode.title} (${task})` : task || undefined}>
         {title ?? panel.title}
@@ -592,10 +592,11 @@ function StripTab({ id, state, onPointerDown }: { id: string; state: TabState; o
       onPointerDown={onPointerDown}
       data-id={id}
       className={cn(
-        "relative h-7 max-w-52 shrink-0 rounded-md text-[12px] text-muted-foreground select-none hover:bg-muted/60",
-        "before:absolute before:left-0 before:h-4 before:w-px before:bg-border first:before:hidden hover:before:hidden data-[state=active]:before:hidden [[data-state=active]+&]:before:hidden [&:hover+*]:before:hidden",
-        state === "active" && "bg-background text-foreground shadow-xs ring-1 ring-border hover:bg-background",
-        state === "visible" && "rounded-b-none border-b-2 border-primary/50 text-foreground",
+        "relative max-w-52 shrink-0 rounded-t-md text-[12px] text-muted-foreground transition-colors select-none hover:bg-muted/40 hover:text-foreground",
+        "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors",
+        state === "active" &&
+          "bg-linear-to-t from-primary/20 to-transparent font-medium text-foreground after:bg-primary after:shadow-[0_0_10px_var(--primary)] hover:bg-transparent",
+        state === "visible" && "text-foreground/85 after:bg-primary/35",
       )}
     />
   );
@@ -719,7 +720,7 @@ export function Strip() {
   }, [active]);
   return (
     <div ref={host} data-tauri-drag-region className="flex min-w-0 flex-1 items-center gap-0.5 self-stretch pr-6">
-      <div ref={ref} role="tablist" aria-label="Tabs" data-tauri-drag-region className="relative flex min-w-0 items-center overflow-x-auto [scrollbar-width:none]">
+      <div ref={ref} role="tablist" aria-label="Tabs" data-tauri-drag-region className="relative flex min-w-0 items-stretch self-stretch overflow-x-auto [scrollbar-width:none]">
         {tabs.map((t) => (
           <StripTab key={t.id} {...t} onPointerDown={onPointerDown} />
         ))}

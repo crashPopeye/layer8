@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState, useSyncExternalStore, type ReactNode } from "react";
+import { usePending } from "./pending";
 import { nodeStore, type NodeState } from "./node-store";
 import type { Addr, Client, Depth, Result } from "./types";
 
@@ -23,19 +24,15 @@ export function useNode(addr: Addr, depth: Depth = 1): NodeState {
   return useSyncExternalStore(subscribe, () => store.get(addr, depth));
 }
 
-/** Runs actions on addr one at a time, tracking which one is running and the last result. */
+/** Runs actions on addr, reporting the one running on it and the last result. */
 export function useAction(addr: Addr) {
   const client = useClient();
-  const [busy, setBusy] = useState<string | null>(null);
+  const busy = usePending(addr);
   const [result, setResult] = useState<Result | null>(null);
 
   async function run(action: string, args?: unknown): Promise<Result> {
-    setBusy(action);
-    const r = await client
-      .doOps([{ target: addr, action, args }])
-      .then(([r]) => r, (e: Error) => ({ ok: false, addr, message: e.message }));
+    const [r] = await client.doOps([{ target: addr, action, args }]);
     setResult(r);
-    setBusy(null);
     return r;
   }
 

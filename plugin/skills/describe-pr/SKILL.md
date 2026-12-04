@@ -37,6 +37,12 @@ Commit anything left uncommitted that belongs to the change. Then pass the title
 
 ## 4. Finish
 
+Set the stage to `In review` (skip it when `set-stage` is not listed on `here` or does not offer that stage):
+
+```json
+{"ops":[{"target":"here","action":"set-stage","args":{"stage":"In review"}}]}
+```
+
 Give the user the PR link. Then, if `advance` is listed on `here`:
 
 ```json

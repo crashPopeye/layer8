@@ -13,7 +13,8 @@ const blank: Rule = { label: "", on: "task", when: "", url: "", panel: "" };
 /** The shortcut rules tasks and sessions show, edited as a list and saved together. */
 export function ShortcutRules() {
   const client = useClient();
-  const saved = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.shortcuts;
+  const settings = useNode("ui:settings", 0).node;
+  const saved = (settings?.fields as UiSettings | undefined)?.shortcuts;
   const [rules, setRules] = useState<Rule[]>([]);
   useEffect(() => setRules(saved ?? []), [saved]);
 
@@ -46,7 +47,7 @@ export function ShortcutRules() {
         <Button size="xs" variant="outline" onClick={() => setRules([...rules, blank])}>
           <Plus /> Add
         </Button>
-        <Button size="xs" onClick={() => save({ shortcuts: rules })}>
+        <Button size="xs" disabled={!settings} onClick={() => save({ shortcuts: rules })}>
           Save
         </Button>
         <Button size="xs" variant="ghost" onClick={() => save({})}>

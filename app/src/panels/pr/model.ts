@@ -1,4 +1,4 @@
-import type { Node } from "@/lib/types";
+import type { Addr, Node } from "@/lib/types";
 
 /** A task's `pr` field, as `internal/github` stores it. */
 export interface PR {
@@ -43,6 +43,27 @@ export interface Label {
 /** Returns the task's pull request, or null when it has none. */
 export function prOf(node: Node | null): PR | null {
   return (node?.fields?.pr as PR | null | undefined) ?? null;
+}
+
+/** A sub-task's pull request, as its ancestors list it. */
+export interface PRRef {
+  addr: Addr;
+  title: string;
+  pr: PR;
+}
+
+/** Returns the pull requests of the task's sub-tasks, or [] when there are none. */
+export function prsOf(node: Node | null): PRRef[] {
+  return (node?.fields?.prs as PRRef[] | null | undefined) ?? [];
+}
+
+const urgency: Record<Tone, number> = { bad: 0, wait: 1, muted: 2, ok: 3, primary: 4 };
+
+/** Sums up a set of PRs: how many merged, and the status of the one that most needs attention. */
+export function rollup(prs: PR[]) {
+  const labels = prs.filter((p) => p.state !== "merged").map(prStatus);
+  const label: Label = labels.sort((a, b) => urgency[a.tone] - urgency[b.tone])[0] ?? { text: "merged", tone: "primary" };
+  return { merged: prs.length - labels.length, total: prs.length, label };
 }
 
 const order: Record<Check["state"], number> = { failure: 0, pending: 1, success: 2, skipped: 3 };

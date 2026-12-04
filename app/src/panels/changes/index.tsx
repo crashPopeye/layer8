@@ -1,6 +1,7 @@
 import { Columns2, GitCompare, RefreshCw, Rows2 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Loading, Spinner } from "@/components/ui/spinner";
 import { commentsOf, covers, type Comment } from "@/comments/model";
 import { CommentBox, CommentList, SendComments, useCShortcut } from "@/comments/ui";
 import { openDiff } from "@/dock/Dock";
@@ -50,6 +51,7 @@ function FileList({ addr }: { addr: Addr }) {
         )}
       </Button>
       {error && <p className="px-2 text-bad">{error}</p>}
+      {!diff && !error && <Loading />}
       {diff?.files.length === 0 && <p className="px-2 text-muted-foreground">No changes.</p>}
       {diff?.files.map((f) => (
         <button
@@ -78,17 +80,22 @@ function useDiff(addr: Addr, mode: DiffMode, stamp: string, reload: number) {
   const client = useClient();
   const [diff, setDiff] = useState<Diff | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     let live = true;
-    client.getJSON<Diff>(diffPath(addr, mode)).then(
-      (d) => live && (setDiff(d), setError(null)),
-      (e: Error) => live && setError(e.message),
-    );
+    setLoading(true);
+    client
+      .getJSON<Diff>(diffPath(addr, mode))
+      .then(
+        (d) => live && (setDiff(d), setError(null)),
+        (e: Error) => live && setError(e.message),
+      )
+      .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
   }, [client, addr, mode, stamp, reload]);
-  return { diff, error };
+  return { diff, error, loading };
 }
 
 const modes: [DiffMode, string][] = [
@@ -124,7 +131,7 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
   }
   const threads: Threads = { comments, draft, setDraft, saveComment };
 
-  const { diff, error } = useDiff(addr, mode, gitStamp(node?.fields), reload);
+  const { diff, error, loading } = useDiff(addr, mode, gitStamp(node?.fields), reload);
   const loaded = !!diff;
   useEffect(() => {
     if (file && loaded) document.getElementById(fileId({ path: file } as DiffFile))?.scrollIntoView({ block: "start" });
@@ -151,12 +158,13 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
         <Button variant="ghost" size="icon-xs" className={cn(!diff && "ml-auto")} title={split ? "Unified" : "Side by side"} onClick={() => setSplit(!split)}>
           {split ? <Rows2 /> : <Columns2 />}
         </Button>
-        <Button variant="ghost" size="icon-xs" title="Refresh" onClick={() => setReload(reload + 1)}>
-          <RefreshCw />
+        <Button variant="ghost" size="icon-xs" title="Refresh" disabled={loading} onClick={() => setReload(reload + 1)}>
+          {loading ? <Spinner className="text-current" /> : <RefreshCw />}
         </Button>
       </div>
       <div ref={body} className="min-h-0 flex-1 overflow-auto">
         {error && <p className="p-2 text-bad">{error}</p>}
+        {!diff && !error && <Loading className="p-2" />}
         {diff?.files.length === 0 && <p className="p-2 text-muted-foreground">No changes.</p>}
         {diff && diff.files.length > 0 && (
           <ul className="border-b py-1">
@@ -188,16 +196,18 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
         />
         <div className="flex gap-1.5">
           <Button size="sm" variant="outline" disabled={!can("commit") || !message.trim() || !!action.busy} onClick={commit}>
+            {action.busy === "commit" && <Spinner className="text-current" />}
             Commit
           </Button>
           <Button size="sm" variant="outline" disabled={!can("push") || !!action.busy} onClick={() => action.run("push")}>
+            {action.busy === "push" && <Spinner className="text-current" />}
             Push
           </Button>
           <Button size="sm" className="ml-auto" disabled={!can("open-pr") || !!action.busy} onClick={() => action.run("open-pr")}>
+            {action.busy === "open-pr" && <Spinner className="text-current" />}
             Open PR
           </Button>
         </div>
-        {action.busy && <p className="text-muted-foreground">{action.busy}…</p>}
         {!action.busy && action.result && (
           <p className={cn("select-text", action.result.ok ? "text-muted-foreground" : "text-bad")}>{action.result.message}</p>
         )}

@@ -3,33 +3,43 @@ import { openPanel, show } from "@/dock/Dock";
 import { useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { type PR, prOf, prStatus } from "./model";
+import { type PR, prOf, prStatus, prsOf, rollup, toneText } from "./model";
 
 /** The icon and colour of a PR's state, GitHub style. */
-function prIcon(pr: PR) {
+export function prIcon(pr: PR) {
   if (pr.state === "merged") return { Icon: GitMerge, className: "text-purple-500" };
   if (pr.state === "closed") return { Icon: GitPullRequestClosed, className: "text-bad" };
   if (pr.draft) return { Icon: GitPullRequestDraft, className: "text-muted-foreground" };
   return { Icon: GitPullRequest, className: "text-ok" };
 }
 
-/** A task's pull request as a state icon; click opens the PR panel for the task. */
+/** A task's pull request as a state icon, plus a merged/total counter of its sub-task PRs; click opens the PR panel for the task. */
 export function PRBadge({ addr }: { addr: Addr }) {
-  const pr = prOf(useNode(addr, 0).node);
-  if (!pr) return null;
-  const { Icon, className } = prIcon(pr);
+  const node = useNode(addr, 0).node;
+  const pr = prOf(node);
+  const subs = prsOf(node);
+  if (!pr && !subs.length) return null;
+  const { Icon, className } = pr ? prIcon(pr) : { Icon: GitPullRequest, className: "text-muted-foreground" };
+  const sum = rollup(subs.map((s) => s.pr));
+  const title = [
+    pr && `PR #${pr.number}: ${prStatus(pr).text}`,
+    subs.length && `Sub-task PRs: ${sum.merged}/${sum.total} merged${sum.label.text === "merged" ? "" : `, ${sum.label.text}`}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <button
-      title={`PR #${pr.number}: ${prStatus(pr).text}`}
-      aria-label={`PR #${pr.number}: ${prStatus(pr).text}`}
-      className={cn("flex items-center hover:opacity-80", className)}
+      title={title}
+      aria-label={title}
+      className="flex items-center gap-0.5 hover:opacity-80"
       onClick={(e) => {
         e.stopPropagation();
         show(addr);
         openPanel("pr");
       }}
     >
-      <Icon className="size-3.5" />
+      <Icon className={cn("size-3.5", className)} />
+      {subs.length > 0 && <span className={cn("text-[10px] tabular-nums", toneText[sum.label.tone])}>{`${sum.merged}/${sum.total}`}</span>}
     </button>
   );
 }

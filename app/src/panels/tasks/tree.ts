@@ -16,13 +16,22 @@ type Get = (addr: Addr, depth: Depth) => Promise<Node>;
 /** The project of quick tasks: a scratch repository the daemon creates on the first quick-task. */
 export const quickProject: Addr = "project:quick";
 
+/** The projects with their tasks, and the archived tasks left without a project when theirs was removed. */
+export interface Loaded {
+  tree: TreeItem[];
+  loose: TreeItem[];
+}
+
 /** Reads every project with its tasks and sub-tasks, two levels per request; quick tasks come first as Quick sessions, once there are some. */
-export async function loadTree(get: Get): Promise<TreeItem[]> {
+export async function loadTree(get: Get): Promise<Loaded> {
   const app = await get("app", 2);
   const projects = app.children.filter((c) => c.kind === "project" && (c.addr !== quickProject || c.children?.length));
   const quickFirst = projects.sort((a, b) => Number(b.addr === quickProject) - Number(a.addr === quickProject));
-  const items = await Promise.all(quickFirst.map((p) => expand(p, 1, get)));
-  return items.map((i) => (i.addr === quickProject ? { ...i, title: "Quick sessions" } : i));
+  const [items, loose] = await Promise.all([
+    Promise.all(quickFirst.map((p) => expand(p, 1, get))),
+    Promise.all(app.children.filter((c) => c.kind === "task").map((t) => expand(t, 0, get))),
+  ]);
+  return { tree: items.map((i) => (i.addr === quickProject ? { ...i, title: "Quick sessions" } : i)), loose };
 }
 
 async function expand(s: Summary, known: number, get: Get): Promise<TreeItem> {
@@ -44,10 +53,12 @@ export function walk(items: TreeItem[]): TreeItem[] {
   return items.flatMap((i) => [i, ...walk(i.children)]);
 }
 
-/** The status a task row shows: waiting or running when a session of it or its sub-tasks is, its own otherwise. */
-export function liveStatus(item: TreeItem): string | undefined {
-  const st = new Set(walk([item]).flatMap((i) => i.sessions.map((s) => s.status)));
+/** The status a task row shows: waiting, unread or running when a session of it or its sub-tasks is, its own otherwise. */
+export function liveStatus(item: TreeItem, unread: ReadonlySet<Addr> = new Set()): string | undefined {
+  const sessions = walk([item]).flatMap((i) => i.sessions);
+  const st = new Set(sessions.map((s) => s.status));
   if (st.has("waiting")) return "waiting";
+  if (sessions.some((s) => unread.has(s.addr))) return "unread";
   if (st.has("running") || st.has("starting")) return "running";
   return item.status;
 }

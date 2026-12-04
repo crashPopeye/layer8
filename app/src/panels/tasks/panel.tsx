@@ -1,8 +1,9 @@
-import { Archive, ChevronDown, ChevronRight, FolderGit2, LoaderCircle, MessageSquare, Plus, Zap } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, FolderGit2, MessageSquare, Plus, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/components/error-card";
 import { ShortcutIcons } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
+import { Loading, Spinner } from "@/components/ui/spinner";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -11,15 +12,17 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { newDraft, openPanel, show } from "@/dock/Dock";
-import { addProject } from "@/lib/add-project";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useClient } from "@/lib/react";
-import { runAction, useArchiving } from "@/lib/run-action";
+import { usePending } from "@/lib/pending";
+import { runAction } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useUnread } from "@/lib/unread";
 import { toast } from "@/shell/Toasts";
 import { type Badge, useBadges } from "./badges";
 import { dots, TaskCard, TitleInput } from "./card";
+import { SidebarMenu } from "./menu";
 import { StageChip, StageSubmenu, useStages } from "./stage";
 import { collapsedSet, counts, liveStatus, menuActions, quickProject, rows, stageEnum, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
@@ -61,7 +64,7 @@ const dot = (status?: string) => <span className={cn("size-[7px] shrink-0 rounde
 function TaskBadge({ item, status, open }: { item: TreeItem; status?: string; open: boolean }) {
   const c = counts(item);
   const parts = [
-    status === "waiting" ? <span className="text-wait">approve</span> : status !== "active" && status !== "running" && status,
+    status === "waiting" ? <span className="text-wait">approve</span> : !["active", "running", "unread"].includes(status ?? "") && status,
     c.sessions > 0 && (
       <span className="flex items-center gap-0.5" title={`${c.sessions} session${c.sessions > 1 ? "s" : ""}${c.live > 0 ? `, ${c.live} live` : ""}`}>
         <MessageSquare className="size-3" />
@@ -91,7 +94,7 @@ function Badges({ addr, on }: { addr: Addr; on: Badge["on"] }) {
 function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: number; open: boolean; onToggle: () => void }) {
   const focus = useFocus();
   const project = item.kind === "project";
-  const status = liveStatus(item);
+  const status = liveStatus(item, useUnread());
   const Chevron = open ? ChevronDown : ChevronRight;
   const selected = focus === item.addr;
   const expandable = item.children.length > 0 || item.sessions.length > 0;
@@ -99,7 +102,8 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   const [renaming, setRenaming] = useState(false);
   const renameOnClose = useRef(false);
   const client = useClient();
-  const archiving = useArchiving(item.addr);
+  const pending = usePending(item.addr);
+  const archiving = pending === "archive";
   const stages = useStages();
   const rename = (title: string) =>
     client.doOps([{ target: item.addr, action: "rename", args: { title } }]).then(([r]) => !r.ok && toast("error", r.message ?? "rename failed"));
@@ -131,11 +135,11 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           >
             <Chevron className="size-3" />
           </button>
-          {project ? <FolderGit2 className="size-3.5" /> : archiving ? <LoaderCircle className="size-3 animate-spin text-muted-foreground" /> : dot(status)}
+          {pending ? <Spinner /> : project ? <FolderGit2 className="size-3.5" /> : dot(status)}
           {renaming ? (
             <TitleInput title={item.title} onRename={rename} onClose={() => setRenaming(false)} className="font-normal" />
           ) : (
-            <span className="truncate">{item.title}</span>
+            <span className={cn("truncate", status === "unread" && "font-medium")}>{item.title}</span>
           )}
           <StageChip stage={item.stage} known={!stages || stages.includes(item.stage ?? "")} />
           <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
@@ -179,7 +183,9 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
 function SessionRow({ session, task, depth }: { session: Summary; task: Addr; depth: number }) {
   const selected = useFocus() === session.addr;
   const [hover, setHover] = useState(false);
-  const archiving = useArchiving(task);
+  const archiving = usePending(task) === "archive";
+  const pending = usePending(session.addr);
+  const unread = useUnread().has(session.addr);
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild disabled={archiving}>
@@ -198,8 +204,8 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
           )}
         >
           <span className="size-4 shrink-0" />
-          <span className="grid size-4 place-items-center">{dot(session.status)}</span>
-          <span className="truncate text-muted-foreground">{session.title}</span>
+          <span className="grid size-4 place-items-center">{archiving || pending ? <Spinner /> : dot(unread ? "unread" : session.status)}</span>
+          <span className={cn("truncate", unread ? "font-medium text-foreground" : "text-muted-foreground")}>{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
             {hover && <ShortcutIcons addr={session.addr} go={() => show(session.addr, task)} />}
             <Badges addr={session.addr} on="session" />
@@ -224,12 +230,10 @@ function readToggled(): Record<Addr, boolean> {
   }
 }
 
-/** Projects, tasks, sub-tasks and sessions with their status and counts; click to open, right-click for every action the node offers. */
+/** The sidebar: the menu on top, the scrolling tree of projects, tasks, sub-tasks and sessions, and the focused task's card pinned below. */
 export function TasksPanel() {
-  const client = useClient();
-  const { tree, error } = useTree();
+  const { tree, error, loaded } = useTree();
   const [toggled, setToggled] = useState(readToggled);
-  const [message, setMessage] = useState<string | null>(null);
 
   const collapsed = collapsedSet(tree, toggled);
   const toggle = (addr: Addr) => {
@@ -238,43 +242,38 @@ export function TasksPanel() {
     setToggled(next);
   };
 
-  async function add() {
-    const result = await addProject(client);
-    if (result) setMessage(result.ok ? null : (result.message ?? "add-project failed"));
-  }
-
   return (
-    <div className="flex h-full flex-col overflow-auto p-2" role="tree">
-      <div className="flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
-        <span className="flex-1">Projects</span>
-        <Button variant="ghost" size="icon-xs" title="Archived tasks" onClick={() => openPanel("archived")}>
-          <Archive />
-        </Button>
-        <Button variant="ghost" size="icon-xs" title="Quick session, outside any project" onClick={() => newDraft(quickProject)}>
-          <Zap />
-        </Button>
-        <Button variant="ghost" size="icon-xs" title="Add project" onClick={add}>
-          <Plus />
-        </Button>
+    <div className="flex h-full flex-col">
+      <SidebarMenu />
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto p-2" role="tree">
+        <div className="flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
+          <span className="flex-1">Tasks</span>
+          <Button variant="ghost" size="icon-xs" title="Archived tasks" onClick={() => openPanel("archived")}>
+            <Archive />
+          </Button>
+          <Button variant="ghost" size="icon-xs" title="Quick session, outside any project" onClick={() => newDraft(quickProject)}>
+            <Zap />
+          </Button>
+        </div>
+        {error && <p className="px-2 text-bad">{error.message}</p>}
+        {rows(tree, collapsed).map((r) =>
+          r.kind === "session" ? (
+            <SessionRow key={r.session.addr} session={r.session} task={r.task} depth={r.depth} />
+          ) : (
+            <TreeRow key={r.item.addr} item={r.item} depth={r.depth} open={!collapsed.has(r.item.addr)} onToggle={() => toggle(r.item.addr)} />
+          ),
+        )}
+        {!loaded && <Loading />}
+        {loaded && tree.length === 0 && !error && (
+          <p className="px-2 text-muted-foreground">
+            No projects yet. Add a git repository from Projects, or{" "}
+            <button type="button" className="underline hover:text-foreground" onClick={() => openPanel("welcome")}>
+              open Welcome
+            </button>
+            .
+          </p>
+        )}
       </div>
-      {error && <p className="px-2 text-bad">{error.message}</p>}
-      {message && <p className="px-2 text-bad">{message}</p>}
-      {rows(tree, collapsed).map((r) =>
-        r.kind === "session" ? (
-          <SessionRow key={r.session.addr} session={r.session} task={r.task} depth={r.depth} />
-        ) : (
-          <TreeRow key={r.item.addr} item={r.item} depth={r.depth} open={!collapsed.has(r.item.addr)} onToggle={() => toggle(r.item.addr)} />
-        ),
-      )}
-      {tree.length === 0 && !error && (
-        <p className="px-2 text-muted-foreground">
-          No projects yet. Add a git repository with +, or{" "}
-          <button type="button" className="underline hover:text-foreground" onClick={() => openPanel("welcome")}>
-            open Welcome
-          </button>
-          .
-        </p>
-      )}
       <FocusedTask tree={tree} />
     </div>
   );
@@ -286,7 +285,7 @@ function FocusedTask({ tree }: { tree: TreeItem[] }) {
   const item = task ? walk(tree).find((i) => i.addr === task) : undefined;
   if (!item) return null;
   return (
-    <div className="mt-auto border-t pt-2">
+    <div className="max-h-[50%] shrink-0 overflow-auto border-t p-2">
       <TaskCard key={item.addr} item={item} />
     </div>
   );

@@ -29,6 +29,17 @@ it("reads the tree once for a burst of node events", async () => {
   expect(reads()).toBe(2);
 });
 
+it("is loaded once the first read settles, also when it fails", async () => {
+  const base = mockClient();
+  let fail!: (e: Error) => void;
+  const client: Client = { ...base, getNode: () => new Promise((_, reject) => (fail = reject)) };
+  const wrapper = ({ children }: { children: ReactNode }) => <ClientProvider client={client}>{children}</ClientProvider>;
+  const { result } = renderHook(() => useTree(), { wrapper });
+  expect(result.current.loaded).toBe(false);
+  await act(async () => fail(new Error("daemon down")));
+  expect(result.current).toMatchObject({ loaded: true, error: new Error("daemon down") });
+});
+
 it("reads the tree again on a resync after a failed read", async () => {
   const listeners = new Set<(e: L8Event) => void>();
   const base = mockClient();

@@ -2,6 +2,7 @@ package tasks_test
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"os"
@@ -25,6 +26,7 @@ import (
 type env struct {
 	t      *testing.T
 	tree   *tree.Tree
+	db     *sql.DB
 	svc    *tasks.Service
 	home   string
 	repo   string
@@ -70,7 +72,7 @@ func newEnvWith(t *testing.T, o tasks.Options) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	e := &env{t: t, tree: tree.New(db), home: t.TempDir(), repo: gitRepo(t, "api-gateway")}
+	e := &env{t: t, tree: tree.New(db), db: db, home: t.TempDir(), repo: gitRepo(t, "api-gateway")}
 	projects.Register(e.tree, db, "test")
 	o.Home = e.home
 	o.Apps = config.Apps{Terminal: "iTerm", Editor: "Cursor"}
@@ -208,8 +210,67 @@ func TestTaskLifecycle(t *testing.T) {
 	if git(t, wt, "rev-parse", "--abbrev-ref", "HEAD") != "eng-482" || e.get("task:eng-482").Fields["status"] != "active" {
 		t.Fatal("reopen did not restore the worktree")
 	}
-	if r := e.do("project:api-gateway", "remove", ""); r.OK || !strings.Contains(r.Message, "still has 7 tasks") {
-		t.Fatalf("remove project with tasks: %+v", r)
+}
+
+func TestRemoveProjectArchivesLiveTasks(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Live","slug":"live"}`)
+	e.ok("task:live", "create-subtask", `{"name":"pr1"}`)
+	e.ok("project:api-gateway", "create-task", `{"title":"Finished","slug":"finished"}`)
+	e.ok("task:finished", "done", "")
+	live := e.get("task:live/pr1").Fields["worktree"].(string)
+
+	e.ok("project:api-gateway", "remove", "")
+
+	for _, addr := range []tree.Addr{"task:live", "task:live/pr1", "task:finished"} {
+		n := e.get(addr)
+		if n.Fields["status"] != "archived" || n.Fields["project"] != "app" {
+			t.Fatalf("%s = %v", addr, n.Fields)
+		}
+	}
+	if _, err := os.Stat(live); !os.IsNotExist(err) {
+		t.Fatal("remove must drop the worktrees of live tasks")
+	}
+	if git(t, e.repo, "branch", "--list", "live-pr1") == "" {
+		t.Fatal("remove must keep branches")
+	}
+}
+
+func TestRemoveProjectUnlinksArchivedTasks(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Old","slug":"old"}`)
+	e.ok("task:old", "create-subtask", `{"name":"pr1"}`)
+	e.ok("task:old", "archive", "")
+	artifacts := e.get("task:old").Fields["artifacts"].(string)
+	os.WriteFile(filepath.Join(artifacts, "notes.md"), []byte("kept"), 0o644)
+
+	e.ok("project:api-gateway", "remove", "")
+
+	old := e.get("task:old")
+	if old.Fields["status"] != "archived" || old.Fields["parent"] != tree.Addr("app") || old.Title != "Old" {
+		t.Fatalf("old = %v", old.Fields)
+	}
+	if got := names(old); got != "" {
+		t.Fatalf("project-less archived task actions = %q", got)
+	}
+	if e.get("task:old/pr1").Fields["parent"] != tree.Addr("task:old") {
+		t.Fatal("sub-task lost its parent")
+	}
+	var roots []tree.Addr
+	for _, c := range e.get("app").Children {
+		if c.Kind == "task" {
+			roots = append(roots, c.Addr)
+		}
+	}
+	if !slices.Equal(roots, []tree.Addr{"task:old"}) {
+		t.Fatalf("app tasks = %v", roots)
+	}
+	if b, _ := os.ReadFile(filepath.Join(artifacts, "notes.md")); string(b) != "kept" {
+		t.Fatal("remove must keep artifacts")
+	}
+	e.ok("app", "add-project", `{"path":"`+e.repo+`"}`)
+	if kids := e.get("project:api-gateway").Children; len(kids) != 0 {
+		t.Fatalf("re-added project children = %+v", kids)
 	}
 }
 
@@ -472,5 +533,27 @@ func TestFailedGenerationKeepsStandIn(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if got := titleOf(t, e, addr); got != standIn {
 		t.Fatalf("title = %q", got)
+	}
+}
+
+func TestSubtaskPRs(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Rate limit","slug":"eng-482"}`)
+	e.ok("task:eng-482", "create-subtask", `{"name":"pr1"}`)
+	e.ok("task:eng-482/pr1", "create-subtask", `{"name":"deep"}`)
+	e.ok("task:eng-482", "create-subtask", `{"name":"pr2"}`)
+	for slug, pr := range map[string]string{"eng-482--pr1": `{"number":41}`, "eng-482--pr1--deep": `{"number":42}`} {
+		if _, err := e.db.Exec(`UPDATE tasks SET pr = ? WHERE slug = ?`, pr, slug); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for addr, want := range map[tree.Addr]string{
+		"task:eng-482":     `[{"addr":"task:eng-482/pr1","title":"pr1","pr":{"number":41}},{"addr":"task:eng-482/pr1/deep","title":"deep","pr":{"number":42}}]`,
+		"task:eng-482/pr2": `[]`,
+	} {
+		if got, _ := json.Marshal(e.get(addr).Fields["prs"]); string(got) != want {
+			t.Errorf("%s prs = %s", addr, got)
+		}
 	}
 }

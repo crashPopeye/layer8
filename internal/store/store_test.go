@@ -83,3 +83,36 @@ func TestOpenSetsALegacyDatabaseAside(t *testing.T) {
 		t.Fatalf("legacy database kept: %v", err)
 	}
 }
+
+func TestTasksOutliveTheirProject(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "layer8.db")
+	all := migrations
+	migrations = all[:len(all)-1]
+	db, err := Open(path)
+	migrations = all
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO projects (id, name, path, default_branch, created_by) VALUES (1, 'api', '/src/api', 'main', 'user');
+		INSERT INTO tasks (id, slug, project_id, title, branch, base_ref, worktree, created_by, stage) VALUES (7, 'eng-1', 1, 'T', 'eng-1', 'main', '/wt', 'user', 'Todo');
+		INSERT INTO sessions (id, id8, task_id, harness, title, created_by) VALUES ('s', 's', 7, 'claude', 'S', 'user')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	db, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`UPDATE tasks SET project_id = NULL; DELETE FROM projects`); err != nil {
+		t.Fatal(err)
+	}
+	var stage string
+	if err := db.QueryRow(`SELECT stage FROM tasks JOIN sessions ON sessions.task_id = tasks.id WHERE tasks.id = 7`).Scan(&stage); err != nil || stage != "Todo" {
+		t.Fatalf("stage = %q, %v", stage, err)
+	}
+	if _, err := db.Exec(`DELETE FROM tasks`); err == nil {
+		t.Fatal("sessions must still reference tasks")
+	}
+}

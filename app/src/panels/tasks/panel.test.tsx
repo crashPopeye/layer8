@@ -1,11 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { openPanel } from "@/dock/Dock";
 import type { Client } from "@/lib/types";
 import { getFocus, setFocus } from "@/lib/focus";
 import { demoSeed, mockClient } from "@/lib/mock";
+import { tracked } from "@/lib/pending";
 import { ClientProvider } from "@/lib/react";
 import { registerBadge } from "./badges";
 import { TasksPanel } from "./panel";
+
+vi.mock("@/dock/Dock", async (actual) => ({ ...(await actual<typeof import("@/dock/Dock")>()), openPanel: vi.fn() }));
 
 afterEach(() => {
   cleanup();
@@ -15,7 +19,7 @@ afterEach(() => {
 
 async function renderPanel(client: Client = mockClient(demoSeed)) {
   render(
-    <ClientProvider client={client}>
+    <ClientProvider client={tracked(client)}>
       <TasksPanel />
     </ClientProvider>,
   );
@@ -95,4 +99,45 @@ it("sets a task's status from the Status submenu of its right-click menu", async
   fireEvent.keyDown(status, { key: "ArrowRight" });
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
   await waitFor(async () => expect((await client.getNode("task:eng-482", 1)).children.find((c) => c.title === "pr3-docs")?.stage).toBe("Done"));
+});
+
+it("keeps the menu above the scrolling tree and the focused card below it", async () => {
+  await renderPanel();
+  const menu = screen.getByRole("navigation", { name: "Menu" });
+  expect([...menu.querySelectorAll("button > span")].map((b) => b.textContent)).toEqual(["Projects", "Search", "Workflows", "New task"]);
+  fireEvent.click(screen.getByText("Workflows"));
+  expect(openPanel).toHaveBeenCalledWith("workflows");
+
+  act(() => setFocus("task:eng-482/pr2-middleware"));
+  const card = (await screen.findByTitle("New session (⌘T)")).closest(".border-t")!;
+  const tree = screen.getByRole("tree");
+  expect(tree.contains(card)).toBe(false);
+  expect(tree.parentElement!.lastElementChild).toBe(card);
+});
+
+it("shows a spinner in place of a row's dot while an action runs on it", async () => {
+  const client = mockClient(demoSeed);
+  const real = client.doOps;
+  let finish!: () => void;
+  vi.spyOn(client, "doOps").mockImplementationOnce((ops) => new Promise((res) => (finish = () => res(real(ops)))));
+  await renderPanel(client);
+  const row = (await screen.findByText("pr3-docs")).closest("[role=treeitem]")!;
+  fireEvent.contextMenu(row);
+  const status = await screen.findByRole("menuitem", { name: "Status" });
+  fireEvent.keyDown(status, { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
+  await waitFor(() => expect(row.querySelector("[role=status]")).toBeTruthy());
+  await act(async () => finish());
+  await waitFor(() => expect(row.querySelector("[role=status]")).toBeNull());
+});
+
+it("shows Loading, not the empty state, until the tree is read", async () => {
+  const client = mockClient(demoSeed);
+  render(
+    <ClientProvider client={{ ...client, getNode: () => new Promise(() => {}) }}>
+      <TasksPanel />
+    </ClientProvider>,
+  );
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  expect(screen.queryByText(/No projects yet/)).toBeNull();
 });

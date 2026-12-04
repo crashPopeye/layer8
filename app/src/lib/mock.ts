@@ -1,3 +1,4 @@
+import type { UiSettings } from "./keymap";
 import { mockSessions, startSession } from "./mock-sessions";
 import type { Action, Addr, Client, L8Event, Node, Op, Result, Summary } from "./types";
 
@@ -28,7 +29,10 @@ const actions: Record<string, Action> = {
       base: { type: "string", description: "Sibling sub-task name or branch to stack on, defaults to this task's branch" },
     }),
   },
+  "rename-project": { name: "rename", help: "Rename the project", args: schema(["name"], { name: { type: "string" } }) },
+  "remove-project": { name: "remove", help: "Remove the project from layer8, archiving its live tasks; the repository, branches and artifacts stay" },
   done: { name: "done", help: "Mark the task done; its worktree stays" },
+  "refresh-pr": { name: "refresh-pr", help: "Find the branch's pull request on GitHub and read its state, checks and review threads now" },
   "set-stages": {
     name: "set-stages",
     help: "Set the ordered list of task statuses; omit stages to restore the default",
@@ -82,6 +86,35 @@ const workflows: Record<string, { name: string; skill: string; model?: string; f
   ],
 };
 
+const mockPR = (number: number, p: Record<string, unknown>) => ({
+  number,
+  url: `https://github.com/acme/api-gateway/pull/${number}`,
+  state: "open",
+  draft: false,
+  base: "main",
+  mergeable: "mergeable",
+  reviewDecision: "review_required",
+  checksState: "success",
+  checks: [],
+  unresolvedThreads: 0,
+  threads: [],
+  ...p,
+});
+
+/** The pull request of each demo task, keyed by slug. */
+const mockPRs: Record<string, ReturnType<typeof mockPR>> = {
+  "eng-482--pr1-store": mockPR(41, { state: "merged", reviewDecision: "approved", checks: [{ name: "test", state: "success", url: "" }] }),
+  "eng-482--pr2-middleware": mockPR(42, {
+    base: "eng-482-pr1-store",
+    checksState: "failure",
+    checks: [
+      { name: "test", state: "failure", url: "", logTail: "--- FAIL: TestLimit (0.01s)\n    ratelimit_test.go:31: got 200, want 429" },
+      { name: "lint", state: "success", url: "" },
+    ],
+  }),
+  "eng-482--pr3-docs": mockPR(43, { draft: true, base: "eng-482-pr2-middleware", checksState: "pending", checks: [{ name: "test", state: "pending", url: "" }] }),
+};
+
 interface Run {
   workflow: string;
   autopilot: boolean;
@@ -106,7 +139,7 @@ const setStage = (stages: string[]): Action => ({
 });
 
 const taskActions: Record<string, string[]> = {
-  active: ["create-subtask", "done", "archive", "open", "rename", "set-stage"],
+  active: ["create-subtask", "done", "archive", "open", "rename", "set-stage", "refresh-pr"],
   done: ["reopen", "archive", "open", "rename", "set-stage"],
   archived: ["reopen"],
 };
@@ -157,11 +190,11 @@ const randomSlug = (title: string) => {
 const addrOf = (slug: string): Addr => `task:${slug.replaceAll("--", "/")}`;
 const slugOf = (addr: Addr) => addr.slice("task:".length).replaceAll("/", "--");
 const rootOf = (slug: string) => slug.split("--")[0];
-const parentOf = (t: Task): Addr =>
-  t.slug.includes("--") ? addrOf(t.slug.slice(0, t.slug.lastIndexOf("--"))) : `project:${t.project}`;
+const projectOf = (t: Task): Addr => (t.project ? `project:${t.project}` : "app");
+const parentOf = (t: Task): Addr => (t.slug.includes("--") ? addrOf(t.slug.slice(0, t.slug.lastIndexOf("--"))) : projectOf(t));
 
-/** Returns an in-memory Client serving the app, project, task and artifact kinds the way layer8d does, after applying seed. */
-export function mockClient(seed: Op[] = []): Client {
+/** Returns an in-memory Client serving the app, project, task and artifact kinds the way layer8d does, after applying seed; ui adds fields to ui:settings, delay slows every call. */
+export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {}, { delay = 0 } = {}): Client {
   const projects = new Map<string, string>();
   const tasks = new Map<string, Task>();
   const artifacts = new Map<string, { content: string; modified: string }>();
@@ -210,6 +243,7 @@ export function mockClient(seed: Op[] = []): Client {
       const children = [
         ...[...projects.keys()].sort().map((name) => ({ addr: `project:${name}`, kind: "project", title: name })),
         ...Object.keys(workflows).map((name) => ({ addr: `workflow:${name}`, kind: "workflow", title: name })),
+        ...taskList((t) => !t.project && !t.slug.includes("--")),
       ];
       return { addr, kind: "app", title: "layer8", fields: { version: "mock" }, children, actions: [actions["add-project"]] };
     }
@@ -221,11 +255,11 @@ export function mockClient(seed: Op[] = []): Client {
         title: path,
         fields: { path: projects.get(path), defaultBranch: "main" },
         children,
-        actions: [actions["create-task"]],
+        actions: [actions["create-task"], actions["rename-project"], actions["remove-project"]],
       };
     }
     if (kind === "workflow" && workflows[path]) return { addr, kind, title: path, fields: { steps: workflows[path] }, children: [], actions: [] };
-    if (addr === "ui:settings") return { addr, kind: "ui", title: "settings", fields: { stages }, children: [], actions: [actions["set-stages"]] };
+    if (addr === "ui:settings") return { addr, kind: "ui", title: "settings", fields: { ...ui, stages }, children: [], actions: [actions["set-stages"]] };
     if (addr === "usage") return { addr, kind: "usage", title: "usage", fields: mockUsage(), children: [], actions: [] };
     const session = kind === "session" ? sessions.get(addr) : undefined;
     if (session) return session;
@@ -246,14 +280,19 @@ export function mockClient(seed: Op[] = []): Client {
           worktree: `/mock/worktrees/${t.project}/${t.slug}`,
           artifacts: `/mock/tasks/${root}`,
           artifactFiles: artifactList(root),
-          project: `project:${t.project}`,
+          project: projectOf(t),
           parent: parentOf(t),
           createdBy: "user",
+          pr: mockPRs[t.slug] ?? null,
+          prs: [...tasks.values()]
+            .filter((s) => s.slug.startsWith(t.slug + "--") && mockPRs[s.slug])
+            .sort((a, b) => a.slug.localeCompare(b.slug))
+            .map((s) => ({ addr: addrOf(s.slug), title: s.title, pr: mockPRs[s.slug] })),
           ...(r && { workflow: workflowField(addr, r, subs) }),
         },
         children: [...subs, ...sessions.children(addr), ...(t.slug === root ? artifactList(root) : [])],
         actions: [
-          ...taskActions[t.status].map((a) => (a === "set-stage" ? setStage(stages) : actions[a])),
+          ...taskActions[t.status].filter((a) => t.project || a !== "reopen").map((a) => (a === "set-stage" ? setStage(stages) : actions[a])),
           ...(t.status === "active" ? [startSession, ...(r ? runActions[r.status] : ["run-workflow"]).map((a) => actions[a])] : []),
         ],
       };
@@ -288,7 +327,26 @@ export function mockClient(seed: Op[] = []): Client {
     return { ok: true, addr: addrOf(t.slug), message: `created ${addrOf(t.slug)} on branch ${t.branch} from ${t.base}` };
   }
 
+  function applyProject(n: Node, action: string, args: Record<string, any>): Result {
+    const name = n.title;
+    const owned = [...tasks.values()].filter((t) => t.project === name);
+    if (action === "remove") {
+      owned.forEach((t) => ((t.status = "archived"), (t.project = "")));
+      projects.delete(name);
+      return { ok: true, addr: "app", message: `removed project ${name}` };
+    }
+    const next = String(args.name ?? "");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(next))
+      return { ok: false, addr: n.addr, message: `invalid project name "${next}": use letters, digits, '.', '_' and '-'` };
+    if (projects.has(next)) return { ok: false, addr: n.addr, message: `project "${next}" already exists` };
+    projects.set(next, projects.get(name)!);
+    projects.delete(name);
+    owned.forEach((t) => (t.project = next));
+    return { ok: true, addr: `project:${next}`, message: `renamed ${name} to ${next}` };
+  }
+
   function apply(n: Node, action: string, args: Record<string, any>): Result {
+    if (n.kind === "project" && (action === "rename" || action === "remove")) return applyProject(n, action, args);
     const ok = (message: string, addr = n.addr) => ({ ok: true, addr, message });
     const t = tasks.get(slugOf(n.addr));
     switch (action) {
@@ -359,6 +417,8 @@ export function mockClient(seed: Op[] = []): Client {
         stages = next;
         return ok("task statuses saved");
       }
+      case "refresh-pr":
+        return mockPRs[t!.slug] ? ok(`refreshed PR #${mockPRs[t!.slug].number}`) : ok(`no pull request from ${t!.branch}`);
       case "open":
         return ok(`opened ${n.fields!.worktree} in ${args.target}`);
       case "write":
@@ -441,14 +501,20 @@ export function mockClient(seed: Op[] = []): Client {
   return {
     mode: "mock",
     label: "mock",
-    getNode: async (addr, depth = 1) => ({ ...get(addr), children: summaries(addr, depth) }),
+    getNode: async (addr, depth = 1) => {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      return { ...get(addr), children: summaries(addr, depth) };
+    },
     getJSON: async <T>(path: string) => {
       if (path.startsWith("/api/files?")) return { files: Object.keys(demoFiles).sort(), truncated: false } as T;
       const body = sessions.json(path);
       if (body === undefined) throw new Error(`${path.split("?")[0]} needs a running layer8d`);
       return body as T;
     },
-    doOps: async (ops) => ops.map(run),
+    doOps: async (ops) => {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      return ops.map(run);
+    },
     raw: async (path) => raw(path),
     subscribe(listener) {
       listeners.add(listener);

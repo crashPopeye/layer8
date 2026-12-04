@@ -4,8 +4,10 @@ import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { ShortcutPills } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { newSession, openSession, openTask } from "@/dock/Dock";
 import { arm, useArmed, type Armed } from "@/lib/armed";
+import { usePending } from "@/lib/pending";
 import { useClient, useNode } from "@/lib/react";
 import { openUrl } from "@/lib/tauri";
 import type { Addr } from "@/lib/types";
@@ -18,10 +20,11 @@ import { WorkflowMenu } from "./workflow-menu";
 
 export const dots: Record<string, string> = {
   active: "bg-primary",
-  running: "bg-primary shadow-[0_0_0_3px] shadow-primary/20",
+  running: "bg-primary dot-running",
+  unread: "dot-unread",
   waiting: "bg-wait",
   queued: "border border-wait bg-transparent",
-  starting: "bg-primary",
+  starting: "bg-primary dot-running",
   idle: "bg-muted-foreground",
   failed: "bg-bad",
   done: "bg-ok",
@@ -101,13 +104,25 @@ function FanoutTasks({ tasks, subtasks }: { tasks: FanoutTask[]; subtasks: TreeI
 }
 
 /** An input holding the task's title: Enter renames it when changed, Escape or blur cancels. */
-export function TitleInput({ title, onRename, onClose, className }: { title: string; onRename: (title: string) => void; onClose: () => void; className?: string }) {
+export function TitleInput({
+  title,
+  onRename,
+  onClose,
+  className,
+  label = "Task title",
+}: {
+  title: string;
+  onRename: (title: string) => void;
+  onClose: () => void;
+  className?: string;
+  label?: string;
+}) {
   const [draft, setDraft] = useState(title);
   return (
     <Input
       autoFocus
       onFocus={(e) => e.target.select()}
-      aria-label="Task title"
+      aria-label={label}
       className={cn("h-6 min-w-0 flex-1 px-1.5 font-medium", className)}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
@@ -160,6 +175,7 @@ export function TaskCard({ item }: { item: TreeItem }) {
   const task = item.addr;
   const { node } = useNode(task, 0);
   const armed = useArmed(task);
+  const pending = usePending(task);
   const stages = useStages();
   const [error, setError] = useState<string | null>(null);
 
@@ -212,15 +228,15 @@ export function TaskCard({ item }: { item: TreeItem }) {
               <span className="flex-1 truncate">
                 ⟳ {wf.name} <span className="text-[11px] text-muted-foreground">{wf.status}</span>
               </span>
-              {can("set-autopilot") && <AutopilotSwitch on={wf.autopilot} onToggle={() => run("set-autopilot", { autopilot: !wf.autopilot })} />}
+              {can("set-autopilot") && <AutopilotSwitch on={wf.autopilot} disabled={!!pending} onToggle={() => run("set-autopilot", { autopilot: !wf.autopilot })} />}
               {can("next-step") && (
-                <Button size="xs" onClick={() => run("next-step")}>
-                  Next ▸
+                <Button size="xs" disabled={!!pending} onClick={() => run("next-step")}>
+                  {pending === "next-step" ? <Spinner className="text-current" /> : "Next ▸"}
                 </Button>
               )}
               {can("stop-workflow") && (
-                <Button variant="ghost" size="icon-xs" title="Stop the workflow" onClick={() => run("stop-workflow")}>
-                  <Square />
+                <Button variant="ghost" size="icon-xs" title="Stop the workflow" disabled={!!pending} onClick={() => run("stop-workflow")}>
+                  {pending === "stop-workflow" ? <Spinner /> : <Square />}
                 </Button>
               )}
             </div>

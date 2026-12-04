@@ -9,6 +9,7 @@ export interface UpdateState {
   update?: Update;
   open?: boolean;
   installing?: boolean;
+  checking?: boolean;
   message?: string;
 }
 
@@ -40,13 +41,14 @@ export async function checkForUpdate(manual = false) {
     return;
   }
   if (state.installing) return;
+  if (manual) set({ update: state.update, checking: true });
   try {
     const info = await daemonInfo();
     const update = await check({ headers: info ? { Authorization: `Bearer ${info.token}` } : {} });
     if (update) set({ update, open: manual || state.open });
     else if (manual) set({ message: "layer8 is up to date." });
   } catch (e) {
-    if (manual) set({ ...state, message: `Checking for updates failed: ${e}` });
+    if (manual) set({ update: state.update, message: `Checking for updates failed: ${e}` });
   }
 }
 

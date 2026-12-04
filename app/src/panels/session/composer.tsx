@@ -3,6 +3,7 @@ import { ArrowUp, AtSign, ChevronDown, ImagePlus, Paperclip, Square, X, Zap } fr
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -101,7 +102,8 @@ export function Composer({
   const [files, setFiles] = useState<string[]>([]);
   const defaults = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.defaults;
   const [edits, setEdits] = useState<Partial<Settings>>({});
-  const draft: Settings = { harness: "claude", model: "", effort: "", permissionMode: "", ...defaults, ...edits };
+  const { harness = "claude", model = "", effort = "", permissionMode = "" } = defaults ?? {};
+  const draft: Settings = { harness, model, effort, permissionMode, ...edits };
   const [fresh, setFresh] = useState(false);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [worktree, setWorktree] = useState<string[] | null>(null);
@@ -458,7 +460,7 @@ export function Composer({
             title={target ? "Send (⏎)" : create ? "Start task (⏎)" : "Start session (⏎)"}
             onClick={() => send()}
           >
-            <ArrowUp className="size-4" />
+            {busy ? <Spinner className="size-4 text-current" /> : <ArrowUp className="size-4" />}
           </Button>
         </span>
       </div>

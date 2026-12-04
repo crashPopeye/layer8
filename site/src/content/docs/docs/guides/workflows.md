@@ -3,7 +3,7 @@ title: Workflows & skills
 description: The built-in workflows and skills, autopilot, and writing your own workflow.
 ---
 
-A **skill** is a set of instructions an agent follows for one kind of job: research the code, write a plan, implement it, open the PR. A **workflow** chains skills: each step starts a fresh session on the task with one skill, and the next step starts when the previous one calls `advance`. layer8 ships 4 workflows and 13 skills, and you can write your own workflows in YAML.
+A **skill** is a set of instructions an agent follows for one kind of job: research the code, write a plan, implement it, open the PR. A **workflow** chains skills: each step starts a fresh session on the task with one skill, and the next step starts when the previous one calls `advance`. layer8 ships 4 workflows and 14 skills, and you can write your own workflows in YAML.
 
 ## Built-in workflows
 
@@ -42,7 +42,8 @@ Skills are named `layer8:<skill>`. They come with the app, are reinstalled into 
 | `fix-ci` | Make the pull request's checks pass: read the failing jobs, reproduce locally, fix, push, repeat |
 | `address-comments` | Work through the unresolved review comments on the pull request: change the code where the reviewer is right, answer where they aren't, then push and reply |
 | `review-comments` | Address the comments you left in layer8 on artifacts and diff lines, then mark each one resolved |
-| `make-panel` | Build a custom panel from a plain-language request ("a panel listing my open PRs across projects") as a JS plugin in `~/.layer8/plugins` |
+| `make-panel` | Build a custom panel from a plain-language request ("a panel listing my open PRs across projects"): it first asks what the panel shows and may do, badges, third-party sign-in, dock area and refresh, then writes a JS plugin in `~/.layer8/plugins` |
+| `setup` | Interview the user and tailor layer8 to how they work: a workflow for the project, session defaults, task statuses, sound and a task link. Started by Welcome |
 | `layer8` | How to read and drive layer8 from a session: find the task, its artifacts, create sub-tasks, start sessions, open panels |
 
 ## Autopilot or step by step

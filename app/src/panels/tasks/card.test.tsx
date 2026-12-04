@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { arm, getArmed } from "@/lib/armed";
 import { getFocus, setFocus } from "@/lib/focus";
 import { mockClient } from "@/lib/mock";
+import { tracked } from "@/lib/pending";
 import { ClientProvider } from "@/lib/react";
 import type { Op } from "@/lib/types";
 import { TaskCard } from "./card";
@@ -20,7 +21,7 @@ async function show(seed: Op[] = [], children: TreeItem[] = [], item: Partial<Tr
   const doOps = vi.spyOn(client, "doOps");
   act(() => setFocus(T));
   render(
-    <ClientProvider client={client}>
+    <ClientProvider client={tracked(client)}>
       <TaskCard item={{ addr: T, kind: "task", title: "Fix login", status: "active", children, sessions, ...item }} />
     </ClientProvider>,
   );
@@ -61,6 +62,21 @@ it("sends set-autopilot, next-step and stop-workflow from the run's row", async 
   await waitFor(() => expect(sent()).toContainEqual(["next-step", undefined]));
   fireEvent.click(await screen.findByTitle("Stop the workflow"));
   await waitFor(() => expect(sent()).toContainEqual(["stop-workflow", undefined]));
+});
+
+it("disables Next ▸ while next-step runs, so it cannot be pressed twice", async () => {
+  const { doOps } = await show([
+    { target: T, action: "run-workflow", args: { workflow: "feature" } },
+    { target: T, action: "advance" },
+  ]);
+  let finish!: () => void;
+  doOps.mockImplementationOnce(() => new Promise((res) => (finish = () => res([{ ok: true, addr: T }]))));
+  const next = await screen.findByRole("button", { name: "Next ▸" });
+  fireEvent.click(next);
+  await waitFor(() => expect(next.hasAttribute("disabled")).toBe(true));
+  expect(screen.getByRole("status", { name: "Working" })).toBeTruthy();
+  await act(async () => finish());
+  await waitFor(() => expect(screen.getByRole("button", { name: "Next ▸" }).hasAttribute("disabled")).toBe(false));
 });
 
 it("opens a done step's session, leaving the task's other sessions to the tree", async () => {
