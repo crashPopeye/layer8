@@ -125,6 +125,30 @@ var migrations = []string{
 	`ALTER TABLE tasks ADD COLUMN shortcuts TEXT NOT NULL DEFAULT '[]';
 	ALTER TABLE sessions ADD COLUMN shortcuts TEXT NOT NULL DEFAULT '[]';`,
 	`ALTER TABLE tasks ADD COLUMN stage TEXT NOT NULL DEFAULT '';`,
+	`CREATE TABLE tasks_new (
+		id INTEGER PRIMARY KEY,
+		slug TEXT NOT NULL UNIQUE,
+		parent_id INTEGER REFERENCES tasks(id),
+		root_id INTEGER REFERENCES tasks(id),
+		project_id INTEGER REFERENCES projects(id),
+		title TEXT NOT NULL,
+		branch TEXT NOT NULL,
+		base_ref TEXT NOT NULL,
+		worktree TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'done', 'archived')),
+		link TEXT,
+		pr TEXT,
+		created_by TEXT NOT NULL,
+		created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+		shortcuts TEXT NOT NULL DEFAULT '[]',
+		stage TEXT NOT NULL DEFAULT ''
+	);
+	INSERT INTO tasks_new (id, slug, parent_id, root_id, project_id, title, branch, base_ref, worktree, status, link, pr, created_by, created_at, shortcuts, stage)
+		SELECT id, slug, parent_id, root_id, project_id, title, branch, base_ref, worktree, status, link, pr, created_by, created_at, shortcuts, stage FROM tasks;
+	DROP TABLE tasks;
+	ALTER TABLE tasks_new RENAME TO tasks;
+	CREATE INDEX tasks_project ON tasks (project_id);
+	CREATE INDEX tasks_parent ON tasks (parent_id);`,
 }
 
 // Open opens the database at path and applies pending migrations.
@@ -173,6 +197,10 @@ func migrate(db *sql.DB) error {
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		return err
 	}
+	if _, err := db.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer db.Exec(`PRAGMA foreign_keys = ON`)
 	for i := version; i < len(migrations); i++ {
 		tx, err := db.Begin()
 		if err != nil {

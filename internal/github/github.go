@@ -205,8 +205,8 @@ func (s *Service) Poll(ctx context.Context, every time.Duration) {
 
 // RefreshAll links and refreshes the pull request of every active task, and of every task whose pull request is still open.
 func (s *Service) RefreshAll(ctx context.Context) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.slug FROM tasks t JOIN projects p ON p.id = t.project_id
-		WHERE (t.status = 'active' AND p.name != ?) OR json_extract(t.pr, '$.state') = 'open'`, projects.Quick)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.slug FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
+		WHERE (t.status = 'active' AND coalesce(p.name, '') != ?) OR json_extract(t.pr, '$.state') = 'open'`, projects.Quick)
 	if err != nil {
 		slog.Warn("listing tasks for pull requests failed", "err", err)
 		return

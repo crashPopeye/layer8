@@ -10,7 +10,7 @@ it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", 
     { target: "task:eng-482/pr2-middleware/fixups", action: "create-subtask", args: { name: "deeper" } },
   ]);
   const get = vi.fn(client.getNode);
-  const tree = await loadTree(get);
+  const { tree } = await loadTree(get);
 
   const titles = (items: typeof tree): unknown[] =>
     items.map((i) => (i.children.length ? [i.title, titles(i.children)] : i.title));
@@ -36,7 +36,7 @@ it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", 
 
 it("flattens to rows, honouring collapsed nodes and hiding archived tasks", async () => {
   const client = mockClient([...demoSeed, { target: "task:eng-470", action: "archive" }]);
-  const tree = await loadTree(client.getNode);
+  const { tree } = await loadTree(client.getNode);
   const show = (r: Row[]) => r.filter((x) => x.kind === "item").map(({ item, depth }) => `${"  ".repeat(depth)}${item.title}`);
 
   expect(show(rows(tree, new Set(["task:eng-482"])))).toEqual([
@@ -116,7 +116,7 @@ it("lists only projects among the app's children", async () => {
       { addr: "workflow:feature", kind: "workflow", title: "feature" },
     ],
   };
-  const tree = await loadTree(async () => app);
+  const { tree } = await loadTree(async () => app);
   expect(tree.map((i) => i.addr)).toEqual(["project:api"]);
 });
 
@@ -138,8 +138,8 @@ it("lists quick tasks first as Quick sessions, and hides the scratch project whi
   const app = (...children: Summary[]) => async (): Promise<Node> => ({ addr: "app", kind: "app", title: "layer8", children, actions: [] });
 
   const titles = (tree: TreeItem[]) => tree.map((i) => i.title);
-  expect(titles(await loadTree(app(project("api", ["a"]), project("quick", ["q"]))))).toEqual(["Quick sessions", "api"]);
-  expect(titles(await loadTree(app(project("api", ["a"]), project("quick", []))))).toEqual(["api"]);
+  expect(titles((await loadTree(app(project("api", ["a"]), project("quick", ["q"])))).tree)).toEqual(["Quick sessions", "api"]);
+  expect(titles((await loadTree(app(project("api", ["a"]), project("quick", [])))).tree)).toEqual(["api"]);
 });
 
 it("offers a task's off-list status first, marked, then the user's list", () => {

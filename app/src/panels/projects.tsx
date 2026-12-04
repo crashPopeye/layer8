@@ -6,7 +6,7 @@ import { useClient, useNode } from "@/lib/react";
 import type { Op } from "@/lib/types";
 import { toast } from "@/shell/Toasts";
 import { TitleInput } from "./tasks/card";
-import { quickProject, type TreeItem } from "./tasks/tree";
+import { quickProject, walk, type TreeItem } from "./tasks/tree";
 import { useTree } from "./tasks/use-tree";
 
 function useRun() {
@@ -18,6 +18,24 @@ function ProjectRow({ item }: { item: TreeItem }) {
   const run = useRun();
   const path = useNode(item.addr, 0).node?.fields?.path as string | undefined;
   const [renaming, setRenaming] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const live = walk(item.children).filter((t) => t.status !== "archived").length;
+  if (removing)
+    return (
+      <div className="flex items-center gap-1.5 rounded-md bg-muted px-1.5 py-1">
+        <span className="truncate">
+          Remove {item.title}?{live > 0 && ` Its ${live} live task${live === 1 ? "" : "s"} will be archived.`}
+        </span>
+        <span className="ml-auto flex shrink-0 gap-1">
+          <Button variant="ghost" size="xs" onClick={() => setRemoving(false)}>
+            Cancel
+          </Button>
+          <Button variant="destructive" size="xs" onClick={() => run({ target: item.addr, action: "remove" }).finally(() => setRemoving(false))}>
+            Remove
+          </Button>
+        </span>
+      </div>
+    );
   return (
     <div className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted">
       <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />
@@ -39,7 +57,7 @@ function ProjectRow({ item }: { item: TreeItem }) {
         <Button variant="ghost" size="xs" onClick={() => setRenaming(true)}>
           Rename
         </Button>
-        <Button variant="ghost" size="xs" onClick={() => run({ target: item.addr, action: "remove" })}>
+        <Button variant="ghost" size="xs" onClick={() => setRemoving(true)}>
           Remove
         </Button>
       </span>
@@ -47,7 +65,7 @@ function ProjectRow({ item }: { item: TreeItem }) {
   );
 }
 
-/** Every project with its folder, to add, rename or remove; a project with tasks cannot be removed. */
+/** Every project with its folder, to add, rename or remove; removing one archives its live tasks after a confirmation. */
 export function ProjectsPanel() {
   const client = useClient();
   const { tree, error } = useTree();

@@ -29,7 +29,7 @@ const actions: Record<string, Action> = {
     }),
   },
   "rename-project": { name: "rename", help: "Rename the project", args: schema(["name"], { name: { type: "string" } }) },
-  "remove-project": { name: "remove", help: "Remove the project from layer8; the repository stays on disk" },
+  "remove-project": { name: "remove", help: "Remove the project from layer8, archiving its live tasks; the repository, branches and artifacts stay" },
   done: { name: "done", help: "Mark the task done; its worktree stays" },
   "refresh-pr": { name: "refresh-pr", help: "Find the branch's pull request on GitHub and read its state, checks and review threads now" },
   "set-stages": {
@@ -189,8 +189,8 @@ const randomSlug = (title: string) => {
 const addrOf = (slug: string): Addr => `task:${slug.replaceAll("--", "/")}`;
 const slugOf = (addr: Addr) => addr.slice("task:".length).replaceAll("/", "--");
 const rootOf = (slug: string) => slug.split("--")[0];
-const parentOf = (t: Task): Addr =>
-  t.slug.includes("--") ? addrOf(t.slug.slice(0, t.slug.lastIndexOf("--"))) : `project:${t.project}`;
+const projectOf = (t: Task): Addr => (t.project ? `project:${t.project}` : "app");
+const parentOf = (t: Task): Addr => (t.slug.includes("--") ? addrOf(t.slug.slice(0, t.slug.lastIndexOf("--"))) : projectOf(t));
 
 /** Returns an in-memory Client serving the app, project, task and artifact kinds the way layer8d does, after applying seed. */
 export function mockClient(seed: Op[] = []): Client {
@@ -242,6 +242,7 @@ export function mockClient(seed: Op[] = []): Client {
       const children = [
         ...[...projects.keys()].sort().map((name) => ({ addr: `project:${name}`, kind: "project", title: name })),
         ...Object.keys(workflows).map((name) => ({ addr: `workflow:${name}`, kind: "workflow", title: name })),
+        ...taskList((t) => !t.project && !t.slug.includes("--")),
       ];
       return { addr, kind: "app", title: "layer8", fields: { version: "mock" }, children, actions: [actions["add-project"]] };
     }
@@ -278,7 +279,7 @@ export function mockClient(seed: Op[] = []): Client {
           worktree: `/mock/worktrees/${t.project}/${t.slug}`,
           artifacts: `/mock/tasks/${root}`,
           artifactFiles: artifactList(root),
-          project: `project:${t.project}`,
+          project: projectOf(t),
           parent: parentOf(t),
           createdBy: "user",
           pr: mockPRs[t.slug] ?? null,
@@ -290,7 +291,7 @@ export function mockClient(seed: Op[] = []): Client {
         },
         children: [...subs, ...sessions.children(addr), ...(t.slug === root ? artifactList(root) : [])],
         actions: [
-          ...taskActions[t.status].map((a) => (a === "set-stage" ? setStage(stages) : actions[a])),
+          ...taskActions[t.status].filter((a) => t.project || a !== "reopen").map((a) => (a === "set-stage" ? setStage(stages) : actions[a])),
           ...(t.status === "active" ? [startSession, ...(r ? runActions[r.status] : ["run-workflow"]).map((a) => actions[a])] : []),
         ],
       };
@@ -329,7 +330,7 @@ export function mockClient(seed: Op[] = []): Client {
     const name = n.title;
     const owned = [...tasks.values()].filter((t) => t.project === name);
     if (action === "remove") {
-      if (owned.length > 0) return { ok: false, addr: n.addr, message: `project ${name} still has ${owned.length} tasks` };
+      owned.forEach((t) => ((t.status = "archived"), (t.project = "")));
       projects.delete(name);
       return { ok: true, addr: "app", message: `removed project ${name}` };
     }
