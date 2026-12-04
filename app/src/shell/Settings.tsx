@@ -19,16 +19,19 @@ import { PluginSources } from "./PluginSources";
 import { StatusBarSettings } from "./statusbar/StatusBarSettings";
 import { toast } from "./Toasts";
 
-let open = false;
+const sections = ["Appearance", "Defaults", "Keyboard shortcuts", "Task shortcuts", "Task statuses", "Sound", "Status bar", "Plugins", "Connections"] as const;
+
+/** A section of the settings dialog. */
+export type SettingsSection = (typeof sections)[number];
+
+let state: { open: boolean; section: SettingsSection } = { open: false, section: "Appearance" };
 const subscribers = new Set<() => void>();
 
-/** Opens or closes the settings dialog. */
-export function setSettingsOpen(next: boolean) {
-  open = next;
+/** Opens or closes the settings dialog, on section when one is given. */
+export function setSettingsOpen(next: boolean, section: SettingsSection = state.section) {
+  state = { open: next, section };
   subscribers.forEach((s) => s());
 }
-
-const sections = ["Appearance", "Defaults", "Keyboard shortcuts", "Task shortcuts", "Task statuses", "Sound", "Status bar", "Plugins", "Connections"] as const;
 
 function useRun() {
   const client = useClient();
@@ -150,16 +153,16 @@ function Shortcuts() {
 
 /** The settings dialog: appearance, defaults for new sessions, keyboard shortcuts, task shortcuts, task statuses, the sound, the status bar, plugin sources and connections. */
 export function SettingsDialog() {
-  const isOpen = useSyncExternalStore(
+  const { open, section } = useSyncExternalStore(
     (s) => {
       subscribers.add(s);
       return () => subscribers.delete(s);
     },
-    () => open,
+    () => state,
   );
-  const [section, setSection] = useState<(typeof sections)[number]>("Appearance");
+  const setSection = (s: SettingsSection) => setSettingsOpen(true, s);
   return (
-    <Dialog open={isOpen} onOpenChange={setSettingsOpen}>
+    <Dialog open={open} onOpenChange={(next) => setSettingsOpen(next)}>
       <DialogContent className="h-[70vh] max-w-3xl grid-cols-[150px_minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] p-0">
         <DialogTitle className="col-span-2 border-b px-5 py-3 text-[14px] font-medium">Settings</DialogTitle>
         <DialogDescription className="sr-only">Appearance, defaults for new sessions, keyboard shortcuts, task shortcuts, task statuses, the sound, the status bar, plugin sources and connections.</DialogDescription>

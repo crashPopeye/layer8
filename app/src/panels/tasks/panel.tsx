@@ -11,7 +11,6 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { newDraft, openPanel, show } from "@/dock/Dock";
-import { addProject } from "@/lib/add-project";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useClient } from "@/lib/react";
 import { runAction, useArchiving } from "@/lib/run-action";
@@ -20,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/shell/Toasts";
 import { type Badge, useBadges } from "./badges";
 import { dots, TaskCard, TitleInput } from "./card";
+import { SidebarMenu } from "./menu";
 import { StageChip, StageSubmenu, useStages } from "./stage";
 import { collapsedSet, counts, liveStatus, menuActions, quickProject, rows, stageEnum, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
@@ -224,12 +224,10 @@ function readToggled(): Record<Addr, boolean> {
   }
 }
 
-/** Projects, tasks, sub-tasks and sessions with their status and counts; click to open, right-click for every action the node offers. */
+/** The sidebar: the menu on top, the scrolling tree of projects, tasks, sub-tasks and sessions, and the focused task's card pinned below. */
 export function TasksPanel() {
-  const client = useClient();
   const { tree, error } = useTree();
   const [toggled, setToggled] = useState(readToggled);
-  const [message, setMessage] = useState<string | null>(null);
 
   const collapsed = collapsedSet(tree, toggled);
   const toggle = (addr: Addr) => {
@@ -238,43 +236,37 @@ export function TasksPanel() {
     setToggled(next);
   };
 
-  async function add() {
-    const result = await addProject(client);
-    if (result) setMessage(result.ok ? null : (result.message ?? "add-project failed"));
-  }
-
   return (
-    <div className="flex h-full flex-col overflow-auto p-2" role="tree">
-      <div className="flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
-        <span className="flex-1">Projects</span>
-        <Button variant="ghost" size="icon-xs" title="Archived tasks" onClick={() => openPanel("archived")}>
-          <Archive />
-        </Button>
-        <Button variant="ghost" size="icon-xs" title="Quick session, outside any project" onClick={() => newDraft(quickProject)}>
-          <Zap />
-        </Button>
-        <Button variant="ghost" size="icon-xs" title="Add project" onClick={add}>
-          <Plus />
-        </Button>
+    <div className="flex h-full flex-col">
+      <SidebarMenu />
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto p-2" role="tree">
+        <div className="flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
+          <span className="flex-1">Tasks</span>
+          <Button variant="ghost" size="icon-xs" title="Archived tasks" onClick={() => openPanel("archived")}>
+            <Archive />
+          </Button>
+          <Button variant="ghost" size="icon-xs" title="Quick session, outside any project" onClick={() => newDraft(quickProject)}>
+            <Zap />
+          </Button>
+        </div>
+        {error && <p className="px-2 text-bad">{error.message}</p>}
+        {rows(tree, collapsed).map((r) =>
+          r.kind === "session" ? (
+            <SessionRow key={r.session.addr} session={r.session} task={r.task} depth={r.depth} />
+          ) : (
+            <TreeRow key={r.item.addr} item={r.item} depth={r.depth} open={!collapsed.has(r.item.addr)} onToggle={() => toggle(r.item.addr)} />
+          ),
+        )}
+        {tree.length === 0 && !error && (
+          <p className="px-2 text-muted-foreground">
+            No projects yet. Add a git repository from Projects, or{" "}
+            <button type="button" className="underline hover:text-foreground" onClick={() => openPanel("welcome")}>
+              open Welcome
+            </button>
+            .
+          </p>
+        )}
       </div>
-      {error && <p className="px-2 text-bad">{error.message}</p>}
-      {message && <p className="px-2 text-bad">{message}</p>}
-      {rows(tree, collapsed).map((r) =>
-        r.kind === "session" ? (
-          <SessionRow key={r.session.addr} session={r.session} task={r.task} depth={r.depth} />
-        ) : (
-          <TreeRow key={r.item.addr} item={r.item} depth={r.depth} open={!collapsed.has(r.item.addr)} onToggle={() => toggle(r.item.addr)} />
-        ),
-      )}
-      {tree.length === 0 && !error && (
-        <p className="px-2 text-muted-foreground">
-          No projects yet. Add a git repository with +, or{" "}
-          <button type="button" className="underline hover:text-foreground" onClick={() => openPanel("welcome")}>
-            open Welcome
-          </button>
-          .
-        </p>
-      )}
       <FocusedTask tree={tree} />
     </div>
   );
@@ -286,7 +278,7 @@ function FocusedTask({ tree }: { tree: TreeItem[] }) {
   const item = task ? walk(tree).find((i) => i.addr === task) : undefined;
   if (!item) return null;
   return (
-    <div className="mt-auto border-t pt-2">
+    <div className="max-h-[50%] shrink-0 overflow-auto border-t p-2">
       <TaskCard key={item.addr} item={item} />
     </div>
   );

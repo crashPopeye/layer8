@@ -34,6 +34,12 @@ Reply on each thread with `gh`: what changed (with the commit), or why not. Reso
 
 ## 5. Finish
 
+When the PR is merged, set the stage to `Done` (skip it when `set-stage` is not listed on `here` or does not offer that stage):
+
+```json
+{"ops":[{"target":"here","action":"set-stage","args":{"stage":"Done"}}]}
+```
+
 Give the user the triage table. Then, if `advance` is listed on `here`:
 
 ```json

@@ -101,13 +101,25 @@ function FanoutTasks({ tasks, subtasks }: { tasks: FanoutTask[]; subtasks: TreeI
 }
 
 /** An input holding the task's title: Enter renames it when changed, Escape or blur cancels. */
-export function TitleInput({ title, onRename, onClose, className }: { title: string; onRename: (title: string) => void; onClose: () => void; className?: string }) {
+export function TitleInput({
+  title,
+  onRename,
+  onClose,
+  className,
+  label = "Task title",
+}: {
+  title: string;
+  onRename: (title: string) => void;
+  onClose: () => void;
+  className?: string;
+  label?: string;
+}) {
   const [draft, setDraft] = useState(title);
   return (
     <Input
       autoFocus
       onFocus={(e) => e.target.select()}
-      aria-label="Task title"
+      aria-label={label}
       className={cn("h-6 min-w-0 flex-1 px-1.5 font-medium", className)}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
