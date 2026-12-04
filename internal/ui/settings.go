@@ -26,6 +26,7 @@ type Settings struct {
 	StatusBar *StatusBar           `json:"statusBar,omitempty"`
 	Shortcuts *[]Shortcut          `json:"shortcuts,omitempty"`
 	Stages    *[]string            `json:"stages,omitempty"`
+	Sound     *Sound               `json:"sound,omitempty"`
 	Sources   []string             `json:"sources,omitempty"`
 	Installed map[string]Installed `json:"installed,omitempty"`
 }
@@ -52,6 +53,21 @@ func (st Settings) shortcuts() []Shortcut {
 }
 
 // DefaultStages are the task statuses used until the user sets their own.
+// Sound is the noise played when a session finishes its turn and waits for the user.
+type Sound struct {
+	On   bool   `json:"on"`
+	Name string `json:"name"`
+}
+
+var DefaultSound = Sound{On: true, Name: "chime"}
+
+func (st Settings) sound() Sound {
+	if st.Sound == nil {
+		return DefaultSound
+	}
+	return *st.Sound
+}
+
 var DefaultStages = []string{"Todo", "In progress", "In review", "Done"}
 
 func (st Settings) stages() []string {
@@ -82,6 +98,8 @@ func (s *Service) settingsActions() []tree.Action {
 				"panel":{"type":"string","description":"Dock panel id, such as pr"}}}}}}`)},
 		{Name: "set-stages", Help: "Set the ordered list of task statuses; omit stages to restore the default", When: when, Run: s.setStages,
 			Args: json.RawMessage(`{"type":"object","properties":{"stages":{"type":"array","items":{"type":"string"}}}}`)},
+		{Name: "set-sound", Help: "Turn the sound played when a session finishes its turn on or off, or pick another one", When: when, Run: s.setSound,
+			Args: json.RawMessage(`{"type":"object","properties":{"on":{"type":"boolean"},"name":{"enum":["chime","ding","pop","bell"]}}}`)},
 	}
 }
 
@@ -197,6 +215,28 @@ func (s *Service) setStages(_ context.Context, _ tree.Node, args json.RawMessage
 		return nil
 	})
 	return tree.Result{Message: "task statuses updated"}, err
+}
+
+func (s *Service) setSound(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	a, err := decode[struct {
+		On   *bool
+		Name *string
+	}](args)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	err = s.update(func(st *state) error {
+		sound := st.Settings.sound()
+		if a.On != nil {
+			sound.On = *a.On
+		}
+		if a.Name != nil {
+			sound.Name = *a.Name
+		}
+		st.Settings.Sound = &sound
+		return nil
+	})
+	return tree.Result{Message: "sound updated"}, err
 }
 
 func orEmpty(ids *[]string) []string {

@@ -323,6 +323,7 @@ func TestSettings(t *testing.T) {
 	fields := e.fields("ui:settings")
 	delete(fields, "shortcuts")
 	delete(fields, "stages")
+	delete(fields, "sound")
 	b, _ := json.Marshal(fields)
 	want := `{"defaults":{"harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"},"statusBar":null}`
 	if string(b) != want {
@@ -428,4 +429,21 @@ func TestStages(t *testing.T) {
 	if got := stages(); got != defaults {
 		t.Fatalf("stages after reset = %s", got)
 	}
+}
+
+func TestSound(t *testing.T) {
+	e := newEnv(t)
+	sound := func() string {
+		b, _ := json.Marshal(e.fields("ui:settings")["sound"])
+		return string(b)
+	}
+	if got := sound(); got != `{"name":"chime","on":true}` {
+		t.Fatalf("default sound = %s", got)
+	}
+	e.ok("ui:settings", "set-sound", `{"on":false}`)
+	e.ok("ui:settings", "set-sound", `{"name":"bell"}`)
+	if got := sound(); got != `{"name":"bell","on":false}` {
+		t.Fatalf("sound = %s", got)
+	}
+	e.fails("ui:settings", "set-sound", `{"name":"siren"}`, `must be one of "chime", "ding", "pop", "bell"`)
 }
