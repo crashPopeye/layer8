@@ -1,11 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { openPanel } from "@/dock/Dock";
 import type { Client } from "@/lib/types";
 import { getFocus, setFocus } from "@/lib/focus";
 import { demoSeed, mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
 import { registerBadge } from "./badges";
 import { TasksPanel } from "./panel";
+
+vi.mock("@/dock/Dock", async (actual) => ({ ...(await actual<typeof import("@/dock/Dock")>()), openPanel: vi.fn() }));
 
 afterEach(() => {
   cleanup();
@@ -95,4 +98,18 @@ it("sets a task's status from the Status submenu of its right-click menu", async
   fireEvent.keyDown(status, { key: "ArrowRight" });
   fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
   await waitFor(async () => expect((await client.getNode("task:eng-482", 1)).children.find((c) => c.title === "pr3-docs")?.stage).toBe("Done"));
+});
+
+it("keeps the menu above the scrolling tree and the focused card below it", async () => {
+  await renderPanel();
+  const menu = screen.getByRole("navigation", { name: "Menu" });
+  expect([...menu.querySelectorAll("button > span")].map((b) => b.textContent)).toEqual(["Projects", "Search shortcuts", "Workflows", "Omnisearch", "New task"]);
+  fireEvent.click(screen.getByText("Workflows"));
+  expect(openPanel).toHaveBeenCalledWith("workflows");
+
+  act(() => setFocus("task:eng-482/pr2-middleware"));
+  const card = (await screen.findByTitle("New session (⌘T)")).closest(".border-t")!;
+  const tree = screen.getByRole("tree");
+  expect(tree.contains(card)).toBe(false);
+  expect(tree.parentElement!.lastElementChild).toBe(card);
 });
