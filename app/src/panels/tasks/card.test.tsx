@@ -10,7 +10,7 @@ import type { TreeItem } from "./tree";
 
 const T = "task:fix";
 
-async function show(seed: Op[] = [], children: TreeItem[] = []) {
+async function show(seed: Op[] = [], children: TreeItem[] = [], item: Partial<TreeItem> = {}) {
   const client = mockClient([
     { target: "app", action: "add-project", args: { path: "/src/api" } },
     { target: "project:api", action: "create-task", args: { title: "Fix login", slug: "fix" } },
@@ -21,7 +21,7 @@ async function show(seed: Op[] = [], children: TreeItem[] = []) {
   act(() => setFocus(T));
   render(
     <ClientProvider client={client}>
-      <TaskCard item={{ addr: T, kind: "task", title: "Fix login", status: "active", children, sessions }} />
+      <TaskCard item={{ addr: T, kind: "task", title: "Fix login", status: "active", children, sessions, ...item }} />
     </ClientProvider>,
   );
   return { doOps, sessions };
@@ -116,4 +116,26 @@ it("renames the task from its title: Enter sends rename, Escape cancels", async 
   fireEvent.change(screen.getByLabelText("Task title"), { target: { value: "  Faster boot " } });
   fireEvent.keyDown(screen.getByLabelText("Task title"), { key: "Enter" });
   await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: T, action: "rename", args: { title: "Faster boot" } }]));
+});
+
+it("picks the task's status from the chip's list of the user's statuses", async () => {
+  const { doOps } = await show([], [], { stage: "Todo" });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Status" }), { key: "Enter" });
+  const options = await screen.findAllByRole("menuitemradio");
+  expect(options.map((o) => o.textContent)).toEqual(["Todo", "In progress", "In review", "Done"]);
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "In review" }));
+  await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: T, action: "set-stage", args: { stage: "In review" } }]));
+});
+
+it("lists a status the user removed first, marked as not in the list", async () => {
+  await show([], [], { stage: "Review" });
+  fireEvent.keyDown(await screen.findByRole("button", { name: "Status" }), { key: "Enter" });
+  const options = await screen.findAllByRole("menuitemradio");
+  expect(options[0].textContent).toBe("Review (not in list)");
+});
+
+it("shows an archived task's status without a menu to change it", async () => {
+  await show([{ target: T, action: "archive" }], [], { stage: "Done", status: "archived" });
+  expect(await screen.findByText("Done")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Status" })).toBeNull();
 });

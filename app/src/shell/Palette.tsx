@@ -203,11 +203,11 @@ function ActionPage({
               <Command.Item
                 key={String(c)}
                 value={`choice:${String(c)}`}
-                keywords={[String(c)]}
+                keywords={[String(c) || "None"]}
                 onSelect={() => run({ [only.name]: c }).then((err) => err && toast("error", err))}
                 className={row}
               >
-                {typeof c === "boolean" ? (c ? "On" : "Off") : String(c)}
+                {typeof c === "boolean" ? (c ? "On" : "Off") : String(c) || "None"}
               </Command.Item>
             ))}
           </Command.List>

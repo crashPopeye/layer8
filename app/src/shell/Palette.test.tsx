@@ -42,3 +42,11 @@ it("offers a single choice arg as rows to pick", async () => {
   expect(await screen.findByRole("option", { name: "editor" })).toBeTruthy();
   expect(screen.getByRole("option", { name: "finder" })).toBeTruthy();
 });
+
+it("titles set-stage Set status and offers clearing it as None", async () => {
+  const client = mount();
+  act(() => openAction("task:eng-482", "set-stage"));
+  expect((await screen.findAllByText("Set status")).length).toBeGreaterThan(0);
+  fireEvent.click(await screen.findByRole("option", { name: "None" }));
+  await waitFor(async () => expect((await client.getNode("project:api-gateway", 1)).children.find((c) => c.addr === "task:eng-482")?.stage).toBeUndefined());
+});
