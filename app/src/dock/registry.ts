@@ -1,5 +1,6 @@
 import { useMemo, useSyncExternalStore, type FunctionComponent } from "react";
 import type { LucideIcon } from "lucide-react";
+import type { Area } from "./columns";
 
 /** Where a panel opens by default: right and right-bottom open in the right column, left and center in the center. */
 export type Slot = "left" | "center" | "right" | "right-bottom";
@@ -10,6 +11,8 @@ export interface PanelDef {
   icon: LucideIcon;
   component: FunctionComponent;
   defaultPosition: Slot;
+  /** The areas the panel may sit in; any when absent. */
+  areas?: Area[];
   /** The plugin that registered the panel; built-in panels have none. */
   plugin?: string;
 }
