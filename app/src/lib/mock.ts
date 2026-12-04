@@ -31,6 +31,7 @@ const actions: Record<string, Action> = {
   "rename-project": { name: "rename", help: "Rename the project", args: schema(["name"], { name: { type: "string" } }) },
   "remove-project": { name: "remove", help: "Remove the project from layer8; the repository stays on disk" },
   done: { name: "done", help: "Mark the task done; its worktree stays" },
+  "refresh-pr": { name: "refresh-pr", help: "Find the branch's pull request on GitHub and read its state, checks and review threads now" },
   "set-stages": {
     name: "set-stages",
     help: "Set the ordered list of task statuses; omit stages to restore the default",
@@ -84,6 +85,35 @@ const workflows: Record<string, { name: string; skill: string; model?: string; f
   ],
 };
 
+const mockPR = (number: number, p: Record<string, unknown>) => ({
+  number,
+  url: `https://github.com/acme/api-gateway/pull/${number}`,
+  state: "open",
+  draft: false,
+  base: "main",
+  mergeable: "mergeable",
+  reviewDecision: "review_required",
+  checksState: "success",
+  checks: [],
+  unresolvedThreads: 0,
+  threads: [],
+  ...p,
+});
+
+/** The pull request of each demo task, keyed by slug. */
+const mockPRs: Record<string, ReturnType<typeof mockPR>> = {
+  "eng-482--pr1-store": mockPR(41, { state: "merged", reviewDecision: "approved", checks: [{ name: "test", state: "success", url: "" }] }),
+  "eng-482--pr2-middleware": mockPR(42, {
+    base: "eng-482-pr1-store",
+    checksState: "failure",
+    checks: [
+      { name: "test", state: "failure", url: "", logTail: "--- FAIL: TestLimit (0.01s)\n    ratelimit_test.go:31: got 200, want 429" },
+      { name: "lint", state: "success", url: "" },
+    ],
+  }),
+  "eng-482--pr3-docs": mockPR(43, { draft: true, base: "eng-482-pr2-middleware", checksState: "pending", checks: [{ name: "test", state: "pending", url: "" }] }),
+};
+
 interface Run {
   workflow: string;
   autopilot: boolean;
@@ -108,7 +138,7 @@ const setStage = (stages: string[]): Action => ({
 });
 
 const taskActions: Record<string, string[]> = {
-  active: ["create-subtask", "done", "archive", "open", "rename", "set-stage"],
+  active: ["create-subtask", "done", "archive", "open", "rename", "set-stage", "refresh-pr"],
   done: ["reopen", "archive", "open", "rename", "set-stage"],
   archived: ["reopen"],
 };
@@ -251,6 +281,11 @@ export function mockClient(seed: Op[] = []): Client {
           project: `project:${t.project}`,
           parent: parentOf(t),
           createdBy: "user",
+          pr: mockPRs[t.slug] ?? null,
+          prs: [...tasks.values()]
+            .filter((s) => s.slug.startsWith(t.slug + "--") && mockPRs[s.slug])
+            .sort((a, b) => a.slug.localeCompare(b.slug))
+            .map((s) => ({ addr: addrOf(s.slug), title: s.title, pr: mockPRs[s.slug] })),
           ...(r && { workflow: workflowField(addr, r, subs) }),
         },
         children: [...subs, ...sessions.children(addr), ...(t.slug === root ? artifactList(root) : [])],
@@ -380,6 +415,8 @@ export function mockClient(seed: Op[] = []): Client {
         stages = next;
         return ok("task statuses saved");
       }
+      case "refresh-pr":
+        return mockPRs[t!.slug] ? ok(`refreshed PR #${mockPRs[t!.slug].number}`) : ok(`no pull request from ${t!.branch}`);
       case "open":
         return ok(`opened ${n.fields!.worktree} in ${args.target}`);
       case "write":

@@ -105,15 +105,31 @@ type NewPR struct {
 	Draft bool   `json:"draft"`
 }
 
-// FindOpenPR returns the number of the open pull request from branch, or 0.
-func (c *Client) FindOpenPR(ctx context.Context, repo, branch string) (int, error) {
+// FindPR returns the pull request from branch: the newest open one, else the newest of any state, else 0.
+func (c *Client) FindPR(ctx context.Context, repo, branch string) (number int, open bool, err error) {
 	owner, _, _ := strings.Cut(repo, "/")
-	var list []struct{ Number int }
-	err := c.call(ctx, "GET", "/repos/"+repo+"/pulls?state=open&head="+owner+":"+branch, nil, &list)
-	if err != nil || len(list) == 0 {
-		return 0, err
+	type pull struct {
+		Number int
+		State  string
 	}
-	return list[0].Number, nil
+	var list []pull
+	if err := c.call(ctx, "GET", "/repos/"+repo+"/pulls?state=all&per_page=20&head="+owner+":"+branch, nil, &list); err != nil || len(list) == 0 {
+		return 0, false, err
+	}
+	if i := slices.IndexFunc(list, func(p pull) bool { return p.State == "open" }); i >= 0 {
+		return list[i].Number, true, nil
+	}
+	return list[0].Number, false, nil
+}
+
+var prURLPattern = regexp.MustCompile(`^https://github\.com/([^/]+/[^/]+)/pull/\d+$`)
+
+// RepoOfURL returns "owner/name" of a pull request URL, or "" when url is not one.
+func RepoOfURL(url string) string {
+	if m := prURLPattern.FindStringSubmatch(url); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 // CreatePR opens a pull request and returns its number.
