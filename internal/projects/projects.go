@@ -70,7 +70,7 @@ func Register(t *tree.Tree, db *sql.DB, version string) {
 			{Name: "rename", Help: "Rename the project",
 				Args: json.RawMessage(`{"type":"object","required":["name"],"properties":{"name":{"type":"string"}}}`),
 				Run:  p.rename},
-			{Name: "remove", Help: "Remove the project from layer8; the repository stays on disk", Run: p.remove},
+			{Name: "remove", Help: "Remove the project from layer8, archiving its live tasks; the repository, branches and artifacts stay", Run: p.remove},
 		},
 	})
 }
@@ -143,11 +143,6 @@ func (p projects) rename(ctx context.Context, n tree.Node, args json.RawMessage,
 }
 
 func (p projects) remove(ctx context.Context, n tree.Node, _ json.RawMessage, _ tree.Actor) (tree.Result, error) {
-	var tasks int
-	p.db.QueryRowContext(ctx, `SELECT count(*) FROM tasks WHERE project_id = (SELECT id FROM projects WHERE name = ?)`, n.Title).Scan(&tasks)
-	if tasks > 0 {
-		return tree.Result{}, fmt.Errorf("project %s still has %d tasks", n.Title, tasks)
-	}
 	if _, err := p.db.ExecContext(ctx, `DELETE FROM projects WHERE name = ?`, n.Title); err != nil {
 		return tree.Result{}, err
 	}

@@ -210,8 +210,67 @@ func TestTaskLifecycle(t *testing.T) {
 	if git(t, wt, "rev-parse", "--abbrev-ref", "HEAD") != "eng-482" || e.get("task:eng-482").Fields["status"] != "active" {
 		t.Fatal("reopen did not restore the worktree")
 	}
-	if r := e.do("project:api-gateway", "remove", ""); r.OK || !strings.Contains(r.Message, "still has 7 tasks") {
-		t.Fatalf("remove project with tasks: %+v", r)
+}
+
+func TestRemoveProjectArchivesLiveTasks(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Live","slug":"live"}`)
+	e.ok("task:live", "create-subtask", `{"name":"pr1"}`)
+	e.ok("project:api-gateway", "create-task", `{"title":"Finished","slug":"finished"}`)
+	e.ok("task:finished", "done", "")
+	live := e.get("task:live/pr1").Fields["worktree"].(string)
+
+	e.ok("project:api-gateway", "remove", "")
+
+	for _, addr := range []tree.Addr{"task:live", "task:live/pr1", "task:finished"} {
+		n := e.get(addr)
+		if n.Fields["status"] != "archived" || n.Fields["project"] != "app" {
+			t.Fatalf("%s = %v", addr, n.Fields)
+		}
+	}
+	if _, err := os.Stat(live); !os.IsNotExist(err) {
+		t.Fatal("remove must drop the worktrees of live tasks")
+	}
+	if git(t, e.repo, "branch", "--list", "live-pr1") == "" {
+		t.Fatal("remove must keep branches")
+	}
+}
+
+func TestRemoveProjectUnlinksArchivedTasks(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Old","slug":"old"}`)
+	e.ok("task:old", "create-subtask", `{"name":"pr1"}`)
+	e.ok("task:old", "archive", "")
+	artifacts := e.get("task:old").Fields["artifacts"].(string)
+	os.WriteFile(filepath.Join(artifacts, "notes.md"), []byte("kept"), 0o644)
+
+	e.ok("project:api-gateway", "remove", "")
+
+	old := e.get("task:old")
+	if old.Fields["status"] != "archived" || old.Fields["parent"] != tree.Addr("app") || old.Title != "Old" {
+		t.Fatalf("old = %v", old.Fields)
+	}
+	if got := names(old); got != "" {
+		t.Fatalf("project-less archived task actions = %q", got)
+	}
+	if e.get("task:old/pr1").Fields["parent"] != tree.Addr("task:old") {
+		t.Fatal("sub-task lost its parent")
+	}
+	var roots []tree.Addr
+	for _, c := range e.get("app").Children {
+		if c.Kind == "task" {
+			roots = append(roots, c.Addr)
+		}
+	}
+	if !slices.Equal(roots, []tree.Addr{"task:old"}) {
+		t.Fatalf("app tasks = %v", roots)
+	}
+	if b, _ := os.ReadFile(filepath.Join(artifacts, "notes.md")); string(b) != "kept" {
+		t.Fatal("remove must keep artifacts")
+	}
+	e.ok("app", "add-project", `{"path":"`+e.repo+`"}`)
+	if kids := e.get("project:api-gateway").Children; len(kids) != 0 {
+		t.Fatalf("re-added project children = %+v", kids)
 	}
 }
 

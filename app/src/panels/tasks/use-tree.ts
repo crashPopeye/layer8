@@ -1,10 +1,9 @@
 import { useSyncExternalStore } from "react";
 import { useClient } from "@/lib/react";
 import type { Client } from "@/lib/types";
-import { loadTree, type TreeItem } from "./tree";
+import { loadTree, type Loaded, type TreeItem } from "./tree";
 
-interface State {
-  tree: TreeItem[];
+interface State extends Loaded {
   error: Error | null;
 }
 
@@ -30,12 +29,12 @@ function storeFor(client: Client): Store {
   const load = () => {
     const n = ++latest;
     loadTree(client.getNode).then(
-      (tree) => n === latest && set({ tree, error: null }),
+      (loaded) => n === latest && set({ ...loaded, error: null }),
       (error: Error) => n === latest && set({ ...store!.state, error }),
     );
   };
   store = {
-    state: { tree: [], error: null },
+    state: { tree: [], loose: [], error: null },
     subscribe(s) {
       subscribers.add(s);
       if (!off) {

@@ -40,16 +40,23 @@ it("renames a project in place", async () => {
   expect(screen.queryByText("web-app")).toBeNull();
 });
 
-it("refuses to remove a project that still has tasks", async () => {
+it("asks before removing a project, saying its live tasks will be archived", async () => {
   renderPanel();
   fireEvent.click(within(await row("api-gateway")).getByText("Remove"));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith("error", expect.stringContaining("still has")));
+  const confirm = screen.getByText("Remove api-gateway? Its 5 live tasks will be archived.").parentElement!;
+  fireEvent.click(within(confirm).getByText("Cancel"));
   expect(screen.getByText("api-gateway")).toBeTruthy();
+
+  fireEvent.click(within(await row("api-gateway")).getByText("Remove"));
+  fireEvent.click(within(screen.getByText(/^Remove api-gateway\?/).parentElement!).getByText("Remove"));
+  await waitFor(() => expect(screen.queryByText("api-gateway")).toBeNull());
+  expect(toast).not.toHaveBeenCalled();
 });
 
 it("removes an empty project", async () => {
   renderPanel([...demoSeed, { target: "app", action: "add-project", args: { path: "/code/empty" } }]);
   fireEvent.click(within(await row("empty")).getByText("Remove"));
+  fireEvent.click(within(screen.getByText("Remove empty?").parentElement!).getByText("Remove"));
   await waitFor(() => expect(screen.queryByText("empty")).toBeNull());
   expect(toast).not.toHaveBeenCalled();
 });
