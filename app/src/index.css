@@ -111,15 +111,15 @@
   --dv-tab-margin-block: 0.25rem;
   --dv-group-view-background-color: var(--background);
   --dv-tabs-and-actions-container-background-color: var(--card);
-  --dv-activegroup-visiblepanel-tab-background-color: var(--muted);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--background);
   --dv-activegroup-hiddenpanel-tab-background-color: transparent;
-  --dv-inactivegroup-visiblepanel-tab-background-color: var(--muted);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--background);
   --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
   --dv-activegroup-visiblepanel-tab-color: var(--foreground);
   --dv-activegroup-hiddenpanel-tab-color: var(--muted-foreground);
   --dv-inactivegroup-visiblepanel-tab-color: var(--foreground);
   --dv-inactivegroup-hiddenpanel-tab-color: var(--muted-foreground);
-  --dv-tab-divider-color: transparent;
+  --dv-tab-divider-color: var(--border);
   --dv-separator-border: var(--border);
   --dv-paneview-header-border-color: var(--border);
   --dv-drag-over-background-color: color-mix(in srgb, var(--primary) 20%, transparent);
@@ -133,6 +133,15 @@
 
 .dockview-theme-abyss-spaced .dv-groupview {
   border: 1px solid var(--border);
+}
+
+.dockview-theme-abyss-spaced .dv-tab.dv-active-tab {
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.dockview-theme-abyss-spaced .dv-tab.dv-active-tab::before,
+.dockview-theme-abyss-spaced .dv-tab.dv-active-tab + .dv-tab::before {
+  visibility: hidden;
 }
 
 [data-theme="dark"] .shiki,

@@ -74,6 +74,10 @@ it("opens another task in its own tab and goes back to the first on its artifact
   expect(tabs()).toHaveLength(2);
 });
 
+it("marks the active tab and leaves its neighbour hidden for the separators", () => {
+  expect(tabs().map((t) => t.dataset.state)).toEqual(["active", "hidden"]);
+});
+
 it("reopens a closed task on the session last shown rather than the newest", async () => {
   const [older] = await sessionsOf("task:two");
   act(() => openSession(older, "task:two"));

@@ -574,9 +574,10 @@ function StripTab({ id, state }: { id: string; state: TabState }) {
       onDragEnd={() => LocalSelectionTransfer.getInstance<PanelTransfer>().clearData(PanelTransfer.prototype)}
       data-id={id}
       className={cn(
-        "h-7 max-w-52 shrink-0 rounded-md text-[12px] text-muted-foreground hover:bg-muted/60",
-        state === "active" && "bg-muted text-foreground hover:bg-muted",
-        state === "visible" && "text-foreground ring-1 ring-border ring-inset",
+        "relative h-7 max-w-52 shrink-0 rounded-md text-[12px] text-muted-foreground hover:bg-muted/60",
+        "before:absolute before:left-0 before:h-4 before:w-px before:bg-border first:before:hidden hover:before:hidden data-[state=active]:before:hidden [[data-state=active]+&]:before:hidden [&:hover+*]:before:hidden",
+        state === "active" && "bg-background text-foreground shadow-xs ring-1 ring-border hover:bg-background",
+        state === "visible" && "rounded-b-none border-b-2 border-primary/50 text-foreground",
       )}
     />
   );
@@ -628,7 +629,7 @@ export function Strip() {
         from.api.moveTo({ group: dock!.getGroup(to.group) as DockviewGroupPanel, index: to.index });
       }}
     >
-      <div ref={ref} role="tablist" aria-label="Tabs" data-tauri-drag-region className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
+      <div ref={ref} role="tablist" aria-label="Tabs" data-tauri-drag-region className="relative flex min-w-0 items-center overflow-x-auto [scrollbar-width:none]">
         {tabs.map((t) => (
           <StripTab key={t.id} {...t} />
         ))}
