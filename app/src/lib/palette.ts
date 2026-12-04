@@ -1,5 +1,5 @@
 import { defaultFilter } from "cmdk";
-import { areaOf } from "@/dock/columns";
+import { areaOf, placeIn } from "@/dock/columns";
 import type { PanelDef, Slot } from "@/dock/registry";
 import { resolveMode, type Mode } from "./theme";
 import type { Action, Addr, Client, Node, Op, Summary } from "./types";
@@ -151,7 +151,7 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
 
   for (const p of input.panels) {
     const other = areaOf(p.defaultPosition) === "right" ? "center" : "right";
-    const alt = { label: other === "right" ? "open on the right" : "open in the center", run: () => deps.openPanel(p.id, other) };
+    const alt = placeIn(p.areas, other) === other ? { label: other === "right" ? "open on the right" : "open in the center", run: () => deps.openPanel(p.id, other) } : undefined;
     add({ id: `panel:${p.id}`, group: "Panels", title: p.title, help: p.plugin && `From the ${p.plugin} plugin`, alt, run: () => deps.openPanel(p.id) });
   }
 

@@ -42,7 +42,7 @@ import { currentTree } from "@/panels/tasks/use-tree";
 import { FirstRun } from "@/panels/welcome";
 import { getChrome, onChrome, setChrome } from "@/shell/chrome";
 import { toast } from "@/shell/Toasts";
-import { areaOf, rightColumn, type Area, type GridNode } from "./columns";
+import { areaOf, dropArea, placeIn, rightColumn, type Area, type GridNode } from "./columns";
 import {
   arrangement,
   artifactTab,
@@ -101,6 +101,23 @@ function groupFor(api: DockviewApi, area: Area): DockviewGroupPanel {
   return made;
 }
 
+function areasOf(id: string) {
+  return panel(id)?.areas;
+}
+
+function allowed(id: string, area: Area) {
+  return placeIn(areasOf(id), area) === area;
+}
+
+/** Moves every panel sitting outside the areas it may be in back into the first one it may. */
+function enforce(api: DockviewApi) {
+  for (const p of api.panels) {
+    const areas = areasOf(p.id);
+    if (!areas || (p.group.api.location.type === "grid" && areas.includes(areaOfGroup(p.group)))) continue;
+    p.api.moveTo({ group: groupFor(api, placeIn(areas, "center")) });
+  }
+}
+
 /** Re-derives the right column from the grid, keeps a center group beside it, and closes the toggle once it is empty. */
 function regroup(api: DockviewApi) {
   const grid = api.toJSON().grid;
@@ -110,6 +127,7 @@ function regroup(api: DockviewApi) {
     groupsOf(api, "right")[0].api.setSize({ width: rightWidth });
   }
   if (!right.size && getChrome().inspector) setChrome({ inspector: false });
+  enforce(api);
 }
 
 /** Shows or hides the right column to match the toggle, opening the default tools there when it has none. */
@@ -135,7 +153,7 @@ export function openPanel(id: string, slot?: Slot) {
   const def = panel(id);
   if (!dock || !def) return;
   const open = dock.getPanel(id);
-  const area = open ? areaOfGroup(open.group) : areaOf(slot ?? def.defaultPosition);
+  const area = open ? areaOfGroup(open.group) : placeIn(def.areas, areaOf(slot ?? def.defaultPosition));
   if (!open) dock.addPanel({ id, component: "panel", title: def.title, position: { referenceGroup: groupFor(dock, area) } });
   else open.api.setActive();
   if (area === "right") setChrome({ inspector: true });
@@ -144,7 +162,7 @@ export function openPanel(id: string, slot?: Slot) {
 /** Moves a tab to the other column: into its last active group, or a new one. */
 export function moveTab(id: string, area: Area) {
   const p = dock?.getPanel(id);
-  if (!dock || !p) return;
+  if (!dock || !p || !allowed(id, area)) return;
   p.api.moveTo({ group: groupFor(dock, area) });
   if (area === "right") setChrome({ inspector: true });
 }
@@ -262,6 +280,7 @@ export function applyPreset(name: string, layout?: unknown) {
   try {
     right = new Set(layout.right);
     dock.fromJSON(layout.dock);
+    enforce(dock);
     setChrome(layout.chrome);
   } catch (e) {
     toast("error", `Layout ${name} could not be restored: ${(e as Error).message}`);
@@ -303,7 +322,9 @@ export function reopenTab() {
   if (!dock || !tab) return;
   const open = dock.getPanel(tab.id);
   if (open) return open.api.setActive();
-  dock.addPanel({ ...tab, params: tab.params as Record<string, unknown> | undefined });
+  const areas = areasOf(tab.id);
+  const position = areas && { referenceGroup: groupFor(dock, placeIn(areas, dock.activeGroup ? areaOfGroup(dock.activeGroup) : "center")) };
+  dock.addPanel({ ...tab, params: tab.params as Record<string, unknown> | undefined, ...(position && { position }) });
 }
 
 /** Activates the n-th tab of the title-bar strip, counting from 1. */
@@ -416,7 +437,7 @@ function AddMenu({ group }: { group?: DockviewGroupPanel }) {
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         {panels.length > 0 && <DropdownMenuSeparator />}
-        {panels.map((p) => (
+        {panels.filter((p) => placeIn(p.areas, area) === area).map((p) => (
           <DropdownMenuItem key={p.id} onSelect={inGroup(() => openPanel(p.id, area))}>
             <p.icon /> {p.title}
           </DropdownMenuItem>
@@ -448,10 +469,10 @@ function TabMenuItems({ panel }: { panel: IDockviewPanel }) {
       <ContextMenuItem disabled={alone} onSelect={() => panel.api.moveTo({ group: panel.group, position: "bottom" })}>
         Split down
       </ContextMenuItem>
-      <ContextMenuItem disabled={popout} onSelect={() => moveTab(panel.id, other)}>
+      <ContextMenuItem disabled={popout || !allowed(panel.id, other)} onSelect={() => moveTab(panel.id, other)}>
         {other === "right" ? "Move to the right" : "Move to the center"}
       </ContextMenuItem>
-      <ContextMenuItem disabled={popout} onSelect={() => dock?.addPopoutGroup(panel, { popoutUrl: "/popout.html" })}>
+      <ContextMenuItem disabled={popout || !!areasOf(panel.id)} onSelect={() => dock?.addPopoutGroup(panel, { popoutUrl: "/popout.html" })}>
         Pop out
       </ContextMenuItem>
     </>
@@ -631,6 +652,13 @@ export function Dock() {
           if (g?.api.location.type === "grid") lastActive[areaOfGroup(g)] = g.id;
         });
         api.onDidLayoutChange(() => regroup(api));
+        api.onWillShowOverlay((e) => {
+          const id = e.getData()?.panelId ?? getPanelData()?.panelId;
+          if (!id || !e.group) return;
+          if (e.group.api.location.type !== "grid" && areasOf(id)) return e.preventDefault();
+          const area = dropArea(areaOfGroup(e.group), e.kind, e.position);
+          if (area && !allowed(id, area)) e.preventDefault();
+        });
         onChrome(() => syncRight(api));
         const refresh = () => refreshStrip(api);
         [api.onDidAddPanel, api.onDidRemovePanel, api.onDidMovePanel, api.onDidActivePanelChange, api.onDidAddGroup, api.onDidRemoveGroup, api.onDidLayoutChange].forEach(

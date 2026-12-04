@@ -23,3 +23,15 @@ export function rightColumn(node: GridNode, horizontal: boolean, marked: Set<str
 export function areaOf(slot: string | undefined): Area {
   return slot === "right" || slot === "right-bottom" ? "right" : "center";
 }
+
+/** Returns the area a panel allowed in areas opens in when wanted: wanted when allowed, else the first allowed area. */
+export function placeIn(areas: Area[] | undefined, wanted: Area): Area {
+  return !areas || areas.includes(wanted) ? wanted : areas[0];
+}
+
+/** Returns the area a drop over a group in groupArea puts the tab in, or null when the grid decides it after the drop. */
+export function dropArea(groupArea: Area, kind: "tab" | "header_space" | "content" | "edge", position: "top" | "bottom" | "left" | "right" | "center"): Area | null {
+  if (kind === "edge") return null;
+  if (kind === "content" && (position === "left" || position === "right")) return null;
+  return groupArea;
+}

@@ -20,6 +20,6 @@ registerPanel({ id: "theme", title: "Theme", icon: Palette, component: ThemePane
 registerPanel({ id: "plugins", title: "Plugins", icon: Puzzle, component: PluginsPanel, defaultPosition: "right" });
 registerPanel({ id: "workflows", title: "Workflows", icon: Workflow, component: WorkflowsPanel, defaultPosition: "center" });
 registerPanel({ id: "archived", title: "Archived", icon: Archive, component: ArchivedPanel, defaultPosition: "center" });
-registerPanel({ id: "welcome", title: "Welcome", icon: Hand, component: Welcome, defaultPosition: "center" });
+registerPanel({ id: "welcome", title: "Welcome", icon: Hand, component: Welcome, defaultPosition: "center", areas: ["center"] });
 
 registerBadge({ id: "pr", title: "Pull request", on: "task", component: PRBadge });
