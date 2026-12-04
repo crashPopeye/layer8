@@ -33,6 +33,14 @@ export interface WorkflowField {
 
 export type Mark = "done" | "running" | "waiting" | "next" | "failed" | "stopped";
 
+/** One task a fan-out step runs on, with its mark and session. */
+export interface FanoutTask {
+  addr: Addr;
+  mark: Mark;
+  session?: Addr;
+  error: string;
+}
+
 /** One line of the task card's step list. */
 export interface StepRow {
   name: string;
@@ -40,7 +48,7 @@ export interface StepRow {
   model?: string;
   mark: Mark;
   session?: Addr;
-  fanout?: { done: number; total: number; errors: string[] };
+  fanout?: { done: number; total: number; errors: string[]; tasks: FanoutTask[] };
 }
 
 function mark(wf: WorkflowField, i: number, current: number, mine?: Progress): Mark {
@@ -50,7 +58,9 @@ function mark(wf: WorkflowField, i: number, current: number, mine?: Progress): M
   return i === current + 1 && wf.status === "waiting" ? "waiting" : "next";
 }
 
-/** The steps of a task's run, each with its mark, this task's session and, for fan-out steps, the count of finished tasks. */
+const stateMarks: Record<string, Mark> = { done: "done", running: "running", failed: "failed" };
+
+/** The steps of a task's run, each with its mark, this task's session and, for fan-out steps, the tasks it runs on. */
 export function stepRows(wf: WorkflowField, task: Addr): StepRow[] {
   const current = wf.steps.findIndex((s) => s.name === wf.step);
   return wf.steps.map((s, i) => {
@@ -63,6 +73,7 @@ export function stepRows(wf: WorkflowField, task: Addr): StepRow[] {
         done: all.filter(([, p]) => p.state === "done").length,
         total: all.length,
         errors: all.flatMap(([, p]) => (p.state === "failed" && p.error ? [p.error] : [])),
+        tasks: all.map(([addr, p]) => ({ addr, mark: stateMarks[p.state] ?? "next", session: p.session ? `session:${p.session}` : undefined, error: p.error })),
       };
     return row;
   });

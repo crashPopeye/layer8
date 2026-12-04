@@ -6,10 +6,11 @@ import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
 import type { Op } from "@/lib/types";
 import { TaskCard } from "./card";
+import type { TreeItem } from "./tree";
 
 const T = "task:fix";
 
-async function show(seed: Op[] = []) {
+async function show(seed: Op[] = [], children: TreeItem[] = []) {
   const client = mockClient([
     { target: "app", action: "add-project", args: { path: "/src/api" } },
     { target: "project:api", action: "create-task", args: { title: "Fix login", slug: "fix" } },
@@ -20,7 +21,7 @@ async function show(seed: Op[] = []) {
   act(() => setFocus(T));
   render(
     <ClientProvider client={client}>
-      <TaskCard item={{ addr: T, kind: "task", title: "Fix login", status: "active", children: [], sessions }} />
+      <TaskCard item={{ addr: T, kind: "task", title: "Fix login", status: "active", children, sessions }} />
     </ClientProvider>,
   );
   return { doOps, sessions };
@@ -74,6 +75,31 @@ it("opens a done step's session, leaving the task's other sessions to the tree",
   expect(getFocus()).toBe(implement);
   expect(side).not.toBe(implement);
   expect(screen.queryByText("Side quest")).toBeNull();
+});
+
+it("expands a fan-out step into its sub-tasks, each opening its session or the sub-task", async () => {
+  const sub = (name: string): TreeItem => ({ addr: `${T}/${name}`, kind: "task", title: `Sub ${name}`, status: "active", children: [], sessions: [] });
+  await show(
+    [
+      { target: T, action: "create-subtask", args: { name: "pr1" } },
+      { target: T, action: "create-subtask", args: { name: "pr2" } },
+      { target: `${T}/pr1`, action: "start-session", args: { title: "Implement" } },
+      { target: T, action: "run-workflow", args: { workflow: "feature" } },
+      { target: T, action: "advance" },
+      { target: T, action: "next-step" },
+    ],
+    [sub("pr1"), sub("pr2")],
+  );
+
+  const row = (await screen.findByText("0/2")).closest("button")!;
+  expect(screen.queryByText("Sub pr1")).toBeNull();
+  fireEvent.click(row);
+  expect(row.getAttribute("aria-expanded")).toBe("true");
+
+  fireEvent.click(screen.getByText("Sub pr1"));
+  expect(getFocus()).toMatch(/^session:/);
+  fireEvent.click(screen.getByText("Sub pr2"));
+  await waitFor(() => expect(getFocus()).toBe(`${T}/pr2`));
 });
 
 it("renames the task from its title: Enter sends rename, Escape cancels", async () => {
