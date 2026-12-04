@@ -52,20 +52,33 @@ func (m *Manager) ServeEvents(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"events": events})
 }
 
-// ServeCapabilities probes what a harness offers in a task's worktree:
+// ServeCapabilities probes what a harness offers in a task's worktree, or a project's repository:
 // GET /api/capabilities?task=<addr>&harness=<name>.
 func (m *Manager) ServeCapabilities(w http.ResponseWriter, r *http.Request) {
-	t, err := m.tasks.Lookup(r.Context(), tree.Addr(r.URL.Query().Get("task")))
+	cwd, err := m.dir(r.Context(), tree.Addr(r.URL.Query().Get("task")))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	caps, err := m.Capabilities(r.Context(), cmp.Or(r.URL.Query().Get("harness"), "claude"), t.Worktree)
+	caps, err := m.Capabilities(r.Context(), cmp.Or(r.URL.Query().Get("harness"), "claude"), cwd)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
 	writeJSON(w, caps)
+}
+
+// dir is where a task's sessions run, or where a project's first task will.
+func (m *Manager) dir(ctx context.Context, addr tree.Addr) (string, error) {
+	if addr.Kind() != "project" {
+		t, err := m.tasks.Lookup(ctx, addr)
+		return t.Worktree, err
+	}
+	var path string
+	if err := m.db.QueryRowContext(ctx, `SELECT path FROM projects WHERE name = ?`, addr.Path()).Scan(&path); err != nil {
+		return "", fmt.Errorf("%w: %s", tree.ErrNotFound, addr)
+	}
+	return path, nil
 }
 
 // probe is one cached capability probe.

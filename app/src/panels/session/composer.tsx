@@ -122,7 +122,6 @@ export function Composer({
     : draft;
 
   useEffect(() => {
-    if (create) return setCaps({});
     let alive = true;
     capabilities(client, task, settings.harness).then((c) => alive && setCaps(c), () => alive && setCaps({}));
     return () => {
