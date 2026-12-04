@@ -20,7 +20,7 @@ import { useTree } from "@/panels/tasks/use-tree";
 import { apply, rank, trigger, type MenuItem } from "./menu";
 import type { Image } from "./model";
 import { ModelControl, type Model, type Settings } from "./settings";
-import { draftTab, newTab } from "@/dock/content";
+import { draftTab } from "@/dock/content";
 import { openSession } from "@/dock/Dock";
 import { BranchChip } from "./worktree";
 
@@ -222,7 +222,7 @@ export function Composer({
           : await run(home.addr, "start-session", attached ? { ...opts, title: body.split("\n")[0].slice(0, 60) || "Session" } : { ...opts, prompt: body });
       if (armed && started.ok) arm(task, null);
       ok = started.ok && (!attached || (await run(started.addr, "say", armed ? { ...say, text: "" } : say)).ok);
-      if (started.ok) openSession(started.addr, home.addr, session ? undefined : create ? draftTab(task).id : newTab(task).id);
+      if (started.ok) openSession(started.addr, home.addr, create ? draftTab(task).id : undefined);
     }
     setBusy(false);
     if (!ok) return;

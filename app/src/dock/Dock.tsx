@@ -45,20 +45,18 @@ import { toast } from "@/shell/Toasts";
 import { areaOf, dropArea, placeIn, rightColumn, type Area, type GridNode } from "./columns";
 import {
   arrangement,
-  artifactTab,
-  diffTab,
+  diffView,
   draftTab,
   focusOf,
   inspectorTools,
   isCurrent,
   kindOf,
-  newTab,
-  sessionTab,
+  taskTab,
   terminalTab,
   type Content,
-  type Kind,
   type Layout,
   type Params,
+  type View,
 } from "./content";
 import { panel, usePanels, type Slot } from "./registry";
 import { closedStack, othersOf, rightOf, stripDrop, stripOf, type StripGroup, type TabState } from "./tabs";
@@ -190,36 +188,48 @@ async function liveSessionsOf(task: Addr): Promise<Summary[]> {
   );
 }
 
-function focusComposer(session: Addr) {
-  requestAnimationFrame(() => dock?.getPanel(session)?.view.content.element.querySelector("textarea")?.focus());
+function focusComposer(task: Addr) {
+  requestAnimationFrame(() => dock?.getPanel(task)?.view.content.element.querySelector("textarea")?.focus());
 }
 
-/** Focuses a task and shows it: its last-opened session, else its newest live one, else one of its open tabs, else a new-session tab. */
-export async function openTask(task: Addr) {
-  setFocus(task);
+/** Shows view in a task's tab, opening the tab where at says when it is not open yet. */
+function openView(task: Addr, view: View, at: Area | AddPanelPositionOptions = "center") {
+  openContent(taskTab(task, view), at);
+  if (view.kind === "session") rememberSession(task, view.addr);
+}
+
+/** The chat a task shows by default: its last-opened session, else its newest live one, else a new session. */
+async function chatView(task: Addr): Promise<View> {
   const sessions = await liveSessionsOf(task);
   const session = sessions.find((s) => s.addr === lastSession(task))?.addr ?? latest(sessions)?.addr;
-  if (session) {
-    openSession(session, task);
-    return focusComposer(session);
-  }
-  const mine = dock?.panels.find((p) => p.params?.task === task);
-  if (mine) return mine.api.setActive();
-  openContent(newTab(task));
+  return session ? { kind: "session", addr: session } : { kind: "new" };
 }
 
-/** Opens a session's tab; replacing names the tab it takes the place of, like the new-session tab it was started from. */
+/** Focuses a task and shows its tab: as it is when open, else on its chat. */
+export async function openTask(task: Addr) {
+  const open = dock?.getPanel(task);
+  setFocus(focusOf(task, open?.params) ?? task, task);
+  if (open) return open.api.setActive();
+  const view = await chatView(task);
+  openView(task, view);
+  if (view.kind === "session") setFocus(view.addr, task);
+  focusComposer(task);
+}
+
+/** Shows a session in its task's tab; replacing names the tab it takes the place of, like the draft it was started from. */
 export function openSession(session: Addr, task: Addr, replacing?: string) {
   setFocus(session, task);
   const old = replacing ? dock?.getPanel(replacing) : undefined;
-  openContent(sessionTab(session, task), old ? { referencePanel: old.id } : "center");
+  openView(task, { kind: "session", addr: session }, old ? { referencePanel: old.id } : "center");
   old?.api.close();
 }
 
-/** Opens a new-session tab for the focused task, in the center unless another area is given. */
+/** Shows a new session in the focused task's tab, opening the tab in the center unless another area is given. */
 export function newSession(area: Area = "center") {
   const task = taskOf(getFocus());
-  if (task) openContent(newTab(task), area);
+  if (!task) return;
+  setFocus(task);
+  openView(task, { kind: "new" }, area);
 }
 
 /** Opens the draft tab of a new task in a project. */
@@ -228,26 +238,27 @@ export function newDraft(project: Addr) {
   openContent(draftTab(project));
 }
 
-/** Opens an artifact's tab, in the center unless another area is given. */
+/** Shows an artifact in its task's tab, opening the tab in the center unless another area is given. */
 export function openArtifact(artifact: Addr, area: Area = "center") {
   const task = taskOf(artifact);
   setFocus(artifact);
-  if (task) openContent(artifactTab(artifact, task), area);
+  if (task) openView(task, { kind: "artifact", addr: artifact }, area);
 }
 
-/** Opens a task's diff tab, scrolled to file when given. */
+/** Shows a task's changes in its tab, scrolled to file when given. */
 export function openDiff(task: Addr, file?: string) {
   setFocus(task);
-  openContent(diffTab(task, file));
+  openView(task, diffView(file));
 }
 
-/** Opens a terminal's tab. */
+/** Shows a terminal in its task's tab, or in its own tab when it belongs to no task. */
 export function openTerminal(terminal: Addr, task: Addr) {
   setFocus(terminal, task);
-  openContent(terminalTab(terminal, task));
+  if (task) openView(task, { kind: "terminal", addr: terminal });
+  else openContent(terminalTab(terminal));
 }
 
-/** Goes to a node: opens the tab of a task, session, terminal or artifact, focuses anything else. */
+/** Goes to a node: opens a task's tab, on the session, terminal or artifact when given one, focuses anything else. */
 export function show(addr: Addr, task?: Addr) {
   if (addr.startsWith("task:")) return openTask(addr);
   if (addr.startsWith("artifact:")) return openArtifact(addr);
@@ -261,12 +272,12 @@ export function show(addr: Addr, task?: Addr) {
 function arrange(api: DockviewApi, name: string) {
   const focus = getFocus();
   const task = taskOf(focus);
-  const active = api.activePanel?.id;
-  const session = focus.startsWith("session:") ? focus : kindOf(active ?? "") === "session" ? active! : task && latest(sessionsOf(task))?.addr;
+  const view = (api.activePanel?.params as Params | undefined)?.view;
+  const session = focus.startsWith("session:") ? focus : view?.kind === "session" ? view.addr : task && latest(sessionsOf(task))?.addr;
   const a = arrangement(name, task, session ?? null);
   api.clear();
   right = new Set();
-  a.tabs.forEach((c, i) => openContent(c, i ? { referencePanel: a.tabs[0].id, direction: "right" } : "center"));
+  a.tabs.forEach((c) => openContent(c));
   inspectorTools.forEach((id) => openPanel(id, "right"));
   api.getPanel(inspectorTools[0])?.api.setActive();
   if (a.tabs[0]) api.getPanel(a.tabs[0].id)?.api.setActive();
@@ -357,7 +368,7 @@ function persist(api: DockviewApi, client: Client) {
   const save = () => {
     clearTimeout(timer);
     pendingSave = null;
-    const layout: Layout = { version: 3, dock: api.toJSON(), chrome: getChrome(), right: [...right] };
+    const layout: Layout = { version: 4, dock: api.toJSON(), chrome: getChrome(), right: [...right] };
     return client.doOps([{ target: "ui:layout", action: "save-layout", args: { layout } }]);
   };
   const schedule = () => {
@@ -479,27 +490,28 @@ function TabMenuItems({ panel }: { panel: IDockviewPanel }) {
   );
 }
 
-const icons: Record<Kind, typeof FileText> = { session: MessageSquare, new: MessageSquarePlus, draft: MessageSquarePlus, artifact: FileText, diff: GitCompare, terminal: SquareTerminal };
+const viewIcons: Record<View["kind"], typeof FileText> = { session: MessageSquare, new: MessageSquarePlus, artifact: FileText, diff: GitCompare, terminal: SquareTerminal };
 
-/** A tab's kind icon, status dot for a session and title, followed by its task's for a session: its node's title, which it also gives the panel, or a tool panel's own. */
+/** A tab's icon, status dot for a session and title: a task's title followed by what its tab shows, a draft's or terminal's own, or a tool panel's; it also gives the panel its title. */
 function TabLabel({ panel }: { panel: IDockviewPanel }) {
   const kind = kindOf(panel.id);
-  const task = (panel.params as Params | undefined)?.task ?? "";
-  const own = useNode(kind && kind !== "diff" && kind !== "new" && kind !== "draft" ? panel.id : task, 0).node;
+  const { task = "", view } = (panel.params ?? {}) as Partial<Params>;
+  const own = useNode(kind === "terminal" ? panel.id : view && "addr" in view ? view.addr : "", 0).node;
   const taskNode = useNode(task, 0).node;
   const tool = usePanels().find((p) => p.id === panel.id);
-  const title = kind ? { session: own?.title, artifact: own?.title, terminal: own?.title, new: "New session", draft: "New task", diff: taskNode && `Changes · ${taskNode.title}` }[kind] : panel.title;
+  const title = kind ? { task: taskNode?.title, draft: "New task", terminal: own?.title }[kind] : panel.title;
+  const shows = view && (view.kind === "new" ? "New session" : view.kind === "diff" ? "Changes" : own?.title);
   useEffect(() => {
     if (title && title !== panel.api.title) panel.api.setTitle(title);
   }, [panel, title]);
-  const Icon = kind ? icons[kind] : (tool?.icon ?? Puzzle);
+  const Icon = view ? viewIcons[view.kind] : kind === "draft" ? MessageSquarePlus : kind === "terminal" ? SquareTerminal : (tool?.icon ?? Puzzle);
   return (
     <>
       <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-      {kind === "session" && <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", statusDot[String(own?.fields?.status)])} />}
+      {view?.kind === "session" && <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", statusDot[String(own?.fields?.status)])} />}
       <span className="truncate" title={taskNode ? `${taskNode.title} (${task})` : task || undefined}>
         {title ?? panel.title}
-        {kind === "session" && taskNode && <span className="text-muted-foreground"> · {taskNode.title}</span>}
+        {shows && <span className="text-muted-foreground"> · {shows}</span>}
       </span>
     </>
   );
@@ -652,14 +664,38 @@ function guarded(title: string, Body: FunctionComponent<IDockviewPanelProps<Para
   );
 }
 
+const viewTitles: Record<View["kind"], string> = { session: "Session", new: "New session", artifact: "Artifact", terminal: "Terminal", diff: "Changes" };
+
+/** What a task's tab shows for view; a closed terminal gives way to the task's chat. */
+function ViewBody({ api, task, view }: { api: IDockviewPanelProps["api"]; task: Addr; view: View }) {
+  switch (view.kind) {
+    case "session":
+      return <SessionTab session={view.addr} task={task} />;
+    case "new":
+      return <SessionTab session={null} task={task} />;
+    case "artifact":
+      return <ArtifactTab addr={view.addr} task={task} />;
+    case "terminal":
+      return <TerminalView addr={view.addr} onClosed={() => void chatView(task).then((v) => api.updateParameters({ task, view: v }))} />;
+    case "diff":
+      return <Changes addr={task} file={view.file} at={view.at} />;
+  }
+}
+
+/** A task's tab, remounting its body whenever it shows another node. */
+function TaskPanel({ api, params: { task, view = { kind: "new" } } }: IDockviewPanelProps<Params>) {
+  return (
+    <ErrorBoundary key={"addr" in view ? view.addr : view.kind} title={`${viewTitles[view.kind]} failed`}>
+      <ViewBody api={api} task={task} view={view} />
+    </ErrorBoundary>
+  );
+}
+
 const components = {
   panel: PanelHost,
-  session: guarded("Session", ({ api, params }) => <SessionTab key={api.id} session={api.id} task={params.task} />),
-  new: guarded("New session", ({ params }) => <SessionTab key={params.task} session={null} task={params.task} />),
+  task: TaskPanel,
   draft: guarded("New task", ({ params }) => <DraftTask key={params.task} project={params.task} />),
-  artifact: guarded("Artifact", ({ api, params }) => <ArtifactTab key={api.id} addr={api.id} task={params.task} />),
   terminal: guarded("Terminal", ({ api }) => <TerminalView key={api.id} addr={api.id} onClosed={() => api.close()} />),
-  diff: guarded("Changes", ({ params }) => <Changes key={params.task} addr={params.task} file={params.file} at={params.at} />),
 };
 
 const tabComponents = { node: HeaderTab };
@@ -698,7 +734,8 @@ export function Dock() {
         api.onDidActivePanelChange(({ panel }) => {
           const addr = panel && focusOf(panel.id, panel.params);
           if (addr) setFocus(addr, panel.params?.task);
-          if (panel && kindOf(panel.id) === "session" && panel.params?.task) rememberSession(panel.params.task, panel.id);
+          const view = (panel?.params as Params | undefined)?.view;
+          if (view?.kind === "session") rememberSession(panel!.params!.task, view.addr);
         });
         const saved = await c.getNode("ui:layout", 0).then(
           (n) => n.fields?.layout,
