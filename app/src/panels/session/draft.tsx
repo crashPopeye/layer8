@@ -1,5 +1,5 @@
 import { ChevronDown, Ellipsis, GitBranch, Workflow } from "lucide-react";
-import { forwardRef, useState, type ComponentProps, type ReactNode } from "react";
+import { forwardRef, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { draftTab } from "@/dock/content";
 import { closeTab, newDraft } from "@/dock/Dock";
 import { arm, useArmed } from "@/lib/armed";
 import { greeting } from "@/lib/greetings";
+import type { UiSettings } from "@/lib/keymap";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -47,18 +48,32 @@ function Field({ label, hint, ...props }: ComponentProps<typeof Input> & { label
   );
 }
 
+/** The workflow name setup gives a project's own workflow: its name lowercased, with dashes. */
+export const workflowName = (project: string) => project.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
 /** A new task not created yet: a start screen whose composer's first message creates the task in project, then starts its session or the picked workflow. */
 export function DraftTask({ project }: { project: Addr }) {
   const client = useClient();
-  const projects = useNode("app", 1).node?.children.filter((c) => c.kind === "project" && c.addr !== quickProject) ?? [];
+  const app = useNode("app", 1).node;
+  const projects = app?.children.filter((c) => c.kind === "project" && c.addr !== quickProject) ?? [];
   const quick = project === quickProject;
   const node = useNode(project, 0).node;
+  const settings = useNode("ui:settings", 0).node;
   const armed = useArmed(project);
+  const prearmed = useRef(false);
   const [greet] = useState(() => greeting());
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [base, setBase] = useState("");
   const defaultBranch = String(node?.fields?.defaultBranch ?? "main");
+
+  useEffect(() => {
+    if (prearmed.current || quick || !app || !node || !settings) return;
+    prearmed.current = true;
+    const workflow = workflowName(node.title);
+    if (armed || !app.children.some((c) => c.addr === `workflow:${workflow}` && c.status !== "invalid")) return;
+    arm(project, { workflow, autopilot: (settings.fields as UiSettings | undefined)?.defaults?.autopilot === "true" });
+  }, [app, node, settings, quick, armed, project]);
 
   async function create(body: string) {
     const args = { ...(title.trim() && { title: title.trim() }), prompt: body, ...(slug.trim() && { slug: slug.trim() }), ...(base.trim() && { base: base.trim() }) };

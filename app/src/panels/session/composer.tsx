@@ -101,7 +101,8 @@ export function Composer({
   const [files, setFiles] = useState<string[]>([]);
   const defaults = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.defaults;
   const [edits, setEdits] = useState<Partial<Settings>>({});
-  const draft: Settings = { harness: "claude", model: "", effort: "", permissionMode: "", ...defaults, ...edits };
+  const { harness = "claude", model = "", effort = "", permissionMode = "" } = defaults ?? {};
+  const draft: Settings = { harness, model, effort, permissionMode, ...edits };
   const [fresh, setFresh] = useState(false);
   const [caps, setCaps] = useState<Capabilities | null>(null);
   const [worktree, setWorktree] = useState<string[] | null>(null);

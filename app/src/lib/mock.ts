@@ -1,3 +1,4 @@
+import type { UiSettings } from "./keymap";
 import { mockSessions, startSession } from "./mock-sessions";
 import type { Action, Addr, Client, L8Event, Node, Op, Result, Summary } from "./types";
 
@@ -192,8 +193,8 @@ const rootOf = (slug: string) => slug.split("--")[0];
 const projectOf = (t: Task): Addr => (t.project ? `project:${t.project}` : "app");
 const parentOf = (t: Task): Addr => (t.slug.includes("--") ? addrOf(t.slug.slice(0, t.slug.lastIndexOf("--"))) : projectOf(t));
 
-/** Returns an in-memory Client serving the app, project, task and artifact kinds the way layer8d does, after applying seed. */
-export function mockClient(seed: Op[] = []): Client {
+/** Returns an in-memory Client serving the app, project, task and artifact kinds the way layer8d does, after applying seed; ui adds fields to ui:settings. */
+export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {}): Client {
   const projects = new Map<string, string>();
   const tasks = new Map<string, Task>();
   const artifacts = new Map<string, { content: string; modified: string }>();
@@ -258,7 +259,7 @@ export function mockClient(seed: Op[] = []): Client {
       };
     }
     if (kind === "workflow" && workflows[path]) return { addr, kind, title: path, fields: { steps: workflows[path] }, children: [], actions: [] };
-    if (addr === "ui:settings") return { addr, kind: "ui", title: "settings", fields: { stages }, children: [], actions: [actions["set-stages"]] };
+    if (addr === "ui:settings") return { addr, kind: "ui", title: "settings", fields: { ...ui, stages }, children: [], actions: [actions["set-stages"]] };
     if (addr === "usage") return { addr, kind: "usage", title: "usage", fields: mockUsage(), children: [], actions: [] };
     const session = kind === "session" ? sessions.get(addr) : undefined;
     if (session) return session;
