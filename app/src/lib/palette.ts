@@ -47,6 +47,7 @@ const labels: Record<string, string> = {
   done: "Mark done",
   set: "Change model, effort or mode",
   "set-link": "Link an issue or URL",
+  "set-stage": "Set status",
   say: "Send a message",
   "send-now": "Send queued message now",
   interrupt: "Stop the current turn",

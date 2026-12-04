@@ -20,12 +20,14 @@ import { cn } from "@/lib/utils";
 import { toast } from "@/shell/Toasts";
 import { type Badge, useBadges } from "./badges";
 import { dots, TaskCard, TitleInput } from "./card";
-import { collapsedSet, counts, liveStatus, menuActions, quickProject, rows, walk, type TreeItem } from "./tree";
+import { StageChip, StageSubmenu, useStages } from "./stage";
+import { collapsedSet, counts, liveStatus, menuActions, quickProject, rows, stageEnum, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
 
-/** The actions a node offers right now, read when its menu opens; rename edits in place when onRename is given. */
-function NodeActions({ addr, onRename }: { addr: Addr; onRename?: () => void }) {
+/** The actions a node offers right now, read when its menu opens; rename edits in place when onRename is given, set-stage opens a Status submenu. */
+function NodeActions({ addr, stage, onRename }: { addr: Addr; stage?: string; onRename?: () => void }) {
   const client = useClient();
+  const stages = useStages();
   const [actions, setActions] = useState<Action[] | null>(null);
   useEffect(() => {
     client.getNode(addr, 0).then(
@@ -39,11 +41,15 @@ function NodeActions({ addr, onRename }: { addr: Addr; onRename?: () => void }) 
       <ContextMenuSeparator />
       {actions === null && <ContextMenuItem disabled>Loading…</ContextMenuItem>}
       {actions?.length === 0 && <ContextMenuItem disabled>No actions</ContextMenuItem>}
-      {actions?.map((a) => (
-        <ContextMenuItem key={a.name} title={a.help} onSelect={() => (a.name === "rename" && onRename ? onRename() : runAction(client, addr, a))}>
-          {a.name}
-        </ContextMenuItem>
-      ))}
+      {actions?.map((a) =>
+        a.name === "set-stage" ? (
+          <StageSubmenu key={a.name} addr={addr} stage={stage} choices={stages ?? stageEnum(a)} />
+        ) : (
+          <ContextMenuItem key={a.name} title={a.help} onSelect={() => (a.name === "rename" && onRename ? onRename() : runAction(client, addr, a))}>
+            {a.name}
+          </ContextMenuItem>
+        ),
+      )}
     </>
   );
 }
@@ -94,6 +100,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   const renameOnClose = useRef(false);
   const client = useClient();
   const archiving = useArchiving(item.addr);
+  const stages = useStages();
   const rename = (title: string) =>
     client.doOps([{ target: item.addr, action: "rename", args: { title } }]).then(([r]) => !r.ok && toast("error", r.message ?? "rename failed"));
   return (
@@ -130,6 +137,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           ) : (
             <span className="truncate">{item.title}</span>
           )}
+          <StageChip stage={item.stage} known={!stages || stages.includes(item.stage ?? "")} />
           <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
             {project ? (
               <Button
@@ -162,7 +170,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           setRenaming(true);
         }}
       >
-        <NodeActions addr={item.addr} onRename={() => (renameOnClose.current = true)} />
+        <NodeActions addr={item.addr} stage={item.stage} onRename={() => (renameOnClose.current = true)} />
       </ContextMenuContent>
     </ContextMenu>
   );

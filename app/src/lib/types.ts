@@ -6,6 +6,7 @@ export interface Summary {
   kind: string;
   title: string;
   status?: string;
+  stage?: string;
   children?: Summary[];
 }
 

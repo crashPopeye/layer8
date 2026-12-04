@@ -12,8 +12,9 @@ import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { prOf } from "@/panels/pr/model";
 import { armedRows, stepRows, type FanoutTask, type Mark, type Step, type StepRow, type WorkflowField } from "./steps";
+import { StageChip, StageMenu, useStages } from "./stage";
+import { stageEnum, type TreeItem } from "./tree";
 import { WorkflowMenu } from "./workflow-menu";
-import type { TreeItem } from "./tree";
 
 export const dots: Record<string, string> = {
   active: "bg-primary",
@@ -159,12 +160,14 @@ export function TaskCard({ item }: { item: TreeItem }) {
   const task = item.addr;
   const { node } = useNode(task, 0);
   const armed = useArmed(task);
+  const stages = useStages();
   const [error, setError] = useState<string | null>(null);
 
   const f = node?.fields ?? {};
   const wf = f.workflow as WorkflowField | undefined;
   const pr = prOf(node);
   const can = (action: string) => node?.actions.some((a) => a.name === action) ?? false;
+  const setStage = node?.actions.find((a) => a.name === "set-stage");
   const run = async (action: string, args?: unknown) => {
     const [r] = await client.doOps([{ target: task, action, args }]);
     setError(r.ok ? null : (r.message ?? `${action} failed`));
@@ -174,6 +177,11 @@ export function TaskCard({ item }: { item: TreeItem }) {
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1.5 px-1.5">
         <Title title={item.title} canRename={can("rename")} onRename={(title) => run("rename", { title })} />
+        {setStage ? (
+          <StageMenu addr={task} stage={item.stage} choices={stages ?? stageEnum(setStage)} />
+        ) : (
+          <StageChip stage={item.stage} known={!stages || stages.includes(item.stage ?? "")} />
+        )}
         {pr && (
           <button className="shrink-0 font-mono text-[11px] text-muted-foreground hover:text-foreground" title={`Open ${pr.url}`} onClick={() => openUrl(pr.url)}>
             #{pr.number}

@@ -109,6 +109,8 @@ export {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
+  menuCheckable,
+  menuIndicator,
   menuItem,
   menuLabel,
   menuSeparator,

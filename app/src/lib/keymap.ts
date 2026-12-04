@@ -53,6 +53,7 @@ export interface UiSettings {
   keys?: Record<string, string> | null;
   statusBar?: StatusBarLayout | null;
   shortcuts?: Rule[];
+  stages?: string[];
 }
 
 /** The key of every shortcut, following the bindings saved in ui:settings. */
