@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { demoSeed, mockClient } from "@/lib/mock";
+import { tracked } from "@/lib/pending";
 import { ClientProvider } from "@/lib/react";
 import type { Op } from "@/lib/types";
 import { toast } from "@/shell/Toasts";
@@ -13,9 +14,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderPanel(seed: Op[] = demoSeed) {
+function renderPanel(seed: Op[] = demoSeed, client = mockClient(seed)) {
   render(
-    <ClientProvider client={mockClient(seed)}>
+    <ClientProvider client={tracked(client)}>
       <ProjectsPanel />
     </ClientProvider>,
   );
@@ -59,4 +60,19 @@ it("removes an empty project", async () => {
   fireEvent.click(within(screen.getByText("Remove empty?").parentElement!).getByText("Remove"));
   await waitFor(() => expect(screen.queryByText("empty")).toBeNull());
   expect(toast).not.toHaveBeenCalled();
+});
+
+it("disables a project's buttons and spins in place of its folder while it is being removed", async () => {
+  const client = mockClient(demoSeed);
+  const real = client.doOps;
+  let finish!: () => void;
+  vi.spyOn(client, "doOps").mockImplementationOnce((ops) => new Promise((res) => (finish = () => res(real(ops)))));
+  renderPanel(demoSeed, client);
+  fireEvent.click(within(await row("web-app")).getByText("Remove"));
+  fireEvent.click(within(screen.getByText(/^Remove web-app\?/).parentElement!).getByText("Remove"));
+  const r = await row("web-app");
+  expect(within(r).getByText("Remove").closest("button")!.hasAttribute("disabled")).toBe(true);
+  expect(within(r).getByRole("status")).toBeTruthy();
+  await act(async () => finish());
+  await waitFor(() => expect(screen.queryByText("web-app")).toBeNull());
 });

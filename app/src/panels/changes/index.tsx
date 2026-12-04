@@ -1,6 +1,7 @@
 import { Columns2, GitCompare, RefreshCw, Rows2 } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { commentsOf, covers, type Comment } from "@/comments/model";
 import { CommentBox, CommentList, SendComments, useCShortcut } from "@/comments/ui";
 import { openDiff } from "@/dock/Dock";
@@ -188,16 +189,18 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
         />
         <div className="flex gap-1.5">
           <Button size="sm" variant="outline" disabled={!can("commit") || !message.trim() || !!action.busy} onClick={commit}>
+            {action.busy === "commit" && <Spinner className="text-current" />}
             Commit
           </Button>
           <Button size="sm" variant="outline" disabled={!can("push") || !!action.busy} onClick={() => action.run("push")}>
+            {action.busy === "push" && <Spinner className="text-current" />}
             Push
           </Button>
           <Button size="sm" className="ml-auto" disabled={!can("open-pr") || !!action.busy} onClick={() => action.run("open-pr")}>
+            {action.busy === "open-pr" && <Spinner className="text-current" />}
             Open PR
           </Button>
         </div>
-        {action.busy && <p className="text-muted-foreground">{action.busy}…</p>}
         {!action.busy && action.result && (
           <p className={cn("select-text", action.result.ok ? "text-muted-foreground" : "text-bad")}>{action.result.message}</p>
         )}

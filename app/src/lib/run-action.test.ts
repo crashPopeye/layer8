@@ -2,7 +2,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { closeTabsOf, newDraft, show } from "@/dock/Dock";
 import { openAction } from "@/shell/Palette";
 import { toast } from "@/shell/Toasts";
+import { act, renderHook } from "@testing-library/react";
 import { mockClient } from "./mock";
+import { tracked, usePending } from "./pending";
 import { runAction } from "./run-action";
 
 vi.mock("@/shell/Palette", () => ({ openAction: vi.fn() }));
@@ -60,4 +62,14 @@ it("archives at once and undoes it parent first, restoring each task's status", 
   );
   expect((await client.getNode("task:eng-482", 0)).fields?.status).toBe("active");
   expect((await client.getNode("task:eng-482/api", 0)).fields?.status).toBe("done");
+});
+
+it("shows the archive as pending on the task and its sub-task until it is done", async () => {
+  const client = tracked(seeded());
+  const { result } = renderHook(() => [usePending("task:eng-482"), usePending("task:eng-482/api")]);
+  let done!: Promise<unknown>;
+  act(() => void (done = runAction(client, "task:eng-482", { name: "archive" })));
+  expect(result.current).toEqual(["archive", "archive"]);
+  await act(() => done);
+  expect(result.current).toEqual([null, null]);
 });

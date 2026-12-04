@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { openPanel, openSession } from "@/dock/Dock";
 import { panel } from "@/dock/registry";
 import { addProject } from "@/lib/add-project";
@@ -66,6 +67,7 @@ export function Welcome({ onDismiss }: { onDismiss?: () => void }) {
           <Step n={2} title="Let layer8 set itself up">
             <p className="text-muted-foreground">An agent reads the repository and writes a workflow and session defaults tuned to it.</p>
             <Button size="sm" disabled={!project || busy} onClick={setUp}>
+              {busy && <Spinner className="text-current" />}
               Set up layer8
             </Button>
           </Step>
