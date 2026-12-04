@@ -315,6 +315,8 @@ func TestSettings(t *testing.T) {
 	e.ok("ui:settings", "set-defaults", `{"harness":"claude","model":"opus","effort":"high"}`)
 	e.ok("ui:settings", "set-defaults", `{"effort":"","permissionMode":"plan"}`)
 	e.fails("ui:settings", "set-defaults", `{"colour":"red"}`, "not a known argument")
+	e.ok("ui:settings", "set-defaults", `{"autopilot":"true"}`)
+	e.fails("ui:settings", "set-defaults", `{"autopilot":"maybe"}`, "must be one of")
 	e.ok("ui:settings", "bind", `{"command":"new-task","key":"⌘⇧M"}`)
 	e.ok("ui:settings", "bind", `{"command":"palette","key":"⌘P"}`)
 	e.ok("ui:settings", "bind", `{"command":"palette","key":""}`)
@@ -325,7 +327,7 @@ func TestSettings(t *testing.T) {
 	delete(fields, "stages")
 	delete(fields, "sound")
 	b, _ := json.Marshal(fields)
-	want := `{"defaults":{"harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"},"statusBar":null}`
+	want := `{"defaults":{"autopilot":"true","harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"},"statusBar":null}`
 	if string(b) != want {
 		t.Fatalf("settings = %s, want %s", b, want)
 	}

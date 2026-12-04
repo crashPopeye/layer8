@@ -82,7 +82,8 @@ func (s *Service) settingsActions() []tree.Action {
 	return []tree.Action{
 		{Name: "set-defaults", Help: "Set what new sessions start with; an empty value means the harness default", When: when, Run: s.setDefaults,
 			Args: json.RawMessage(`{"type":"object","properties":{
-				"harness":{"type":"string"},"model":{"type":"string"},"effort":{"type":"string"},"permissionMode":{"type":"string"}}}`)},
+				"harness":{"type":"string"},"model":{"type":"string"},"effort":{"type":"string"},"permissionMode":{"type":"string"},
+				"autopilot":{"type":"string","enum":["","true","false"],"description":"Whether the pre-armed workflow of a new task runs on autopilot"}}}`)},
 		{Name: "bind", Help: "Bind a window command to a key such as ⌘⇧N; an empty key restores the built-in one", When: when, Run: s.bind,
 			Args: json.RawMessage(`{"type":"object","required":["command","key"],"properties":{
 				"command":{"type":"string","description":"Command id, such as new-task"},"key":{"type":"string"}}}`)},

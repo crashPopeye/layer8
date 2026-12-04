@@ -1,38 +1,75 @@
 ---
 name: setup
-description: Set layer8 up for the current project - read the repository, write a workflow tuned to it, set session defaults, and offer a CLAUDE.md section on running the checks. Started by the first-run Welcome.
+description: Interview the user and tailor layer8 to how they work - a workflow for this project, session defaults, task statuses, sound and a task link - then hand off to the concepts and the panel builder. Started by Welcome.
 argument-hint: "[anything the user wants the setup to know]"
 ---
 
 # Set up layer8
 
-You run in a fresh task of the project layer8 was just pointed at. Leave the user with a workflow that fits this repository and sessions that start the way they like. Keep it short: they are trying layer8 for the first time.
+You run in a fresh task of a project, usually started from Welcome's **Tailor layer8**. Interview the user in at most 5 questions, show what will change, and write nothing until they say *Apply*. They may be trying layer8 for the first time, or re-running this to change one thing: either way keep it short.
 
-## 1. Read the repository
+## 1. Read
 
-Read `layer8://here` (MCP server `layer8`) for `worktree` and `project`. In the worktree, find:
+Read, with MCP server `layer8`:
+
+- `layer8://here`: `worktree`, `project`.
+- `layer8://app`: the project's title, the harnesses with their models and efforts, and the workflows that exist (`workflow:<name>` children).
+- `layer8://ui:settings`: the current `defaults`, `stages`, `sound` and `shortcuts`. Keep them: they are the "before" of the summary, and the recommended answers on a re-run.
+- `layer8://workflow:<project>` if it exists, where `<project>` is the project's title lowercased, with every run of other characters turned into one dash (`Billing API` → `billing-api`). The new-task draft pre-arms the workflow with that name, so use exactly this name.
+
+In the worktree, find:
 
 - the language(s) and package manager;
 - the commands that format, lint, typecheck, test and build (`Makefile`, `package.json` scripts, `justfile`, `go.mod`, `pyproject.toml`, …);
-- the CI config (`.github/workflows/*.yml`, `.gitlab-ci.yml`, …) and what it runs;
+- the CI config (`.github/workflows/*.yml`, `.gitlab-ci.yml`, …) and what it runs, and the git remote (`git remote get-url origin`);
 - an existing `CLAUDE.md` or `AGENTS.md`, and whether it says how to run the checks;
 - the size and shape of the codebase: one service or many, how big a typical change is.
 
-Read `layer8://app` for the workflows that already exist (`workflow:<name>` children) and their steps.
+## 2. Ask
 
-## 2. Ask at most 3 questions
+Ask with the `AskUserQuestion` tool, in 2 calls. Each question's first option is the current value on a re-run, or your guess from step 1 on a first run, labelled "(Recommended)". The user can always answer "Other" in their own words. Without `AskUserQuestion` (Codex, or a non-interactive session), ask all 5 in one plain message with numbered options; when nobody can answer, take the recommended options and say so in the summary.
 
-Only ask what the repository can't tell you, in one message, with your guess as the default. Good questions:
+**Call A** (4 questions):
 
-- How big is a typical change: a quick fix, or a feature split into several PRs?
-- Which model and permission mode should new sessions start with?
-- Should I add a section on running the checks to `CLAUDE.md`?
+| # | Question | Options | Maps to |
+|---|---|---|---|
+| 1 | How big is your typical change? | Quick fixes · Features in one PR · Features split into several PRs | the steps of `<project>.yaml` |
+| 2 | How hands-on do you want to be? | Review each step · Autopilot | `defaults.autopilot` (`false` / `true`) and `defaults.permissionMode` (`default` / `acceptEdits`) |
+| 3 | Which model and effort should new sessions start with? | 2-3 combinations from the harness's models and efforts in `layer8://app` | `defaults.model`, `defaults.effort` |
+| 4 | Which task statuses does your team use? | the current stages · Backlog, Doing, Review, Shipped | `set-stages` |
 
-If the user doesn't answer, go with your defaults.
+**Call B** (1 multiSelect question): *Anything else on every task?*
 
-## 3. Write the workflow
+| Option | Maps to |
+|---|---|
+| A sound when a session finishes | `set-sound {on}`; first option checked when the sound is on today |
+| Pin a link on each task (CI, issue tracker) | one more `set-shortcuts` rule, such as CI from the git remote: `https://github.com/<owner>/<repo>/actions?query=branch:{branch}` |
 
-Write `~/.layer8/workflows/<project>.yaml`, named after the project (lowercase, dashes). Use only `layer8:` skills that exist (see the built-in workflows). For example, for a mid-sized repository where most changes fit one PR:
+Map question 1 to the workflow:
+
+| Answer | Steps |
+|---|---|
+| Quick fixes | implement → describe-pr |
+| Features in one PR | research → implement → describe-pr |
+| Features split into several PRs | research → plan → implement\* → describe-pr\* (\* `fanout: subtasks`) |
+
+## 3. Summarise
+
+Show one table: each setting with `old → new` when it changes, and `unchanged` when it doesn't. For example:
+
+| Setting | Change |
+|---|---|
+| `workflow:billing-api` | — → implement → describe-pr |
+| defaults | harness default → opus, high, acceptEdits, autopilot on |
+| statuses | Todo … Done → Backlog → Doing → Review → Shipped |
+| sound | unchanged |
+| task shortcuts | `{link.label}` → `{link.label}`, CI |
+
+Then ask one question: *Apply* (Recommended) or *Change something*. On *Change something*, ask what to change, update the summary and ask again. Write nothing, and send no `do` op, before *Apply*.
+
+## 4. Apply
+
+Write `~/.layer8/workflows/<project>.yaml` when the steps change. Use only `layer8:` skills that exist. For "Features in one PR":
 
 ```yaml
 description: Research the code, implement the change and open its pull request
@@ -45,23 +82,39 @@ steps:
     skill: layer8:describe-pr
 ```
 
-Include `research` when the codebase is large enough that an agent needs a map first; include `plan` with `fanout: subtasks` on `implement` and `describe-pr` when changes usually span several PRs; drop both for a small repository. Read `layer8://workflow:<project>` afterwards: if it lists an error, fix the file.
-
-## 4. Set session defaults
-
-Apply the user's answer, or leave the harness defaults when they had none:
+Then send one `do` batch with only the ops whose setting changed; when nothing else changed, send none. `set-defaults` merges, so pass only the keys that change. `set-shortcuts` replaces the whole list: send **every current rule** from `ui:settings` plus the new one, or the user loses their rules.
 
 ```json
-{"ops":[{"target":"ui:settings","action":"set-defaults","args":{"model":"opus","permissionMode":"acceptEdits"}}]}
+{"ops":[
+  {"target":"ui:settings","action":"set-defaults","args":{"model":"opus","effort":"high","permissionMode":"acceptEdits","autopilot":"true"}},
+  {"target":"ui:settings","action":"set-stages","args":{"stages":["Backlog","Doing","Review","Shipped"]}},
+  {"target":"ui:settings","action":"set-sound","args":{"on":true,"name":"chime"}},
+  {"target":"ui:settings","action":"set-shortcuts","args":{"shortcuts":[{"label":"{link.label}","on":"task","when":"link","url":"{link.url}"},{"label":"CI","on":"task","url":"https://github.com/acme/billing-api/actions?query=branch:{branch}"}]}}
+]}
 ```
 
-## 5. Offer the CLAUDE.md section
+If the user asked for it and `CLAUDE.md` doesn't already say how to run the checks, add a short section listing the commands from step 1, in the order to run them. Commit it on the task's branch; don't push.
 
-If the user agreed and `CLAUDE.md` doesn't already say how to run the checks, add a short section listing the commands from step 1, in the order to run them. Commit it on the task's branch; don't push.
+## 5. Verify
 
-## 6. Finish
+Re-read `layer8://workflow:<project>`: if it lists an error, fix the file and read it again. Re-read `layer8://ui:settings` and check each value you sent. Report any op that failed, with its message.
 
-Tell the user, in a few lines, what you set up: the workflow name and its steps, the session defaults, and whether `CLAUDE.md` changed. Point them to **New task** and the workflow picker to start real work. Then mark this task done:
+## 6. Hand off
+
+Tell the user, in a few lines, what changed. Then point them to:
+
+- the concept cards on Welcome (tasks, sessions, skills, workflows, statuses, panels);
+- ⌘N: a new task in this project starts with the `<project>` workflow pre-armed, on autopilot if they chose it.
+
+Offer the panel builder: "Want a custom panel, such as your open PRs across projects?" Only on yes, start it in a new task:
+
+```json
+{"ops":[{"target":"project:<name>","action":"create-task","args":{"title":"Build a panel"}}]}
+```
+
+then `start-session` on the new task with `{"skill":"layer8:make-panel","title":"Build a panel","prompt":"Interview me about a panel to build"}`.
+
+Finally, if `done` is listed on `here`, mark this task done:
 
 ```json
 {"ops":[{"target":"here","action":"done"}]}

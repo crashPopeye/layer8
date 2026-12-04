@@ -22,5 +22,5 @@ async function reachable(url: string): Promise<boolean> {
 export async function connect(): Promise<Client> {
   const info = await daemonInfo();
   const slow = Number(new URLSearchParams(location.search).get("slow")) || 0;
-  return tracked(info && (await reachable(info.url)) ? httpClient(info) : mockClient(demoSeed, { delay: slow }));
+  return tracked(info && (await reachable(info.url)) ? httpClient(info) : mockClient(demoSeed, {}, { delay: slow }));
 }
