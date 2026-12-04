@@ -1,10 +1,12 @@
-import { Code2, Eye } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Code2, Eye, TableOfContents } from "lucide-react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { locate, type Lines } from "@/comments/model";
 import { useClient } from "@/lib/react";
 import { Code } from "./code";
 import { languageOf, viewerFor, type ViewerKind } from "./kind";
+import { outline, type Heading } from "./outline";
 
 const MarkdownView = lazy(() => import("./markdown").then((m) => ({ default: m.MarkdownView })));
 
@@ -28,6 +30,28 @@ const frameSelectionScript = `<script>(()=>{const post=(open)=>{const s=getSelec
 parent.postMessage({layer8Selection:{text:t,rect:r&&{left:r.left,top:r.top,bottom:r.bottom},open}},"*")};
 addEventListener("mouseup",()=>post(false));
 addEventListener("keydown",(e)=>{if(e.key==="c"&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&String(getSelection()).trim())post(true)})})()</script>`;
+
+/** A button opening the document's headings; choosing one scrolls the block at its source line into view. */
+function Outline({ headings, onJump }: { headings: Heading[]; onJump: (line: number) => void }) {
+  const top = Math.min(...headings.map((h) => h.level));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="icon-xs" title="Outline">
+          <TableOfContents />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-w-80">
+        {headings.length === 0 && <DropdownMenuItem disabled>No headings</DropdownMenuItem>}
+        {headings.map((h) => (
+          <DropdownMenuItem key={h.line} style={{ paddingLeft: 8 + (h.level - top) * 12 }} onSelect={() => onJump(h.line)}>
+            <span className="truncate">{h.text}</span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 function readSelection(root: HTMLElement, text: string): TextSelection | null {
   const sel = getSelection();
@@ -62,6 +86,7 @@ export function Viewer({
   const [file, setFile] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [source, setSource] = useState(false);
+  const headings = useMemo(() => (file?.kind === "markdown" ? outline(file.text) : []), [file]);
 
   useEffect(() => {
     let live = true;
@@ -106,15 +131,17 @@ export function Viewer({
   return (
     <div className="relative min-h-0 flex-1">
       {toggles && (
-        <Button
-          variant="outline"
-          size="icon-xs"
-          className="absolute top-2 right-4 z-10"
-          title={source ? "Show rendered" : "Show source"}
-          onClick={() => setSource(!source)}
-        >
-          {source ? <Eye /> : <Code2 />}
-        </Button>
+        <div className="absolute top-2 right-4 z-10 flex gap-1">
+          {file.kind === "markdown" && (
+            <Outline
+              headings={headings}
+              onJump={(line) => scroller.current?.querySelector(`[data-line="${line}"]`)?.scrollIntoView({ block: "start" })}
+            />
+          )}
+          <Button variant="outline" size="icon-xs" title={source ? "Show rendered" : "Show source"} onClick={() => setSource(!source)}>
+            {source ? <Eye /> : <Code2 />}
+          </Button>
+        </div>
       )}
       <div
         ref={scroller}
