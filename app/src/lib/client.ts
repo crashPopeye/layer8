@@ -26,6 +26,9 @@ export function httpClient({ url, token }: DaemonInfo): Client {
       if (opened) listeners.forEach((l) => l({ type: "resync" }));
       opened = true;
     };
+    source.onerror = () => {
+      opened = true;
+    };
     for (const type of eventTypes) {
       source.addEventListener(type, (m) => {
         const e = { type, data: JSON.parse((m as MessageEvent).data) } as L8Event;

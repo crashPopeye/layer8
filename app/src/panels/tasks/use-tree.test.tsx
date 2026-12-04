@@ -28,3 +28,18 @@ it("reads the tree once for a burst of node events", async () => {
   await act(() => vi.runAllTimersAsync());
   expect(reads()).toBe(2);
 });
+
+it("reads the tree again on a resync after a failed read", async () => {
+  const listeners = new Set<(e: L8Event) => void>();
+  const base = mockClient();
+  const getNode = vi.fn(base.getNode).mockRejectedValueOnce(new TypeError("Load failed"));
+  const client: Client = { ...base, getNode, subscribe: (l) => (listeners.add(l), () => listeners.delete(l)) };
+  const wrapper = ({ children }: { children: ReactNode }) => <ClientProvider client={client}>{children}</ClientProvider>;
+  const { result } = renderHook(() => useTree(), { wrapper });
+  await act(() => vi.runAllTimersAsync());
+  expect(result.current.error?.message).toBe("Load failed");
+
+  listeners.forEach((l) => l({ type: "resync" }));
+  await act(() => vi.runAllTimersAsync());
+  expect(result.current.error).toBeNull();
+});

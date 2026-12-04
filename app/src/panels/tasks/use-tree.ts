@@ -40,7 +40,7 @@ function storeFor(client: Client): Store {
       if (!off) {
         load();
         off = client.subscribe((e) => {
-          if (e.type === "node" && e.data.addrs.some((a) => a === "app" || a.startsWith("project:") || a.startsWith("task:"))) {
+          if (e.type === "resync" || (e.type === "node" && e.data.addrs.some((a) => a === "app" || a.startsWith("project:") || a.startsWith("task:")))) {
             clearTimeout(timer);
             timer = setTimeout(load, reloadDelay);
           }
@@ -60,7 +60,7 @@ function storeFor(client: Client): Store {
   return store;
 }
 
-/** The project → task → sub-task tree with sessions, shared by every caller and read again when a project or task changes. */
+/** The project → task → sub-task tree with sessions, shared by every caller and read again when a project or task changes or the event stream reconnects. */
 export function useTree(): State {
   const store = storeFor(useClient());
   return useSyncExternalStore(store.subscribe, () => store.state);
