@@ -103,3 +103,17 @@ func TestInstallAndMirrorCodex(t *testing.T) {
 		t.Fatalf("mirrored name = %v", fm["name"])
 	}
 }
+
+func TestSkillsSetStage(t *testing.T) {
+	want := map[string]string{
+		"research": "In progress", "implement": "In progress", "describe-pr": "In review",
+		"address-comments": "Done", "fix-ci": "Done", "make-panel": "Done",
+	}
+	for skill, stage := range want {
+		data, _ := fs.ReadFile(Files, "skills/"+skill+"/SKILL.md")
+		op := `{"target":"here","action":"set-stage","args":{"stage":"` + stage + `"}}`
+		if !strings.Contains(string(data), op) || !strings.Contains(string(data), "skip it when `set-stage` is not listed") {
+			t.Errorf("%s: no guarded set-stage %q", skill, stage)
+		}
+	}
+}

@@ -49,6 +49,12 @@ If the result is an error, read `layer8://ui/layout` and `layer8://ui/plugins` f
 
 ## 5. Finish
 
+Set the stage to `Done` (skip it when `set-stage` is not listed on `here` or does not offer that stage):
+
+```json
+{"ops":[{"target":"here","action":"set-stage","args":{"stage":"Done"}}]}
+```
+
 Tell the user the file path and how to change the panel later (edit the file, or ask again). Then, if `advance` is listed on `here`:
 
 ```json

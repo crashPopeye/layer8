@@ -10,6 +10,12 @@ argument-hint: "[extra instructions]"
 
 Read `layer8://here` (MCP server `layer8`): `worktree` (you run in it), `branch`, `base`, `parent`, and `artifacts` (also `$LAYER8_ARTIFACTS`). Read the newest `*-plan-*.md` there, plus the design and research it relies on.
 
+When the artifacts folder has no research (`NN-research-<slug>.md`), set the stage to `In progress` (skip it when `set-stage` is not listed on `here` or does not offer that stage):
+
+```json
+{"ops":[{"target":"here","action":"set-stage","args":{"stage":"In progress"}}]}
+```
+
 **Find your part of the plan.** The last segment of the `here` address is the sub-task name (`task:eng-482/pr2-middleware` → `pr2-middleware`); implement only the `## PR …: pr2-middleware` section. A root task with no sub-tasks implements the whole plan. With no plan, implement what the ticket and the user ask, and keep the change small.
 
 ## 2. Build
