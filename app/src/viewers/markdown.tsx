@@ -1,7 +1,9 @@
+import { Check, Copy } from "lucide-react";
 import { createElement, useEffect, useId, useMemo, useState } from "react";
 import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Lines } from "@/comments/model";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Code } from "./code";
 
@@ -56,13 +58,40 @@ function Mermaid({ text }: { text: string }) {
   );
 }
 
+/** A code block with a button that copies its raw text. */
+function CodeBlock({ text, lang }: { text: string; lang: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const copy = () => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {});
+  return (
+    <div className="group relative">
+      <Code text={text} lang={lang} />
+      <Button
+        size="xs"
+        variant="ghost"
+        title="Copy code"
+        onClick={copy}
+        className="absolute top-1.5 right-1.5 bg-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[copied]:opacity-100"
+        data-copied={copied || undefined}
+      >
+        {copied ? <Check /> : <Copy />}
+        {copied && "Copied"}
+      </Button>
+    </div>
+  );
+}
+
 const fenced: Components = {
   pre: ({ children }) => <>{children}</>,
   code: ({ className, children }) => {
     const lang = /language-([\w-]+)/.exec(className ?? "")?.[1];
     const text = String(children).replace(/\n$/, "");
     if (!lang && !String(children).includes("\n")) return <code>{children}</code>;
-    return lang === "mermaid" ? <Mermaid text={text} /> : <Code text={text} lang={lang ?? "text"} />;
+    return lang === "mermaid" ? <Mermaid text={text} /> : <CodeBlock text={text} lang={lang ?? "text"} />;
   },
 };
 
