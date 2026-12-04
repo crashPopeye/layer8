@@ -1,8 +1,9 @@
-import { Archive, ChevronDown, ChevronRight, FolderGit2, LoaderCircle, MessageSquare, Plus, Zap } from "lucide-react";
+import { Archive, ChevronDown, ChevronRight, FolderGit2, MessageSquare, Plus, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/components/error-card";
 import { ShortcutIcons } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
+import { Loading, Spinner } from "@/components/ui/spinner";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -13,7 +14,8 @@ import {
 import { newDraft, openPanel, show } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useClient } from "@/lib/react";
-import { runAction, useArchiving } from "@/lib/run-action";
+import { usePending } from "@/lib/pending";
+import { runAction } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useUnread } from "@/lib/unread";
@@ -100,7 +102,8 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
   const [renaming, setRenaming] = useState(false);
   const renameOnClose = useRef(false);
   const client = useClient();
-  const archiving = useArchiving(item.addr);
+  const pending = usePending(item.addr);
+  const archiving = pending === "archive";
   const stages = useStages();
   const rename = (title: string) =>
     client.doOps([{ target: item.addr, action: "rename", args: { title } }]).then(([r]) => !r.ok && toast("error", r.message ?? "rename failed"));
@@ -132,7 +135,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           >
             <Chevron className="size-3" />
           </button>
-          {project ? <FolderGit2 className="size-3.5" /> : archiving ? <LoaderCircle className="size-3 animate-spin text-muted-foreground" /> : dot(status)}
+          {pending ? <Spinner /> : project ? <FolderGit2 className="size-3.5" /> : dot(status)}
           {renaming ? (
             <TitleInput title={item.title} onRename={rename} onClose={() => setRenaming(false)} className="font-normal" />
           ) : (
@@ -180,7 +183,8 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
 function SessionRow({ session, task, depth }: { session: Summary; task: Addr; depth: number }) {
   const selected = useFocus() === session.addr;
   const [hover, setHover] = useState(false);
-  const archiving = useArchiving(task);
+  const archiving = usePending(task) === "archive";
+  const pending = usePending(session.addr);
   const unread = useUnread().has(session.addr);
   return (
     <ContextMenu>
@@ -200,7 +204,7 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
           )}
         >
           <span className="size-4 shrink-0" />
-          <span className="grid size-4 place-items-center">{dot(unread ? "unread" : session.status)}</span>
+          <span className="grid size-4 place-items-center">{archiving || pending ? <Spinner /> : dot(unread ? "unread" : session.status)}</span>
           <span className={cn("truncate", unread ? "font-medium text-foreground" : "text-muted-foreground")}>{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
             {hover && <ShortcutIcons addr={session.addr} go={() => show(session.addr, task)} />}
@@ -228,7 +232,7 @@ function readToggled(): Record<Addr, boolean> {
 
 /** The sidebar: the menu on top, the scrolling tree of projects, tasks, sub-tasks and sessions, and the focused task's card pinned below. */
 export function TasksPanel() {
-  const { tree, error } = useTree();
+  const { tree, error, loaded } = useTree();
   const [toggled, setToggled] = useState(readToggled);
 
   const collapsed = collapsedSet(tree, toggled);
@@ -259,7 +263,8 @@ export function TasksPanel() {
             <TreeRow key={r.item.addr} item={r.item} depth={r.depth} open={!collapsed.has(r.item.addr)} onToggle={() => toggle(r.item.addr)} />
           ),
         )}
-        {tree.length === 0 && !error && (
+        {!loaded && <Loading />}
+        {loaded && tree.length === 0 && !error && (
           <p className="px-2 text-muted-foreground">
             No projects yet. Add a git repository from Projects, or{" "}
             <button type="button" className="underline hover:text-foreground" onClick={() => openPanel("welcome")}>

@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react";
 import { closeTabsOf, newDraft, show } from "@/dock/Dock";
 import { openAction } from "@/shell/Palette";
 import { toast } from "@/shell/Toasts";
@@ -15,24 +14,6 @@ export function needsInput(action: { name: string; args?: unknown }): boolean {
 interface Archived {
   addr: Addr;
   status: string;
-}
-
-let archiving: Addr[] = [];
-const subscribers = new Set<() => void>();
-
-function setArchiving(next: Addr[]) {
-  archiving = next;
-  subscribers.forEach((s) => s());
-}
-
-function onArchiving(s: () => void) {
-  subscribers.add(s);
-  return () => subscribers.delete(s);
-}
-
-/** Says whether addr, or a task above it, is being archived, and re-renders when that changes. */
-export function useArchiving(addr: Addr): boolean {
-  return useSyncExternalStore(onArchiving, () => archiving.some((a) => addr === a || addr.startsWith(`${a}/`)));
 }
 
 /** Brings back what archive archived, parent first, each with its previous status. */
@@ -57,10 +38,9 @@ export async function runAction(client: Client, addr: Addr, action: { name: stri
   if (r.addr !== addr) show(r.addr);
 }
 
-/** Archives a task, marking it as archiving meanwhile, then closes the tabs of everything archived and offers Undo. */
+/** Archives a task, then closes the tabs of everything archived and offers Undo. */
 async function archive(client: Client, addr: Addr) {
-  setArchiving([...archiving, addr]);
-  const [r] = await client.doOps([{ target: addr, action: "archive" }]).finally(() => setArchiving(archiving.filter((a) => a !== addr)));
+  const [r] = await client.doOps([{ target: addr, action: "archive" }]);
   if (!r.ok) return toast("error", r.message ?? "archive failed");
   const archived = (r.data as { archived?: Archived[] } | undefined)?.archived ?? [];
   closeTabsOf(archived.map((a) => a.addr));

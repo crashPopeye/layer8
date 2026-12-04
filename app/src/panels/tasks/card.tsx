@@ -4,8 +4,10 @@ import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { ShortcutPills } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import { newSession, openSession, openTask } from "@/dock/Dock";
 import { arm, useArmed, type Armed } from "@/lib/armed";
+import { usePending } from "@/lib/pending";
 import { useClient, useNode } from "@/lib/react";
 import { openUrl } from "@/lib/tauri";
 import type { Addr } from "@/lib/types";
@@ -173,6 +175,7 @@ export function TaskCard({ item }: { item: TreeItem }) {
   const task = item.addr;
   const { node } = useNode(task, 0);
   const armed = useArmed(task);
+  const pending = usePending(task);
   const stages = useStages();
   const [error, setError] = useState<string | null>(null);
 
@@ -225,15 +228,15 @@ export function TaskCard({ item }: { item: TreeItem }) {
               <span className="flex-1 truncate">
                 ⟳ {wf.name} <span className="text-[11px] text-muted-foreground">{wf.status}</span>
               </span>
-              {can("set-autopilot") && <AutopilotSwitch on={wf.autopilot} onToggle={() => run("set-autopilot", { autopilot: !wf.autopilot })} />}
+              {can("set-autopilot") && <AutopilotSwitch on={wf.autopilot} disabled={!!pending} onToggle={() => run("set-autopilot", { autopilot: !wf.autopilot })} />}
               {can("next-step") && (
-                <Button size="xs" onClick={() => run("next-step")}>
-                  Next ▸
+                <Button size="xs" disabled={!!pending} onClick={() => run("next-step")}>
+                  {pending === "next-step" ? <Spinner className="text-current" /> : "Next ▸"}
                 </Button>
               )}
               {can("stop-workflow") && (
-                <Button variant="ghost" size="icon-xs" title="Stop the workflow" onClick={() => run("stop-workflow")}>
-                  <Square />
+                <Button variant="ghost" size="icon-xs" title="Stop the workflow" disabled={!!pending} onClick={() => run("stop-workflow")}>
+                  {pending === "stop-workflow" ? <Spinner /> : <Square />}
                 </Button>
               )}
             </div>

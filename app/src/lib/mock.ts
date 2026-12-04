@@ -193,8 +193,8 @@ const rootOf = (slug: string) => slug.split("--")[0];
 const projectOf = (t: Task): Addr => (t.project ? `project:${t.project}` : "app");
 const parentOf = (t: Task): Addr => (t.slug.includes("--") ? addrOf(t.slug.slice(0, t.slug.lastIndexOf("--"))) : projectOf(t));
 
-/** Returns an in-memory Client serving the app, project, task and artifact kinds the way layer8d does, after applying seed; ui adds fields to ui:settings. */
-export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {}): Client {
+/** Returns an in-memory Client serving the app, project, task and artifact kinds the way layer8d does, after applying seed; ui adds fields to ui:settings, delay slows every call. */
+export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {}, { delay = 0 } = {}): Client {
   const projects = new Map<string, string>();
   const tasks = new Map<string, Task>();
   const artifacts = new Map<string, { content: string; modified: string }>();
@@ -501,14 +501,20 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {})
   return {
     mode: "mock",
     label: "mock",
-    getNode: async (addr, depth = 1) => ({ ...get(addr), children: summaries(addr, depth) }),
+    getNode: async (addr, depth = 1) => {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      return { ...get(addr), children: summaries(addr, depth) };
+    },
     getJSON: async <T>(path: string) => {
       if (path.startsWith("/api/files?")) return { files: Object.keys(demoFiles).sort(), truncated: false } as T;
       const body = sessions.json(path);
       if (body === undefined) throw new Error(`${path.split("?")[0]} needs a running layer8d`);
       return body as T;
     },
-    doOps: async (ops) => ops.map(run),
+    doOps: async (ops) => {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      return ops.map(run);
+    },
     raw: async (path) => raw(path),
     subscribe(listener) {
       listeners.add(listener);

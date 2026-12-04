@@ -1,5 +1,6 @@
 import { GitPullRequest, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Loading, Spinner } from "@/components/ui/spinner";
 import { show } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useAction, useNode } from "@/lib/react";
@@ -34,14 +35,12 @@ function PullRequest({ addr }: { addr: Addr }) {
   const action = useAction(addr);
   const can = (name: string) => node?.actions.some((a) => a.name === name) ?? false;
   const pr = prOf(node);
-  const feedback = action.busy ? (
-    <p className="text-muted-foreground">{action.busy}…</p>
-  ) : (
-    action.result && <p className={cn("select-text", action.result.ok ? "text-muted-foreground" : "text-bad")}>{action.result.message}</p>
+  const feedback = !action.busy && action.result && (
+    <p className={cn("select-text", action.result.ok ? "text-muted-foreground" : "text-bad")}>{action.result.message}</p>
   );
 
   if (error) return <p className="p-3 text-bad">{error.message}</p>;
-  if (!node) return null;
+  if (!node) return <Loading className="p-3" />;
   const subs = prsOf(node);
   if (!pr) {
     return (
@@ -51,11 +50,13 @@ function PullRequest({ addr }: { addr: Addr }) {
           <div className="flex gap-2">
             {can("open-pr") && (
               <Button size="sm" disabled={!!action.busy} onClick={() => action.run("open-pr")}>
+                {action.busy === "open-pr" && <Spinner className="text-current" />}
                 Open PR
               </Button>
             )}
             {can("refresh-pr") && (
               <Button size="sm" variant="ghost" disabled={!!action.busy} onClick={() => action.run("refresh-pr")}>
+                {action.busy === "refresh-pr" && <Spinner className="text-current" />}
                 Find PR
               </Button>
             )}
@@ -79,7 +80,7 @@ function PullRequest({ addr }: { addr: Addr }) {
         {v.review && <Pill label={v.review} />}
         {v.merge && <Pill label={v.merge} />}
         <Button variant="ghost" size="icon-xs" className="ml-auto" title="Refresh" disabled={!can("refresh-pr") || !!action.busy} onClick={() => action.run("refresh-pr")}>
-          <RefreshCw />
+          {action.busy === "refresh-pr" ? <Spinner className="text-current" /> : <RefreshCw />}
         </Button>
       </div>
 

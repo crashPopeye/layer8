@@ -1,6 +1,7 @@
 import { Check, ListChecks, ListTree, MessageSquare, PanelsTopLeft, Sparkles, Workflow, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { newSession, openPanel, openSession } from "@/dock/Dock";
 import { addProject } from "@/lib/add-project";
 import { newTask } from "@/lib/commands";
@@ -187,6 +188,7 @@ export function Welcome({ onDismiss }: { onDismiss?: () => void }) {
             <Step n={2} title="Tailor layer8 to how I work">
               <p className="text-muted-foreground">An agent asks you a few questions, then sets up a workflow, session defaults and task statuses to match.</p>
               <Button size="sm" disabled={!project || busy} onClick={tailor}>
+                {busy && <Spinner className="text-current" />}
                 Tailor layer8
               </Button>
             </Step>

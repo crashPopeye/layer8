@@ -5,6 +5,7 @@ import { loadTree, type Loaded, type TreeItem } from "./tree";
 
 interface State extends Loaded {
   error: Error | null;
+  loaded: boolean;
 }
 
 interface Store {
@@ -29,12 +30,12 @@ function storeFor(client: Client): Store {
   const load = () => {
     const n = ++latest;
     loadTree(client.getNode).then(
-      (loaded) => n === latest && set({ ...loaded, error: null }),
-      (error: Error) => n === latest && set({ ...store!.state, error }),
+      (loaded) => n === latest && set({ ...loaded, error: null, loaded: true }),
+      (error: Error) => n === latest && set({ ...store!.state, error, loaded: true }),
     );
   };
   store = {
-    state: { tree: [], loose: [], error: null },
+    state: { tree: [], loose: [], error: null, loaded: false },
     subscribe(s) {
       subscribers.add(s);
       if (!off) {

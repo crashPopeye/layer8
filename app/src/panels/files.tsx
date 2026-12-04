@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, File as FileIcon, Folder as FolderIcon, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Loading } from "@/components/ui/spinner";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useClient } from "@/lib/react";
 import type { Addr } from "@/lib/types";
@@ -42,7 +43,8 @@ function FolderList({
   }, [client, task, path]);
 
   if (error) return <p className="px-2 text-bad">{error}</p>;
-  const sorted = (entries ?? []).filter((e) => e.name !== ".git").sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
+  if (!entries) return <Loading className="py-0.5" />;
+  const sorted = entries.filter((e) => e.name !== ".git").sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
   return sorted.map((e) => {
     const p = path === "." ? e.name : `${path}/${e.name}`;
     const isOpen = open.has(p);
