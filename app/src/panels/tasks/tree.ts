@@ -6,6 +6,7 @@ export interface TreeItem {
   kind: string;
   title: string;
   status?: string;
+  stage?: string;
   children: TreeItem[];
   sessions: Summary[];
 }
@@ -32,6 +33,7 @@ async function expand(s: Summary, known: number, get: Get): Promise<TreeItem> {
     kind: s.kind,
     title: s.title,
     status: s.status,
+    stage: s.stage,
     children: await Promise.all(tasks.map((c) => expand(c, known > 0 ? known - 1 : 1, get))),
     sessions: children.filter((c) => c.kind === "session"),
   };
@@ -110,9 +112,24 @@ export function latest(sessions: Summary[]): Summary | undefined {
   return sessions.filter((s) => s.status !== "done").at(-1) ?? sessions.at(-1);
 }
 
-const taskMenu = new Set(["rename", "done", "reopen", "archive"]);
+const taskMenu = new Set(["rename", "set-stage", "done", "reopen", "archive"]);
 
 /** The actions worth a right-click on a node: tasks keep an allow-list, other kinds keep them all. */
 export function menuActions<A extends { name: string }>(addr: Addr, actions: A[]): A[] {
   return addr.startsWith("task:") ? actions.filter((a) => taskMenu.has(a.name)) : actions;
+}
+
+/** A status a task can be set to; offList marks the task's current one when the user's list no longer holds it. */
+export type StageChoice = { value: string; offList?: boolean };
+
+/** The statuses to offer for a task: its current one first when the list lacks it, then the list. */
+export function stageChoices(current: string | undefined, list: string[]): StageChoice[] {
+  const choices = list.map((value) => ({ value }));
+  return current && !list.includes(current) ? [{ value: current, offList: true }, ...choices] : choices;
+}
+
+/** The status names a set-stage action accepts, without the empty one that clears it. */
+export function stageEnum(action?: { args?: unknown }): string[] {
+  const options = (action?.args as { properties?: { stage?: { enum?: string[] } } } | undefined)?.properties?.stage?.enum ?? [];
+  return options.filter(Boolean);
 }

@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
+import type { Client } from "@/lib/types";
 import { getFocus, setFocus } from "@/lib/focus";
 import { demoSeed, mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
@@ -12,8 +13,7 @@ afterEach(() => {
   act(() => setFocus("app"));
 });
 
-async function renderPanel() {
-  const client = mockClient(demoSeed);
+async function renderPanel(client: Client = mockClient(demoSeed)) {
   render(
     <ClientProvider client={client}>
       <TasksPanel />
@@ -68,4 +68,31 @@ it("renames a task inline from its right-click menu, starting from the current t
   fireEvent.change(input, { target: { value: "middleware" } });
   fireEvent.keyDown(input, { key: "Enter" });
   expect(await screen.findByText("middleware")).toBeTruthy();
+});
+
+it("shows each task's status on its row, muted once the user's list drops it", async () => {
+  const client = mockClient([
+    ...demoSeed,
+    { target: "task:eng-482/pr3-docs", action: "set-stage", args: { stage: "In review" } },
+    { target: "task:eng-501", action: "set-stage", args: { stage: "" } },
+  ]);
+  await renderPanel(client);
+  const chip = (title: string) => screen.getByText(title).closest("[role=treeitem]")!.querySelector("span.rounded.border");
+  await screen.findByText("pr3-docs");
+  expect(chip("pr3-docs")?.textContent).toBe("In review");
+  expect(chip("ENG-501 Upload progress UI")).toBeNull();
+
+  await act(() => client.doOps([{ target: "ui:settings", action: "set-stages", args: { stages: ["Todo", "Done"] } }]));
+  await waitFor(() => expect(chip("pr3-docs")?.getAttribute("title")).toBe("not in list"));
+  expect(chip("pr2-middleware")?.getAttribute("title")).toBeNull();
+});
+
+it("sets a task's status from the Status submenu of its right-click menu", async () => {
+  const client = mockClient(demoSeed);
+  await renderPanel(client);
+  fireEvent.contextMenu(await screen.findByText("pr3-docs"));
+  const status = await screen.findByRole("menuitem", { name: "Status" });
+  fireEvent.keyDown(status, { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
+  await waitFor(async () => expect((await client.getNode("task:eng-482", 1)).children.find((c) => c.title === "pr3-docs")?.stage).toBe("Done"));
 });

@@ -32,7 +32,7 @@ export default function setup(sdk) {
 | `watch(addr, depth, onNode)` | Calls `onNode(node)` now and whenever the node changes; returns the function that stops watching |
 | `useNode(addr, depth = 1)` | React hook: the node, or `null` while it loads or when it fails, re-rendered on change |
 | `do(ops)` | Runs actions: `ops` is `[{target, action, args?}]`, returns `Promise<[{ok, addr, message?, data?}]>`. Recorded as actor `plugin:<id>` |
-| `focus(addr, task?)` / `useFocus()` | Goes to a node: opens the tab of a task, session or artifact, focuses anything else (pass a session's task with it) / React hook returning the focused address |
+| `focus(addr, task?)` / `useFocus()` | Goes to a node: opens the task's tab, showing the session, artifact or terminal inside it; focuses anything else (pass a session's task with it) / React hook returning the focused address |
 | `registerPanel({id, title, icon?, component, defaultPosition?, areas?})` | Adds a panel the workspace opens as a tab. `icon` is a lucide name or component; `defaultPosition` is `right` (default) or `right-bottom` to open it in the right column, `center` or `left` to open it in the center; `areas` lists the areas it may sit in, `"center"` and `"right"`, any when absent: an opener, a menu or a drag that would put it elsewhere uses the first allowed area instead |
 | `registerCommand({id, title, group?, run})` | Adds a ⌘K command |
 | `registerSegment({id, title, component})` | Adds a status bar segment, saved as `<plugin>:<id>`. It starts hidden; the user shows it in Settings › Status bar. `component` renders `null` when it has nothing to show |

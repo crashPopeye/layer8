@@ -27,6 +27,9 @@ func TestCLIGetAndDo(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", "-b", "main", repo).CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
+	if out, err := exec.Command("git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init").CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v %s", err, out)
+	}
 
 	run := func(f func([]string, *bytes.Buffer) error, args ...string) (string, error) {
 		var out bytes.Buffer
@@ -65,6 +68,19 @@ func TestCLIGetAndDo(t *testing.T) {
 	}
 	if _, err := run(do, "project:gateway", "rename", "name:=42"); err == nil {
 		t.Fatal("rename with a number should fail validation")
+	}
+
+	if _, err := run(do, "project:gateway", "create-task", "slug=eng-1"); err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := run(get, "task:eng-1", "--json"); !strings.Contains(out, `"stage": "Todo"`) {
+		t.Fatalf("new task = %s", out)
+	}
+	if out, err := run(do, "task:eng-1", "set-stage", "stage=Bogus"); err == nil || !strings.Contains(out, `"Todo", "In progress", "In review", "Done", ""`) {
+		t.Fatalf("set-stage Bogus = %q, %v", out, err)
+	}
+	if out, err := run(do, "task:eng-1", "set-stage", "stage="); err != nil || out != "ok task:eng-1: task:eng-1 has no status\n" {
+		t.Fatalf("clear stage = %q, %v", out, err)
 	}
 
 	var actor string

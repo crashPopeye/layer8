@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/crashPopeye/layer8/internal/tree"
 )
@@ -18,12 +19,13 @@ type StatusBar struct {
 
 // Settings are the user's preferences: Defaults for new sessions (harness, model, effort, permissionMode),
 // Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
-// the task Shortcuts rules, the marketplace Sources, and the plugins Installed from them by id.
+// the task Shortcuts rules, the ordered task Stages, the marketplace Sources, and the plugins Installed from them by id.
 type Settings struct {
 	Defaults  map[string]string    `json:"defaults,omitempty"`
 	Keys      map[string]string    `json:"keys,omitempty"`
 	StatusBar *StatusBar           `json:"statusBar,omitempty"`
 	Shortcuts *[]Shortcut          `json:"shortcuts,omitempty"`
+	Stages    *[]string            `json:"stages,omitempty"`
 	Sources   []string             `json:"sources,omitempty"`
 	Installed map[string]Installed `json:"installed,omitempty"`
 }
@@ -49,6 +51,16 @@ func (st Settings) shortcuts() []Shortcut {
 	return *st.Shortcuts
 }
 
+// DefaultStages are the task statuses used until the user sets their own.
+var DefaultStages = []string{"Todo", "In progress", "In review", "Done"}
+
+func (st Settings) stages() []string {
+	if st.Stages == nil {
+		return DefaultStages
+	}
+	return *st.Stages
+}
+
 func (s *Service) settingsActions() []tree.Action {
 	when := on("settings")
 	return []tree.Action{
@@ -68,7 +80,15 @@ func (s *Service) settingsActions() []tree.Action {
 				"when":{"type":"string","description":"field.path to be non-empty, or field.path~text to contain text"},
 				"url":{"type":"string","description":"Template such as {link.url}"},
 				"panel":{"type":"string","description":"Dock panel id, such as pr"}}}}}}`)},
+		{Name: "set-stages", Help: "Set the ordered list of task statuses; omit stages to restore the default", When: when, Run: s.setStages,
+			Args: json.RawMessage(`{"type":"object","properties":{"stages":{"type":"array","items":{"type":"string"}}}}`)},
 	}
+}
+
+// Stages returns the user's ordered task statuses.
+func (s *Service) Stages() []string {
+	st, _ := s.load()
+	return st.Settings.stages()
 }
 
 // Defaults returns what new sessions start with, from the user's settings.
@@ -150,6 +170,33 @@ func (s *Service) setShortcuts(_ context.Context, _ tree.Node, args json.RawMess
 		return nil
 	})
 	return tree.Result{Message: "shortcuts updated"}, err
+}
+
+func (s *Service) setStages(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	a, err := decode[struct{ Stages *[]string }](args)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	if a.Stages != nil {
+		if len(*a.Stages) == 0 {
+			return tree.Result{}, errors.New("the status list is empty")
+		}
+		for i, name := range *a.Stages {
+			name = strings.TrimSpace(name)
+			if name == "" {
+				return tree.Result{}, fmt.Errorf("status %d is blank", i+1)
+			}
+			if slices.Contains((*a.Stages)[:i], name) {
+				return tree.Result{}, fmt.Errorf("status %q is listed twice", name)
+			}
+			(*a.Stages)[i] = name
+		}
+	}
+	err = s.update(func(st *state) error {
+		st.Settings.Stages = a.Stages
+		return nil
+	})
+	return tree.Result{Message: "task statuses updated"}, err
 }
 
 func orEmpty(ids *[]string) []string {

@@ -1,36 +1,46 @@
 import { expect, it } from "vitest";
-import { arrangement, draftTab, focusOf, isCurrent, kindOf } from "./content";
+import { arrangement, draftTab, focusOf, isCurrent, kindOf, taskTab, terminalTab } from "./content";
 
-it("builds the built-in presets around the focused task's session", () => {
+it("opens the built-in presets on one tab of the focused task, on its chat or its changes", () => {
   expect(arrangement("Default", "task:a", "session:s1")).toEqual({
-    tabs: [{ id: "session:s1", kind: "session", params: { task: "task:a" } }],
+    tabs: [{ id: "task:a", kind: "task", params: { task: "task:a", view: { kind: "session", addr: "session:s1" } } }],
     sidebar: true,
     inspector: true,
   });
-  expect(arrangement("Review", "task:a", null).tabs.map((t) => t.id)).toEqual(["new:task:a", "diff:task:a"]);
-  expect(arrangement("Wide diff", "task:a", "session:s1")).toMatchObject({ tabs: [{ id: "diff:task:a" }], sidebar: false, inspector: false });
+  expect(arrangement("Default", "task:a", null).tabs[0].params.view).toEqual({ kind: "new" });
+  expect(arrangement("Review", "task:a", "session:s1").tabs).toEqual([{ id: "task:a", kind: "task", params: { task: "task:a", view: { kind: "diff" } } }]);
+  expect(arrangement("Wide diff", "task:a", "session:s1")).toMatchObject({ tabs: [{ id: "task:a", params: { view: { kind: "diff" } } }], sidebar: false, inspector: false });
   expect(arrangement("Focus", null, null)).toEqual({ tabs: [], sidebar: true, inspector: false });
   expect(arrangement("unknown", "task:a", "session:s1")).toEqual(arrangement("Default", "task:a", "session:s1"));
 });
 
-it("focuses the session or artifact of a tab, else its task, and nothing for a tool panel", () => {
-  expect(focusOf("session:s1", { task: "task:a" })).toBe("session:s1");
-  expect(focusOf("artifact:a/plan.md", { task: "task:a" })).toBe("artifact:a/plan.md");
-  expect(focusOf("diff:task:a", { task: "task:a", file: "x.go" })).toBe("task:a");
-  expect(focusOf("new:task:a", { task: "task:a" })).toBe("task:a");
-  expect(focusOf("terminal:3f9a1c2e", { task: "task:a" })).toBe("terminal:3f9a1c2e");
+it("keys a task's tab on the task whatever it shows", () => {
+  const tab = taskTab("task:a", { kind: "artifact", addr: "artifact:a/plan.md" });
+  expect(tab.id).toBe("task:a");
+  expect(kindOf(tab.id)).toBe("task");
+  expect(kindOf("task:a/pr1")).toBe("task");
+});
+
+it("focuses the node a task's tab shows, else its task, and nothing for a tool panel", () => {
+  expect(focusOf("task:a", { task: "task:a", view: { kind: "session", addr: "session:s1" } })).toBe("session:s1");
+  expect(focusOf("task:a", { task: "task:a", view: { kind: "artifact", addr: "artifact:a/plan.md" } })).toBe("artifact:a/plan.md");
+  expect(focusOf("task:a", { task: "task:a", view: { kind: "terminal", addr: "terminal:3f9a1c2e" } })).toBe("terminal:3f9a1c2e");
+  expect(focusOf("task:a", { task: "task:a", view: { kind: "diff", file: "x.go", at: 1 } })).toBe("task:a");
+  expect(focusOf("task:a", { task: "task:a", view: { kind: "new" } })).toBe("task:a");
+  const terminal = terminalTab("terminal:9f8e7d6c");
+  expect(focusOf(terminal.id, terminal.params)).toBe("terminal:9f8e7d6c");
   expect(focusOf("theme", { slot: "center" } as never)).toBeNull();
   expect(kindOf("plugins")).toBeNull();
   expect(kindOf("session")).toBeNull();
-  expect(kindOf("artifacts")).toBeNull();
+  expect(kindOf("session:s1")).toBeNull();
   expect(focusOf("artifacts", undefined)).toBeNull();
 });
 
-it("treats layouts saved before the right grid as outdated", () => {
+it("treats layouts saved before task tabs as outdated", () => {
   expect(isCurrent({ grid: {}, panels: { tasks: {} } })).toBe(false);
   expect(isCurrent(null)).toBe(false);
-  expect(isCurrent({ version: 2, dock: {}, chrome: {} })).toBe(false);
-  expect(isCurrent({ version: 3, dock: {}, chrome: {}, right: [] })).toBe(true);
+  expect(isCurrent({ version: 3, dock: {}, chrome: {}, right: [] })).toBe(false);
+  expect(isCurrent({ version: 4, dock: {}, chrome: {}, right: [] })).toBe(true);
 });
 
 it("keys a draft tab on its project and focuses the project", () => {

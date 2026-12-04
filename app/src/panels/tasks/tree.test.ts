@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { demoSeed, mockClient } from "@/lib/mock";
 import type { Node, Summary } from "@/lib/types";
-import { archivedRoots, collapsedSet, counts, loadTree, menuActions, rows, type Row, type TreeItem } from "./tree";
+import { archivedRoots, collapsedSet, counts, loadTree, menuActions, rows, stageChoices, type Row, type TreeItem } from "./tree";
 
 it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", async () => {
   const client = mockClient([
@@ -24,7 +24,7 @@ it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", 
     ],
     ["web-app", ["ENG-501 Upload progress UI"]],
   ]);
-  expect(tree[0].children[1].children[0]).toMatchObject({ addr: "task:eng-482/pr1-store", kind: "task", status: "done" });
+  expect(tree[0].children[1].children[0]).toMatchObject({ addr: "task:eng-482/pr1-store", kind: "task", status: "done", stage: "Todo" });
   expect(get.mock.calls.map(([addr]) => addr).sort()).toEqual([
     "app",
     "task:eng-470",
@@ -121,10 +121,10 @@ it("lists only projects among the app's children", async () => {
 });
 
 it("keeps only the allow-listed actions in a task's menu, in their order", () => {
-  const actions = ["create-subtask", "rename", "done", "set-link", "add-comment", "advance", "commit", "archive", "stop-workflow"].map(
+  const actions = ["create-subtask", "rename", "set-stage", "done", "set-link", "add-comment", "advance", "commit", "archive", "stop-workflow"].map(
     (name) => ({ name, help: "" }),
   );
-  expect(menuActions("task:eng-482", actions).map((a) => a.name)).toEqual(["rename", "done", "archive"]);
+  expect(menuActions("task:eng-482", actions).map((a) => a.name)).toEqual(["rename", "set-stage", "done", "archive"]);
   expect(menuActions("project:web-app", actions)).toEqual(actions);
 });
 
@@ -140,4 +140,11 @@ it("lists quick tasks first as Quick sessions, and hides the scratch project whi
   const titles = (tree: TreeItem[]) => tree.map((i) => i.title);
   expect(titles(await loadTree(app(project("api", ["a"]), project("quick", ["q"]))))).toEqual(["Quick sessions", "api"]);
   expect(titles(await loadTree(app(project("api", ["a"]), project("quick", []))))).toEqual(["api"]);
+});
+
+it("offers a task's off-list status first, marked, then the user's list", () => {
+  const list = ["Spec", "Build"];
+  expect(stageChoices("Review", list)).toEqual([{ value: "Review", offList: true }, { value: "Spec" }, { value: "Build" }]);
+  expect(stageChoices("Build", list)).toEqual([{ value: "Spec" }, { value: "Build" }]);
+  expect(stageChoices("", list)).toEqual([{ value: "Spec" }, { value: "Build" }]);
 });

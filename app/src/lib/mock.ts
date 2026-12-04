@@ -29,6 +29,11 @@ const actions: Record<string, Action> = {
     }),
   },
   done: { name: "done", help: "Mark the task done; its worktree stays" },
+  "set-stages": {
+    name: "set-stages",
+    help: "Set the ordered list of task statuses; omit stages to restore the default",
+    args: { type: "object", properties: { stages: { type: "array", items: { type: "string" } } } },
+  },
   reopen: { name: "reopen", help: "Make the task active again, restoring its worktree" },
   archive: {
     name: "archive",
@@ -92,9 +97,17 @@ const runActions: Record<Run["status"], string[]> = {
   stopped: ["run-workflow"],
 };
 
+const defaultStages = ["Todo", "In progress", "In review", "Done"];
+
+const setStage = (stages: string[]): Action => ({
+  name: "set-stage",
+  help: "Set the task's status from the user's list; an empty stage clears it",
+  args: schema(["stage"], { stage: { enum: [...stages, ""], description: "Status name; empty clears it" } }),
+});
+
 const taskActions: Record<string, string[]> = {
-  active: ["create-subtask", "done", "archive", "open", "rename"],
-  done: ["reopen", "archive", "open", "rename"],
+  active: ["create-subtask", "done", "archive", "open", "rename", "set-stage"],
+  done: ["reopen", "archive", "open", "rename", "set-stage"],
   archived: ["reopen"],
 };
 
@@ -116,6 +129,7 @@ interface Task {
   branch: string;
   base: string;
   status: string;
+  stage: string;
 }
 
 const demoFiles: Record<string, string> = {
@@ -155,6 +169,7 @@ export function mockClient(seed: Op[] = []): Client {
   const emit = (addrs: Addr[]) => listeners.forEach((l) => l({ type: "node", data: { addrs: [...new Set(addrs)] } }));
   const sessions = mockSessions((e) => listeners.forEach((l) => l(e)));
   const runs = new Map<string, Run>();
+  let stages = defaultStages;
 
   function subProgress(sub: Summary, done: boolean) {
     const session = sessions.children(sub.addr).at(-1)?.addr.slice("session:".length) ?? "";
@@ -182,7 +197,7 @@ export function mockClient(seed: Op[] = []): Client {
   }
 
   const taskList = (where: (t: Task) => boolean): Summary[] =>
-    [...tasks.values()].filter(where).map((t) => ({ addr: addrOf(t.slug), kind: "task", title: t.title, status: t.status }));
+    [...tasks.values()].filter(where).map((t) => ({ addr: addrOf(t.slug), kind: "task", title: t.title, status: t.status, ...(t.stage && { stage: t.stage }) }));
   const artifactList = (root: string): Summary[] =>
     [...artifacts.keys()]
       .filter((k) => k.startsWith(root + "/"))
@@ -210,6 +225,7 @@ export function mockClient(seed: Op[] = []): Client {
       };
     }
     if (kind === "workflow" && workflows[path]) return { addr, kind, title: path, fields: { steps: workflows[path] }, children: [], actions: [] };
+    if (addr === "ui:settings") return { addr, kind: "ui", title: "settings", fields: { stages }, children: [], actions: [actions["set-stages"]] };
     if (addr === "usage") return { addr, kind: "usage", title: "usage", fields: mockUsage(), children: [], actions: [] };
     const session = kind === "session" ? sessions.get(addr) : undefined;
     if (session) return session;
@@ -237,7 +253,7 @@ export function mockClient(seed: Op[] = []): Client {
         },
         children: [...subs, ...sessions.children(addr), ...(t.slug === root ? artifactList(root) : [])],
         actions: [
-          ...taskActions[t.status].map((a) => actions[a]),
+          ...taskActions[t.status].map((a) => (a === "set-stage" ? setStage(stages) : actions[a])),
           ...(t.status === "active" ? [startSession, ...(r ? runActions[r.status] : ["run-workflow"]).map((a) => actions[a])] : []),
         ],
       };
@@ -295,6 +311,7 @@ export function mockClient(seed: Op[] = []): Client {
           branch: args.branch || slug,
           base: args.base || "main",
           status: "active",
+          stage: stages[0],
         });
       }
       case "create-subtask": {
@@ -308,6 +325,7 @@ export function mockClient(seed: Op[] = []): Client {
           branch: slug.replaceAll("--", "-"),
           base,
           status: "active",
+          stage: stages[0],
         });
       }
       case "done":
@@ -325,6 +343,21 @@ export function mockClient(seed: Op[] = []): Client {
         if (!title) return { ok: false, addr: n.addr, message: "title is empty" };
         t!.title = title;
         return ok(`${n.addr} renamed to "${title}"`);
+      }
+      case "set-stage":
+        if (![...stages, ""].includes(args.stage))
+          return { ok: false, addr: n.addr, message: `${n.addr} set-stage: args.stage must be one of ${[...stages, ""].map((v) => `"${v}"`).join(", ")}` };
+        t!.stage = args.stage;
+        return ok(t!.stage ? `${n.addr} status set to "${t!.stage}"` : `${n.addr} has no status`);
+      case "set-stages": {
+        const next = ((args.stages as string[] | undefined) ?? defaultStages).map((v) => v.trim());
+        if (next.length === 0) return { ok: false, addr: n.addr, message: "the status list is empty" };
+        const blank = next.indexOf("");
+        if (blank >= 0) return { ok: false, addr: n.addr, message: `status ${blank + 1} is blank` };
+        const twice = next.find((v, i) => next.indexOf(v) !== i);
+        if (twice) return { ok: false, addr: n.addr, message: `status "${twice}" is listed twice` };
+        stages = next;
+        return ok("task statuses saved");
       }
       case "open":
         return ok(`opened ${n.fields!.worktree} in ${args.target}`);

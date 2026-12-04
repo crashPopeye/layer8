@@ -40,7 +40,12 @@ func validate(rawSchema, args json.RawMessage) error {
 
 func (s *schema) check(path string, v any) error {
 	if len(s.Enum) > 0 && !slices.ContainsFunc(s.Enum, func(e any) bool { return reflect.DeepEqual(e, v) }) {
-		return fmt.Errorf("%s must be one of %v", path, s.Enum)
+		quoted := make([]string, len(s.Enum))
+		for i, e := range s.Enum {
+			b, _ := json.Marshal(e)
+			quoted[i] = string(b)
+		}
+		return fmt.Errorf("%s must be one of %s", path, strings.Join(quoted, ", "))
 	}
 	ok := true
 	switch s.Type {

@@ -322,6 +322,7 @@ func TestSettings(t *testing.T) {
 
 	fields := e.fields("ui:settings")
 	delete(fields, "shortcuts")
+	delete(fields, "stages")
 	b, _ := json.Marshal(fields)
 	want := `{"defaults":{"harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"},"statusBar":null}`
 	if string(b) != want {
@@ -397,5 +398,34 @@ func TestShortcutRules(t *testing.T) {
 	e.ok("ui:settings", "set-shortcuts", `{}`)
 	if got := rules(); got != defaults {
 		t.Fatalf("rules after reset = %s", got)
+	}
+}
+
+func TestStages(t *testing.T) {
+	e := newEnv(t)
+	stages := func() string {
+		b, _ := json.Marshal(e.fields("ui:settings")["stages"])
+		return string(b)
+	}
+	defaults := `["Todo","In progress","In review","Done"]`
+	if got := stages(); got != defaults {
+		t.Fatalf("default stages = %s", got)
+	}
+
+	e.ok("ui:settings", "set-stages", `{"stages":[" Spec ","Build"]}`)
+	if got := stages(); got != `["Spec","Build"]` {
+		t.Fatalf("stages = %s", got)
+	}
+	if got := e.svc.Stages(); len(got) != 2 || got[0] != "Spec" {
+		t.Fatalf("Stages() = %v", got)
+	}
+
+	e.fails("ui:settings", "set-stages", `{"stages":[]}`, "the status list is empty")
+	e.fails("ui:settings", "set-stages", `{"stages":["Spec","  "]}`, "status 2 is blank")
+	e.fails("ui:settings", "set-stages", `{"stages":["Done","Done "]}`, `status "Done" is listed twice`)
+
+	e.ok("ui:settings", "set-stages", `{}`)
+	if got := stages(); got != defaults {
+		t.Fatalf("stages after reset = %s", got)
 	}
 }

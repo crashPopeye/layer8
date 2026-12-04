@@ -21,6 +21,16 @@ it("renders markdown with gfm tables, and its source on toggle", async () => {
   expect(screen.getByText(/# Plan: rate-limit uploads/)).toBeTruthy();
 });
 
+it("scrolls to the heading chosen from the outline", async () => {
+  wrap(<Viewer src={artifact("05-plan.md")} name="05-plan.md" />);
+  const heading = await screen.findByRole("heading", { name: "Plan: rate-limit uploads" });
+  heading.scrollIntoView = vi.fn();
+
+  fireEvent.pointerDown(screen.getByTitle("Outline"), { button: 0, ctrlKey: false });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Plan: rate-limit uploads" }));
+  expect(heading.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+});
+
 it("renders html in a script-only sandbox from srcdoc", async () => {
   wrap(<Viewer src={artifact("mockup-limits.html")} name="mockup-limits.html" />);
   const frame = (await screen.findByTitle("mockup-limits.html")) as HTMLIFrameElement;

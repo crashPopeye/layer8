@@ -1,11 +1,12 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { getFocus } from "@/lib/focus";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
 import type { Addr, Client } from "@/lib/types";
 import "@/panels";
-import { closeActive, Dock, openDiff, openSession, openTask } from "./Dock";
+import { paneOf } from "@/panels/session/terminal-store";
+import { applyPreset, closeActive, closeTabsOf, Dock, newDraft, openArtifact, openDiff, openSession, openTask, show, Strip } from "./Dock";
 
 let client: Client;
 
@@ -15,10 +16,12 @@ beforeAll(async () => {
     unobserve() {}
     disconnect() {}
   } as never;
+  Element.prototype.scrollIntoView ??= () => {};
   client = mockClient([
     { target: "app", action: "add-project", args: { path: "/Users/me/src/api" } },
     { target: "project:api", action: "create-task", args: { title: "One", slug: "one" } },
     { target: "task:one", action: "start-session", args: { prompt: "go", title: "Only" } },
+    { target: "artifact:one/03-plan.md", action: "write", args: { content: "# Plan" } },
     { target: "project:api", action: "create-task", args: { title: "Two", slug: "two" } },
     { target: "task:two", action: "start-session", args: { prompt: "go", title: "Older" } },
     { target: "task:two", action: "start-session", args: { prompt: "go", title: "Newer" } },
@@ -26,6 +29,7 @@ beforeAll(async () => {
   ]);
   render(
     <ClientProvider client={client}>
+      <Strip />
       <Dock />
     </ClientProvider>,
   );
@@ -38,24 +42,80 @@ async function sessionsOf(task: Addr) {
   return ((await client.getNode(task, 1)).children ?? []).filter((c) => c.kind === "session").map((c) => c.addr);
 }
 
-it("opens a task's only session over its open diff tab", async () => {
+const tabs = () => within(screen.getByRole("tablist", { name: "Tabs" })).queryAllByRole("tab");
+const labels = () => tabs().map((t) => t.textContent);
+const active = () => tabs().find((t) => t.getAttribute("aria-selected") === "true")?.textContent;
+
+it("shows a task's session, artifact and changes in its one tab", async () => {
   const [only] = await sessionsOf("task:one");
-  act(() => openDiff("task:one"));
-  await act(() => openTask("task:one"));
-  expect(getFocus()).toBe(only);
+  act(() => openSession(only, "task:one"));
+  await waitFor(() => expect(labels()).toEqual(["One · Only"]));
+
+  act(() => openArtifact("artifact:one/03-plan.md"));
+  await waitFor(() => expect(labels()).toEqual(["One · 03-plan.md"]));
+  expect(getFocus()).toBe("artifact:one/03-plan.md");
+
+  act(() => openDiff("task:one", "go.mod"));
+  await waitFor(() => expect(labels()).toEqual(["One · Changes"]));
+  expect(getFocus()).toBe("task:one");
 });
 
-it("opens the session last shown rather than the newest", async () => {
+it("keeps what an open task's tab shows when the task is opened again", async () => {
+  await act(() => openTask("task:one"));
+  expect(labels()).toEqual(["One · Changes"]);
+});
+
+it("opens another task in its own tab and goes back to the first on its artifact", async () => {
+  await act(() => openTask("task:two"));
+  await waitFor(() => expect(labels()).toEqual(["One · Changes", "Two · Newer"]));
+  expect(active()).toBe("Two · Newer");
+
+  act(() => openArtifact("artifact:one/03-plan.md"));
+  await waitFor(() => expect(active()).toBe("One · 03-plan.md"));
+  expect(tabs()).toHaveLength(2);
+});
+
+it("marks the active tab and leaves its neighbour hidden for the separators", () => {
+  expect(tabs().map((t) => t.dataset.state)).toEqual(["active", "hidden"]);
+});
+
+it("reopens a closed task on the session last shown rather than the newest", async () => {
   const [older] = await sessionsOf("task:two");
   act(() => openSession(older, "task:two"));
-  act(closeActive);
-  act(() => openDiff("task:two"));
+  act(() => closeTabsOf(["task:two"]));
+  expect(labels()).toEqual(["One · 03-plan.md"]);
   await act(() => openTask("task:two"));
   expect(getFocus()).toBe(older);
+  await waitFor(() => expect(active()).toBe("Two · Older"));
 });
 
-it("opens a new-session tab for a task without sessions", async () => {
+it("opens a task without sessions on a new session", async () => {
   await act(() => openTask("task:none"));
   await waitFor(() => expect(screen.getByPlaceholderText(/new session/)).toBeTruthy());
   expect(getFocus()).toBe("task:none");
+  expect(active()).toBe("None · New session");
+  act(closeActive);
+});
+
+it("replaces a draft tab with its new task's tab in place", async () => {
+  act(() => newDraft("project:api"));
+  const at = labels().indexOf("New task");
+  expect(at).toBeGreaterThanOrEqual(0);
+  const [only] = await sessionsOf("task:none");
+  act(() => openSession(only ?? "session:x", "task:none", "draft:project:api"));
+  await waitFor(() => expect(labels()[at]).toMatch(/^None/));
+  expect(labels()).not.toContain("New task");
+});
+
+it("falls back to the Default preset for a layout saved before task tabs", async () => {
+  act(() => applyPreset("saved", { version: 3, dock: {}, chrome: {}, right: [] }));
+  await waitFor(() => expect(tabs()).toHaveLength(1));
+});
+
+it("shows a terminal in its task's chat pane instead of a tab", async () => {
+  const [only] = await sessionsOf("task:one");
+  await act(() => show("terminal:x", "task:one"));
+  expect(paneOf("task:one")).toBe("terminal:x");
+  expect(getFocus()).toBe(only);
+  expect(screen.queryAllByRole("tab").some((t) => t.textContent?.includes("Terminal"))).toBe(false);
 });
