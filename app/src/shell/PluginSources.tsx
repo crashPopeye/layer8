@@ -49,7 +49,7 @@ export function PluginSources() {
           <div className="flex items-center gap-2">
             <span className="font-medium">{s.name || s.source}</span>
             <span className="truncate text-muted-foreground">{s.source}</span>
-            <Button size="xs" variant="ghost" className="ml-auto" onClick={() => run("remove-source", { source: s.source })}>
+            <Button size="xs" variant="ghost" className="ml-auto" disabled={busy !== null} onClick={() => run("remove-source", { source: s.source })}>
               remove source
             </Button>
           </div>

@@ -1,8 +1,11 @@
 import { FolderGit2, Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { addProject } from "@/lib/add-project";
+import { usePending } from "@/lib/pending";
 import { useClient, useNode } from "@/lib/react";
+import { cn } from "@/lib/utils";
 import type { Op } from "@/lib/types";
 import { toast } from "@/shell/Toasts";
 import { TitleInput } from "./tasks/card";
@@ -19,6 +22,7 @@ function ProjectRow({ item }: { item: TreeItem }) {
   const path = useNode(item.addr, 0).node?.fields?.path as string | undefined;
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const pending = usePending(item.addr);
   const live = walk(item.children).filter((t) => t.status !== "archived").length;
   if (removing)
     return (
@@ -30,15 +34,18 @@ function ProjectRow({ item }: { item: TreeItem }) {
           <Button variant="ghost" size="xs" onClick={() => setRemoving(false)}>
             Cancel
           </Button>
-          <Button variant="destructive" size="xs" onClick={() => run({ target: item.addr, action: "remove" }).finally(() => setRemoving(false))}>
+          <Button variant="destructive" size="xs" onClick={() => (setRemoving(false), run({ target: item.addr, action: "remove" }))}>
             Remove
           </Button>
         </span>
       </div>
     );
   return (
-    <div className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted">
-      <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />
+    <div
+      aria-disabled={pending === "remove"}
+      className={cn("flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted", pending === "remove" && "pointer-events-none opacity-60")}
+    >
+      {pending ? <Spinner /> : <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />}
       {renaming ? (
         <TitleInput
           label="Project name"
@@ -54,10 +61,10 @@ function ProjectRow({ item }: { item: TreeItem }) {
         </>
       )}
       <span className="ml-auto flex shrink-0 gap-1">
-        <Button variant="ghost" size="xs" onClick={() => setRenaming(true)}>
+        <Button variant="ghost" size="xs" disabled={!!pending} onClick={() => setRenaming(true)}>
           Rename
         </Button>
-        <Button variant="ghost" size="xs" onClick={() => setRemoving(true)}>
+        <Button variant="ghost" size="xs" disabled={!!pending} onClick={() => setRemoving(true)}>
           Remove
         </Button>
       </span>

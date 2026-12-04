@@ -1,6 +1,7 @@
-import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { show } from "@/dock/Dock";
+import { usePending } from "@/lib/pending";
 import { useClient } from "@/lib/react";
 import { toast } from "@/shell/Toasts";
 import { archivedRoots, counts, type TreeItem } from "./tasks/tree";
@@ -8,15 +9,10 @@ import { useTree } from "./tasks/use-tree";
 
 function ArchivedRow({ item, reopenable }: { item: TreeItem; reopenable: boolean }) {
   const client = useClient();
-  const [busy, setBusy] = useState(false);
+  const reopening = usePending(item.addr) === "reopen";
   const subtasks = counts(item).subtasks;
-  const unarchive = () => {
-    setBusy(true);
-    client
-      .doOps([{ target: item.addr, action: "reopen" }])
-      .then(([r]) => !r.ok && toast("error", r.message ?? "reopen failed"))
-      .finally(() => setBusy(false));
-  };
+  const unarchive = () =>
+    client.doOps([{ target: item.addr, action: "reopen" }]).then(([r]) => !r.ok && toast("error", r.message ?? "reopen failed"));
   return (
     <div className="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted">
       <span className="truncate">{item.title}</span>
@@ -26,7 +22,8 @@ function ArchivedRow({ item, reopenable }: { item: TreeItem; reopenable: boolean
           Open
         </Button>
         {reopenable && (
-          <Button variant="ghost" size="xs" disabled={busy} onClick={unarchive}>
+          <Button variant="ghost" size="xs" disabled={reopening} onClick={unarchive}>
+            {reopening && <Spinner className="text-current" />}
             Unarchive
           </Button>
         )}

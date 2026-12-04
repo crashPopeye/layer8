@@ -4,6 +4,7 @@ import { openPanel } from "@/dock/Dock";
 import type { Client } from "@/lib/types";
 import { getFocus, setFocus } from "@/lib/focus";
 import { demoSeed, mockClient } from "@/lib/mock";
+import { tracked } from "@/lib/pending";
 import { ClientProvider } from "@/lib/react";
 import { registerBadge } from "./badges";
 import { TasksPanel } from "./panel";
@@ -18,7 +19,7 @@ afterEach(() => {
 
 async function renderPanel(client: Client = mockClient(demoSeed)) {
   render(
-    <ClientProvider client={client}>
+    <ClientProvider client={tracked(client)}>
       <TasksPanel />
     </ClientProvider>,
   );
@@ -112,4 +113,20 @@ it("keeps the menu above the scrolling tree and the focused card below it", asyn
   const tree = screen.getByRole("tree");
   expect(tree.contains(card)).toBe(false);
   expect(tree.parentElement!.lastElementChild).toBe(card);
+});
+
+it("shows a spinner in place of a row's dot while an action runs on it", async () => {
+  const client = mockClient(demoSeed);
+  const real = client.doOps;
+  let finish!: () => void;
+  vi.spyOn(client, "doOps").mockImplementationOnce((ops) => new Promise((res) => (finish = () => res(real(ops)))));
+  await renderPanel(client);
+  const row = (await screen.findByText("pr3-docs")).closest("[role=treeitem]")!;
+  fireEvent.contextMenu(row);
+  const status = await screen.findByRole("menuitem", { name: "Status" });
+  fireEvent.keyDown(status, { key: "ArrowRight" });
+  fireEvent.click(await screen.findByRole("menuitemradio", { name: "Done" }));
+  await waitFor(() => expect(row.querySelector("[role=status]")).toBeTruthy());
+  await act(async () => finish());
+  await waitFor(() => expect(row.querySelector("[role=status]")).toBeNull());
 });

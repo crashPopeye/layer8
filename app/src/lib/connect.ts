@@ -1,6 +1,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { httpClient, type DaemonInfo } from "./client";
 import { demoSeed, mockClient } from "./mock";
+import { tracked } from "./pending";
 import type { Client } from "./types";
 
 /** Finds the daemon's url and token: from the Tauri shell, the page query, or Vite env. */
@@ -17,8 +18,9 @@ async function reachable(url: string): Promise<boolean> {
   return fetch(new URL("/api/version", url)).then((r) => r.ok, () => false);
 }
 
-/** Returns a daemon Client when one answers, and the in-memory mock with a demo tree otherwise. */
+/** Returns a daemon Client when one answers, and the in-memory mock with a demo tree otherwise (slowed by `?slow=<ms>`); either way its actions are tracked as pending. */
 export async function connect(): Promise<Client> {
   const info = await daemonInfo();
-  return info && (await reachable(info.url)) ? httpClient(info) : mockClient(demoSeed);
+  const slow = Number(new URLSearchParams(location.search).get("slow")) || 0;
+  return tracked(info && (await reachable(info.url)) ? httpClient(info) : mockClient(demoSeed, { delay: slow }));
 }

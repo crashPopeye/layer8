@@ -1,6 +1,7 @@
 import { Check, Pencil, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { useAction, useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -23,7 +24,13 @@ export function CommentBox({
   style?: CSSProperties;
 }) {
   const [body, setBody] = useState(initial);
-  const save = () => body.trim() && onSave(body.trim());
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (!body.trim() || saving) return;
+    setSaving(true);
+    await onSave(body.trim());
+    setSaving(false);
+  };
   return (
     <div className={cn("flex flex-col gap-1.5 rounded-md border bg-card p-2 font-sans shadow-md", className)} style={style}>
       {quote && <blockquote className="line-clamp-3 border-l-2 pl-2 text-muted-foreground">{quote}</blockquote>}
@@ -44,7 +51,8 @@ export function CommentBox({
         <Button size="xs" variant="ghost" onClick={onCancel}>
           Cancel
         </Button>
-        <Button size="xs" disabled={!body.trim()} onClick={save}>
+        <Button size="xs" disabled={!body.trim() || saving} onClick={save}>
+          {saving && <Spinner className="text-current" />}
           Comment
         </Button>
       </div>
