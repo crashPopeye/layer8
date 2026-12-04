@@ -120,28 +120,72 @@ it("moves Welcome back to the center when a saved layout has it on the right", a
   expect(welcome()).toBeDefined();
 });
 
-/** Drags id over the strip and drops it there, returning whether the strip took it. */
-const dropOnStrip = (id: string) => {
-  const dataTransfer = { types: ["application/x-layer8-tab"], getData: () => id };
-  const taken = !fireEvent.dragOver(strip(), { dataTransfer });
-  fireEvent.drop(strip(), { dataTransfer });
-  return taken;
-};
 const inStrip = (title: string) => within(strip()).queryAllByRole("tab").some((t) => t.textContent?.includes(title));
+const stripTab = (title: string) => within(strip()).getAllByRole("tab").find((t) => t.textContent?.includes(title))!;
+const pane = (side: "center" | "right") => [...document.querySelectorAll(".dv-groupview")].find((g) => g.textContent?.includes("Artifacts") === (side === "right"))!;
 
-it("moves a right-column tab dropped on the strip into the center", async () => {
+/** Drags from with the pointer onto the element at to, at height y of a 400 px pane. */
+function drag(from: Element, to: Element, y = 100) {
+  document.elementFromPoint = () => to;
+  Element.prototype.getBoundingClientRect = () => ({ left: 0, right: 100, top: 0, bottom: 400, width: 100, height: 400, x: 0, y: 0, toJSON: () => ({}) });
+  fireEvent.pointerDown(from, { button: 0, clientX: 0, clientY: y, pointerId: 1 });
+  fireEvent.pointerMove(document, { clientX: 10, clientY: y, pointerId: 1 });
+  fireEvent.pointerUp(document, { clientX: 10, clientY: y, pointerId: 1 });
+}
+
+async function mountWithLinear() {
   await mount();
-  expect(inStrip("Artifacts")).toBe(false);
-  act(() => void expect(dropOnStrip("artifacts")).toBe(true));
-  expect(inStrip("Artifacts")).toBe(true);
+  act(() => openPanel("welcome"));
+  act(() => openPanel("linear-browser", "center"));
+  await screen.findByText("issues");
+}
+
+it("moves a strip tab dragged onto a right-column pane there", async () => {
+  await mountWithLinear();
+  act(() => drag(stripTab("Linear"), pane("right")));
+  expect(inStrip("Linear")).toBe(false);
+  expect(pane("right").textContent).toContain("Linear");
 });
 
-it("refuses a strip drop of a panel that may not sit in the center", async () => {
+it("splits the center down when a strip tab is dropped on its lower band", async () => {
+  await mountWithLinear();
+  act(() => drag(stripTab("Linear"), pane("center"), 300));
+  expect(inStrip("Linear")).toBe(true);
+  expect(stripTab("Welcome").dataset.state).toBe("visible");
+});
+
+it("activates a strip tab pressed without moving, and moves nothing", async () => {
+  await mountWithLinear();
+  const welcome = stripTab("Welcome");
+  fireEvent.pointerDown(welcome, { button: 0, clientX: 0, clientY: 0 });
+  fireEvent.pointerUp(document, { clientX: 0, clientY: 0 });
+  fireEvent.click(welcome);
+  expect(stripTab("Welcome").getAttribute("aria-selected")).toBe("true");
+  expect(inStrip("Linear")).toBe(true);
+});
+
+it("keeps Welcome in the center when dragged onto the right column", async () => {
+  await mountWithLinear();
+  act(() => drag(stripTab("Welcome"), pane("right")));
+  expect(inStrip("Welcome")).toBe(true);
+});
+
+it("reorders a strip tab dropped on the strip", async () => {
+  await mountWithLinear();
+  const order = () => within(strip()).getAllByRole("tab").map((t) => (t.textContent?.includes("Linear") ? "Linear" : t.textContent?.includes("Welcome") ? "Welcome" : "other"));
+  expect(order().indexOf("Linear")).toBeGreaterThan(order().indexOf("Welcome"));
+  act(() => drag(stripTab("Linear"), strip(), 10));
+  expect(order()[0]).toBe("Linear");
+});
+
+it("moves a right-column tab dragged by dockview onto the strip into the center", async () => {
   await mount();
-  const off = registerPanel({ id: "right-only", title: "Right only", icon: Puzzle, component: () => <p>right only</p>, defaultPosition: "right", areas: ["right"] });
-  act(() => openPanel("right-only"));
-  await screen.findByText("right only");
-  act(() => void expect(dropOnStrip("right-only")).toBe(false));
-  expect(inStrip("Right only")).toBe(false);
-  off();
+  const artifacts = screen.getAllByRole("tab").filter((t) => t.textContent?.includes("Artifacts")).pop()!;
+  const header = artifacts.closest(".dv-tab")!;
+  document.elementFromPoint = () => strip();
+  document.elementsFromPoint = () => [strip()];
+  fireEvent.pointerDown(header, { button: 0, clientX: 0, clientY: 0, pointerId: 2, pointerType: "mouse", isPrimary: true });
+  for (const x of [5, 20, 40]) fireEvent.pointerMove(header, { clientX: x, clientY: 0, pointerId: 2, pointerType: "mouse", isPrimary: true });
+  fireEvent.pointerUp(header, { clientX: 40, clientY: 0, pointerId: 2, pointerType: "mouse", isPrimary: true });
+  expect(inStrip("Artifacts")).toBe(true);
 });
