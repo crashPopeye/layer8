@@ -124,6 +124,7 @@ var migrations = []string{
 	`ALTER TABLE workflow_runs ADD COLUMN past TEXT NOT NULL DEFAULT '[]';`,
 	`ALTER TABLE tasks ADD COLUMN shortcuts TEXT NOT NULL DEFAULT '[]';
 	ALTER TABLE sessions ADD COLUMN shortcuts TEXT NOT NULL DEFAULT '[]';`,
+	`ALTER TABLE tasks ADD COLUMN stage TEXT NOT NULL DEFAULT '';`,
 }
 
 // Open opens the database at path and applies pending migrations.

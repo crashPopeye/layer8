@@ -103,7 +103,7 @@ func TestDoValidatesRunsAndRecords(t *testing.T) {
 		{tree.Op{Target: "lamp:desk", Action: "switch-on"}, false, "args.level is required"},
 		{tree.Op{Target: "lamp:desk", Action: "switch-on", Args: json.RawMessage(`{"level":"high"}`)}, false, "args.level must be of type integer"},
 		{tree.Op{Target: "lamp:desk", Action: "switch-on", Args: json.RawMessage(`{"level":1.5}`)}, false, "must be of type integer"},
-		{tree.Op{Target: "lamp:desk", Action: "switch-on", Args: json.RawMessage(`{"level":1,"color":"red"}`)}, false, "must be one of"},
+		{tree.Op{Target: "lamp:desk", Action: "switch-on", Args: json.RawMessage(`{"level":1,"color":"red"}`)}, false, `args.color must be one of "warm", "cold"`},
 		{tree.Op{Target: "lamp:desk", Action: "switch-on", Args: json.RawMessage(`{"level":1,"x":1}`)}, false, "args.x is not a known argument"},
 		{tree.Op{Target: "lamp:desk", Action: "explode"}, false, `has no action "explode"`},
 		{tree.Op{Target: "lamp:hall", Action: "switch-on", Args: json.RawMessage(`{"level":1}`)}, false, "not available right now"},
@@ -143,6 +143,41 @@ func TestDoValidatesRunsAndRecords(t *testing.T) {
 	db.QueryRow(`SELECT count(*) FROM actions_log`).Scan(&n)
 	if n != len(cases) {
 		t.Fatalf("save-layout was logged: actions_log has %d rows, want %d", n, len(cases))
+	}
+}
+
+func TestArgsForBuildsSchemaPerNode(t *testing.T) {
+	tr, _, _, _ := newTree(t)
+	ctx := context.Background()
+	user := tree.Actor{Kind: "user"}
+	tr.Register(tree.Kind{
+		Name: "paint",
+		Get:  func(ctx context.Context, a tree.Addr) (tree.Node, error) { return tree.Node{Title: a.Path()}, nil },
+		Actions: []tree.Action{{Name: "pick", Help: "Pick a shade",
+			ArgsFor: func(n tree.Node) json.RawMessage {
+				return json.RawMessage(`{"type":"object","required":["shade"],"properties":{"shade":{"enum":["light ` + n.Title + `","dark ` + n.Title + `"]}}}`)
+			},
+			Run: func(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
+				return tree.Result{Message: "picked"}, nil
+			}}},
+	})
+
+	n, err := tr.Get(ctx, user, "paint:blue", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(n.Actions[0].Args); !strings.Contains(got, `"light blue"`) {
+		t.Fatalf("args = %s", got)
+	}
+	r := tr.Do(ctx, user, []tree.Op{
+		{Target: "paint:blue", Action: "pick", Args: json.RawMessage(`{"shade":"light red"}`)},
+		{Target: "paint:blue", Action: "pick", Args: json.RawMessage(`{"shade":"dark blue"}`)},
+	})
+	if r[0].OK || !strings.Contains(r[0].Message, `must be one of "light blue", "dark blue"`) {
+		t.Fatalf("off-list pick = %+v", r[0])
+	}
+	if !r[1].OK {
+		t.Fatalf("valid pick = %+v", r[1])
 	}
 }
 
