@@ -592,8 +592,8 @@ function StripTab({ id, state, onPointerDown }: { id: string; state: TabState; o
       onPointerDown={onPointerDown}
       data-id={id}
       className={cn(
-        "relative max-w-52 shrink-0 rounded-t-md text-[12px] text-muted-foreground transition-colors select-none hover:bg-muted/40 hover:text-foreground",
-        "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:transition-colors",
+        "relative max-w-52 shrink-0 rounded-t-md text-[12px] text-muted-foreground select-none hover:bg-muted/40 hover:text-foreground",
+        "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full",
         state === "active" &&
           "bg-linear-to-t from-primary/20 to-transparent font-medium text-foreground after:bg-primary after:shadow-[0_0_10px_var(--primary)] hover:bg-transparent",
         state === "visible" && "text-foreground/85 after:bg-primary/35",
