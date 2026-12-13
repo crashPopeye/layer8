@@ -1,0 +1,20 @@
+layer8 plugin
+
+The following skills in skills/ are adapted from HumanLayer
+(https://github.com/humanlayer/humanlayer):
+
+  show-me                   from apps/riptide-humanlayer-claude-plugin/skills/show-me
+  design-discussion         from apps/riptide-rpi-claude-plugin/skills/create-design-discussion
+                            and apps/riptide-rpi-claude-plugin/skills/iterate-design-discussion
+  grind-design-discussion   from .claude/skills/grind-design-discussion
+  grind-research            from .claude/skills/grind-research
+  html-mockups              from .claude/skills/html-mockups
+
+HumanLayer
+Copyright 2025-2026 QueryTale, Inc. d/b/a HumanLayer
+Licensed under the Apache License, Version 2.0.
+
+The skills were changed for layer8: they use the layer8 artifacts folder and
+actions instead of HumanLayer paths, tools and hooks, the two design discussion
+skills are merged into one, and HumanLayer's design system is removed from
+html-mockups.

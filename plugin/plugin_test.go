@@ -12,8 +12,9 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-var wantSkills = []string{"address-comments", "describe-pr", "fix-ci", "implement", "layer8", "make-panel", "plan", "prd",
-	"research", "research-questions", "review", "review-comments", "setup", "tdd"}
+var wantSkills = []string{"address-comments", "describe-pr", "design-discussion", "fix-ci", "grind-design-discussion",
+	"grind-research", "html-mockups", "implement", "layer8", "make-panel", "plan", "prd", "research", "research-questions",
+	"review", "review-comments", "setup", "show-me", "tdd"}
 
 // frontmatter returns the YAML header of a SKILL.md.
 func frontmatter(t *testing.T, data []byte) map[string]any {

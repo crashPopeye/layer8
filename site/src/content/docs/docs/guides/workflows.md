@@ -33,6 +33,9 @@ Skills are named `layer8:<skill>`. They come with the app, are reinstalled into 
 |---|---|
 | `research-questions` | Turn a task into the factual questions a researcher must answer about the codebase before anyone designs a solution. Writes `NN-research-questions-<slug>.md` |
 | `research` | Document how the code relevant to a task works today, with file:line references, without proposing changes. Writes `NN-research-<slug>.md` |
+| `grind-research` | Run an autonomous pass on the research without your feedback: fill thin sections, answer open questions from the code, check every claim and `file:line` reference |
+| `design-discussion` | Work with you on the design decisions: current and desired state, proposed architecture, and open design questions with options that only you resolve. Writes `NN-design-discussion-<slug>.md`, or revises it from your feedback |
+| `grind-design-discussion` | Run an autonomous review pass on the design discussion: mine hidden assumptions, check the patterns to follow against the code, add missing options and questions |
 | `prd` | Write a product requirements document from the ticket and the research: the problem, who has it, what success looks like, and the solution at the level of behaviour. Writes `NN-prd-<slug>.md` |
 | `tdd` | Write the technical design: architecture, contracts, data model and the decisions behind them. Writes `NN-tdd-<slug>.md` |
 | `plan` | Turn the research and design into an implementation plan split into reviewable pull requests, and create one stacked sub-task per PR when there are several. Writes `NN-plan-<slug>.md` |
@@ -42,6 +45,8 @@ Skills are named `layer8:<skill>`. They come with the app, are reinstalled into 
 | `fix-ci` | Make the pull request's checks pass: read the failing jobs, reproduce locally, fix, push, repeat |
 | `address-comments` | Work through the unresolved review comments on the pull request: change the code where the reviewer is right, answer where they aren't, then push and reply |
 | `review-comments` | Address the comments you left in layer8 on artifacts and diff lines, then mark each one resolved |
+| `show-me` | Explain the current topic visually with the smallest view that makes the point: pseudocode, call trees, file trees, Mermaid, `diff` blocks, or one focused HTML artifact |
+| `html-mockups` | Build a rough HTML mockup of a screen or component in the product's own style, with its states and annotations. Writes `NN-mockup-<slug>.html` |
 | `make-panel` | Build a custom panel from a plain-language request ("a panel listing my open PRs across projects"): it first asks what the panel shows and may do, badges, third-party sign-in, dock area and refresh, then writes a JS plugin in `~/.layer8/plugins` |
 | `setup` | Interview the user and tailor layer8 to how they work: a workflow for the project, session defaults, task statuses, sound and a task link. Started by Welcome |
 | `layer8` | How to read and drive layer8 from a session: find the task, its artifacts, create sub-tasks, start sessions, open panels |
