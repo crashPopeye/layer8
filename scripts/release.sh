@@ -11,8 +11,9 @@ if gh release view "v$version" >/dev/null 2>&1; then echo "release v$version alr
 
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 tap="${repo%%/*}/homebrew-tap"
-tapgh() { env ${TAP_TOKEN:+GH_TOKEN="$TAP_TOKEN"} gh "$@"; }
-tapgh api "repos/$tap/contents/Casks/layer8.rb" -q .sha >/dev/null || { echo "TAP_TOKEN cannot read $tap; renew it before releasing" >&2; exit 1; }
+tapdir=$(mktemp -d)
+git clone -q --depth 1 "git@github.com:$tap.git" "$tapdir"
+git -C "$tapdir" push -q --dry-run origin HEAD || { echo "cannot push to $tap over SSH; check the tap deploy key" >&2; exit 1; }
 
 scripts/app.sh "$version"
 
@@ -28,6 +29,6 @@ JSON
 gh release create "v$version" --title "layer8 $version" --generate-notes --target "$(git rev-parse HEAD)" \
   "$bundle"/dmg/*.dmg "$bundle/macos/layer8.app.tar.gz" "$bundle/macos/layer8.app.tar.gz.sig" "$bundle/latest.json"
 
-scripts/cask.sh "$version" "$(shasum -a 256 "$bundle"/dmg/*.dmg | cut -d' ' -f1)" >"$bundle/layer8.rb"
-tapgh api -X PUT "repos/$tap/contents/Casks/layer8.rb" -f message="layer8 $version" \
-  -f content="$(base64 <"$bundle/layer8.rb")" -f sha="$(tapgh api "repos/$tap/contents/Casks/layer8.rb" -q .sha)" >/dev/null
+scripts/cask.sh "$version" "$(shasum -a 256 "$bundle"/dmg/*.dmg | cut -d' ' -f1)" >"$tapdir/Casks/layer8.rb"
+git -C "$tapdir" commit -qam "layer8 $version"
+git -C "$tapdir" push -q origin HEAD
