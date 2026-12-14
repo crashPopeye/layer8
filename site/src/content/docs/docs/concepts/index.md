@@ -69,7 +69,9 @@ A session is one conversation with an agent, started in the task's worktree (`st
 | model, effort, permission mode | passed to the harness; change them with `set` |
 | status | `queued`, `starting`, `running`, `waiting`, `idle`, `done`, `failed` |
 
-Talk to it with `say` (the Session panel's input). A message sent while the agent is busy queues until the turn ends; `send-now` (**Send now**) delivers it at once. `interrupt` stops the current turn, `fork` copies the conversation into a new session, `open-terminal` continues it in your terminal, `close` ends it. At most `maxSessions` (default 6) run at once; the rest queue.
+Talk to it with `say` (the Session panel's input). A message sent while the agent is busy queues until the turn ends; `send-now` (**Send now**) delivers it at once. `interrupt` stops the current turn (Esc twice), `fork` copies the conversation into a new session, `open-terminal` continues it in your terminal, `close` ends it. At most `maxSessions` (default 6) run at once; the rest queue.
+
+You can do all of this from the keyboard. Esc leaves the input, so keys A and D answer an approval. Enter goes back to the input of the active task's tab.
 
 Every session gets the layer8 MCP server, so the agent can read `layer8://here` (its task, branch, base, worktree and artifacts) and apply actions with the `do` tool, for example to create sub-tasks or open the PR.
 

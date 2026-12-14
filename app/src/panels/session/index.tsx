@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Loading } from "@/components/ui/spinner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, menuLabel } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { editable } from "@/lib/editable";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -170,9 +171,6 @@ function Header({ node, task, onMessage }: { node: Node; task: Addr; onMessage: 
     </div>
   );
 }
-
-const editable = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
 
 function SessionView({ node, task }: { node: Node; task: Addr }) {
   const client = useClient();

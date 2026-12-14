@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { arm, useArmed } from "@/lib/armed";
+import { editable } from "@/lib/editable";
 import type { UiSettings } from "@/lib/keymap";
 import { useClient, useNode } from "@/lib/react";
 import type { Addr, Client, Result, Summary } from "@/lib/types";
@@ -29,6 +30,9 @@ interface Capabilities {
   commands?: { name: string; description: string; argumentHint?: string; plugin?: string }[];
   models?: Model[];
 }
+
+/** How long after the first Esc a second one interrupts, in milliseconds. */
+const escWindow = 600;
 
 const capsCache = new Map<string, Promise<Capabilities>>();
 
@@ -75,7 +79,7 @@ export function subtaskName(prompt: string): string {
   return words.slice(0, 4).join("-") || "session";
 }
 
-/** Writes to a session of the task or starts a new one: ⏎ sends, ⌘⏎ sends now into a running turn, ⇧⏎ breaks the line, `/` and `@` complete, Esc twice interrupts. With create, task is a project and the first message creates the task the session starts in. */
+/** Writes to a session of the task or starts a new one: ⏎ sends, ⌘⏎ sends now into a running turn, ⇧⏎ breaks the line, `/` and `@` complete, Esc leaves the input and Esc twice interrupts. With create, task is a project and the first message creates the task the session starts in. */
 export function Composer({
   task,
   session,
@@ -243,6 +247,19 @@ export function Composer({
   function interrupt() {
     if (target && ["running", "waiting"].includes(String(f.status))) run(target, "interrupt");
   }
+  const interruptNow = useRef(interrupt);
+  interruptNow.current = interrupt;
+
+  // The first Esc leaves the input, so the second one reaches the window: only this composer, whose input it left, interrupts.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || editable(e.target) || Date.now() - lastEsc.current >= escWindow) return;
+      lastEsc.current = 0;
+      interruptNow.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (open && items.length) {
@@ -259,7 +276,11 @@ export function Composer({
     if (e.key === "Escape") {
       e.preventDefault();
       if (open) return setDismissed(open.start);
-      if (Date.now() - lastEsc.current < 600) interrupt();
+      if (Date.now() - lastEsc.current < escWindow) {
+        lastEsc.current = 0;
+        return interrupt();
+      }
+      box.current?.blur();
       lastEsc.current = Date.now();
       return;
     }
