@@ -10,7 +10,7 @@ You lay out the design choices and the user makes them. Recommend, but never dec
 
 ## 1. Orient
 
-Read `layer8://here` (MCP server `layer8`): `artifacts` (also `$LAYER8_ARTIFACTS`), `worktree`, `branch`. Read every file in the artifacts folder in full, except `*-research-questions-*.md`: those were inputs to the research only.
+Read `layer8://here` (MCP server `layer8`): `artifacts` (also `$LAYER8_ARTIFACTS`), `worktree`, `branch`. From the artifacts folder, read in full the ticket, the research, the PRD and the newest design discussion for this task.
 
 - When a `*-design-discussion-*.md` exists, you **revise** the newest one from what the user typed. If they typed no feedback, ask what to change and wait.
 - Otherwise you **write** a new one from the research and the user's request.

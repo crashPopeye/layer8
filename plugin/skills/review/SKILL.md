@@ -8,7 +8,7 @@ argument-hint: "[what to focus on]"
 
 ## 1. Orient
 
-Read `layer8://here` (MCP server `layer8`): `worktree`, `branch`, `base`, `artifacts` (also `$LAYER8_ARTIFACTS`). Read the plan section for this task (see the `implement` skill for how to find it) and get the change with `git diff <base>...HEAD` plus uncommitted work (`git status`).
+Read `layer8://here` (MCP server `layer8`): `worktree`, `branch`, `base`, `artifacts` (also `$LAYER8_ARTIFACTS`). Read the plan section for this task (for a sub-task, the newest file from `grep -lE '^## PR .*: <sub-task name>$' "$LAYER8_ARTIFACTS"/*-plan-*.md`; otherwise the newest plan about this task) and get the change with `git diff <base>...HEAD` plus uncommitted work (`git status`).
 
 ## 2. Review
 

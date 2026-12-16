@@ -8,7 +8,7 @@ argument-hint: "[product notes]"
 
 ## 1. Orient
 
-Read `layer8://here` (MCP server `layer8`) and every artifact in its `artifacts` folder (also `$LAYER8_ARTIFACTS`): ticket, research, earlier drafts. Add what the user typed.
+Read `layer8://here` (MCP server `layer8`). From its `artifacts` folder (also `$LAYER8_ARTIFACTS`), read the ticket, the research for this task, and the PRD when you are revising one. Add what the user typed.
 
 ## 2. Decide what you don't know
 

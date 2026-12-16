@@ -10,7 +10,7 @@ argument-hint: "[notes for reviewers]"
 
 Read `layer8://here` (MCP server `layer8`): `title`, `branch`, `base`, `artifacts` (also `$LAYER8_ARTIFACTS`), `pr`. If `pr` already shows an open pull request, update its description with `gh pr edit` instead of opening another.
 
-Collect `git log <base>..HEAD`, `git diff <base>...HEAD --stat` and the parts of the diff that matter. Read the plan section for this task and any deviations noted by the implement session.
+Collect `git log <base>..HEAD`, `git diff <base>...HEAD --stat` and the parts of the diff that matter. Read the plan section for this task (for a sub-task, in the newest file from `grep -lE '^## PR .*: <sub-task name>$' "$LAYER8_ARTIFACTS"/*-plan-*.md`; otherwise the newest plan about this task) and any deviations noted by the implement session.
 
 ## 2. Write the description
 

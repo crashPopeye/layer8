@@ -118,3 +118,18 @@ func TestSkillsSetStage(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillsReadOnlyRelevantArtifacts(t *testing.T) {
+	for _, skill := range wantSkills {
+		data, _ := fs.ReadFile(Files, "skills/"+skill+"/SKILL.md")
+		for _, phrase := range []string{"every artifact", "every file"} {
+			if strings.Contains(string(data), phrase) {
+				t.Errorf("%s: reads %s", skill, phrase)
+			}
+		}
+	}
+	data, _ := fs.ReadFile(Files, "skills/implement/SKILL.md")
+	if !strings.Contains(string(data), `grep -lE '^## PR .*: <sub-task name>$' "$LAYER8_ARTIFACTS"/*-plan-*.md`) {
+		t.Error("implement: no command to find the plan by its heading")
+	}
+}

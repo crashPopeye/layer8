@@ -149,11 +149,9 @@ func (s *Server) call(r *http.Request, req request) (any, error) {
 		if err != nil {
 			return nil, invalidParams(err)
 		}
+		n.Children = slices.DeleteFunc(slices.Clone(n.Children), func(c tree.Summary) bool { return c.Kind == "artifact" })
 		data, _ := json.Marshal(n)
-		return map[string]any{"contents": []map[string]string{
-			{"uri": p.URI, "mimeType": "application/json", "text": string(data)},
-			{"uri": p.URI, "mimeType": "text/plain", "text": tree.Render(n)},
-		}}, nil
+		return map[string]any{"contents": []map[string]string{{"uri": p.URI, "mimeType": "application/json", "text": string(data)}}}, nil
 	case "resources/subscribe", "resources/unsubscribe":
 		return map[string]any{}, s.subscribe(r, by, p.URI, req.Method == "resources/subscribe")
 	case "tools/list":
