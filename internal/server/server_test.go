@@ -62,7 +62,7 @@ func TestAccessRules(t *testing.T) {
 		{"own origin", "GET", "/api/version", map[string]string{"Origin": "http://localhost:7979"}, "localhost:7979", 200},
 		{"preflight skips token", "OPTIONS", "/api/node", map[string]string{"Origin": "tauri://localhost"}, "", 204},
 		{"unknown node", "GET", "/api/node?addr=ghost:x&token=s3cret", nil, "", 404},
-		{"bad depth", "GET", "/api/node?depth=9&token=s3cret", nil, "", 400},
+		{"bad depth", "GET", "/api/node?depth=99&token=s3cret", nil, "", 400},
 		{"public route skips token", "GET", "/oauth/callback/x", nil, "", 200},
 		{"public route checks host", "GET", "/oauth/callback/x", nil, "evil.example:7979", 403},
 		{"public route checks origin", "GET", "/oauth/callback/x", map[string]string{"Origin": "https://evil.example"}, "", 403},

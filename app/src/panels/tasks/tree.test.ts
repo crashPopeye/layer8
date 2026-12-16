@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { demoSeed, mockClient } from "@/lib/mock";
 import type { Node, Summary } from "@/lib/types";
-import { archivedRoots, collapsedSet, counts, liveStatus, loadTree, menuActions, rows, stageChoices, type Row, type TreeItem } from "./tree";
+import { archivedRoots, collapsedSet, counts, liveStatus, loadTree, rows, stageChoices, taskMenu, type Row, type TreeItem } from "./tree";
 
 it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", async () => {
   const client = mockClient([
@@ -25,13 +25,13 @@ it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", 
     ["web-app", ["ENG-501 Upload progress UI"]],
   ]);
   expect(tree[0].children[1].children[0]).toMatchObject({ addr: "task:eng-482/pr1-store", kind: "task", status: "done", stage: "Todo" });
-  expect(get.mock.calls.map(([addr]) => addr).sort()).toEqual([
-    "app",
-    "task:eng-470",
-    "task:eng-482",
-    "task:eng-482/pr2-middleware/fixups",
-    "task:eng-501",
-  ]);
+  expect(get).toHaveBeenCalledTimes(1);
+
+  const older = vi.fn<typeof client.getNode>(async (addr, depth = 1) => {
+    if (depth > 2) throw new Error("depth must be 0, 1 or 2");
+    return client.getNode(addr, depth);
+  });
+  expect((await loadTree(older)).tree).toEqual(tree);
 });
 
 it("flattens to rows, honouring collapsed nodes and hiding archived tasks", async () => {
@@ -120,12 +120,11 @@ it("lists only projects among the app's children", async () => {
   expect(tree.map((i) => i.addr)).toEqual(["project:api"]);
 });
 
-it("keeps only the allow-listed actions in a task's menu, in their order", () => {
-  const actions = ["create-subtask", "rename", "set-stage", "done", "set-link", "add-comment", "advance", "commit", "archive", "stop-workflow"].map(
-    (name) => ({ name, help: "" }),
-  );
-  expect(menuActions("task:eng-482", actions).map((a) => a.name)).toEqual(["rename", "set-stage", "done", "archive"]);
-  expect(menuActions("project:web-app", actions)).toEqual(actions);
+it("knows a task's menu from its status alone", () => {
+  const names = (status?: string) => taskMenu(status).map((a) => a.name);
+  expect(names("active")).toEqual(["done", "archive", "rename", "set-stage"]);
+  expect(names("done")).toEqual(["reopen", "archive", "rename", "set-stage"]);
+  expect(names("archived")).toEqual(["reopen"]);
 });
 
 it("lists quick tasks first as Quick sessions, and hides the scratch project while it has none", async () => {

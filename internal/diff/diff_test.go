@@ -1,6 +1,7 @@
 package diff_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -8,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/crashPopeye/layer8/internal/diff"
 	"github.com/crashPopeye/layer8/internal/gitx"
@@ -119,6 +121,65 @@ func TestCommitRefreshesFields(t *testing.T) {
 	if n.Fields["git"].(gitx.Status).Changed != 0 || n.Fields["ahead"] != 1 {
 		t.Fatalf("after commit: git = %+v, ahead = %v", n.Fields["git"], n.Fields["ahead"])
 	}
+}
+
+func TestLastKnownReadsNeverWaitForGit(t *testing.T) {
+	e, wt := setup(t)
+	changed := make(chan struct{}, 8)
+	e.Tree.OnChange = func([]tree.Addr) { changed <- struct{}{} }
+	read := func() tree.Node {
+		t.Helper()
+		n, err := e.Tree.Get(tree.WithRead(t.Context(), tree.LastKnown), tree.Actor{Kind: "user"}, task, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	settle := func(files int) {
+		t.Helper()
+		deadline := time.After(10 * time.Second)
+		for {
+			if st, ok := read().Fields["changes"].(diff.Stats); ok && st.Files == files {
+				return
+			}
+			select {
+			case <-changed:
+			case <-deadline:
+				t.Fatalf("never reported %d changed files", files)
+			}
+		}
+	}
+
+	if n := read(); n.Fields["changes"] != nil || n.Fields["git"] != nil {
+		t.Fatalf("the first read waited for git: %v", n.Fields)
+	}
+	settle(0)
+	testkit.Write(t, wt, "new.txt", "fresh\n")
+	gitx.Forget(wt)
+	if st := read().Fields["changes"].(diff.Stats); st.Files != 0 {
+		t.Fatalf("read after a change waited for git: %+v", st)
+	}
+	settle(1)
+}
+
+func TestOnlyLiveActionsReadGit(t *testing.T) {
+	e, wt := setup(t)
+	calls := 0
+	e.Tree.AddFields("task", func(ctx context.Context, n tree.Node) (map[string]any, error) {
+		if n.Fields["git"] != nil || n.Fields["changes"] != nil {
+			calls++
+		}
+		return nil, nil
+	})
+	e.OK(task, "rename", map[string]any{"title": "Renamed"})
+	if calls != 0 {
+		t.Fatal("rename read git")
+	}
+	testkit.Git(t, wt, "config", "user.name", "t")
+	testkit.Git(t, wt, "config", "user.email", "t@t")
+	e.Get(task)
+	testkit.Write(t, wt, "new.txt", "fresh\n")
+	e.OK(task, "commit", map[string]any{"message": "add"})
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }

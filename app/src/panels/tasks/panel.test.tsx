@@ -141,3 +141,15 @@ it("shows Loading, not the empty state, until the tree is read", async () => {
   expect(screen.getByText("Loading…")).toBeTruthy();
   expect(screen.queryByText(/No projects yet/)).toBeNull();
 });
+
+it("shows a task's whole menu at once, even while the daemon does not answer", async () => {
+  const client = mockClient(demoSeed);
+  const getNode: Client["getNode"] = (addr, depth) => (addr.startsWith("task:") ? new Promise(() => {}) : client.getNode(addr, depth));
+  render(
+    <ClientProvider client={{ ...client, getNode }}>
+      <TasksPanel />
+    </ClientProvider>,
+  );
+  fireEvent.contextMenu(await screen.findByText("pr2-middleware"));
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Open", "done", "archive", "rename", "Status"]);
+});

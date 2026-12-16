@@ -15,23 +15,23 @@ import (
 
 // Register adds the changes, ahead and behind fields and the commit and push actions to tasks.
 func Register(t *tree.Tree) {
-	t.AddFields("task", fields)
+	t.AddFields("task", func(ctx context.Context, n tree.Node) (map[string]any, error) { return fields(ctx, t, n) })
 	t.Extend("task",
-		tree.Action{Name: "commit", Help: "Commit the worktree's changes, or only the given paths", When: hasUncommitted, Run: commit,
+		tree.Action{Name: "commit", Help: "Commit the worktree's changes, or only the given paths", Live: true, When: hasUncommitted, Run: commit,
 			Args: json.RawMessage(`{"type":"object","required":["message"],"properties":{
 				"message":{"type":"string"},
 				"paths":{"type":"array","items":{"type":"string"},"description":"Paths to commit, all changes by default"}}}`)},
-		tree.Action{Name: "push", Help: "Push the branch to origin, replacing it only if it has not moved since", When: hasCommits, Run: push},
+		tree.Action{Name: "push", Help: "Push the branch to origin, replacing it only if it has not moved since", Live: true, When: hasCommits, Run: push},
 	)
 }
 
-func fields(ctx context.Context, n tree.Node) (map[string]any, error) {
+func fields(ctx context.Context, t *tree.Tree, n tree.Node) (map[string]any, error) {
 	if str(n, "status") == "archived" {
 		return nil, nil
 	}
 	dir, base := str(n, "worktree"), str(n, "base")
-	st, err := gitx.Memo(dir, "diff:"+base, func() (State, error) { return Probe(context.WithoutCancel(ctx), dir, base) })
-	if err != nil {
+	st, ok := gitx.Field(ctx, t, n.Addr, dir, "diff:"+base, func(ctx context.Context) (State, error) { return Probe(ctx, dir, base) })
+	if !ok {
 		return nil, nil
 	}
 	return map[string]any{"changes": st.Stats, "ahead": st.Ahead, "behind": st.Behind}, nil
@@ -98,7 +98,7 @@ func Push(ctx context.Context, dir, branch string) error {
 func Handler(t *tree.Tree) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		n, err := t.Get(r.Context(), tree.Actor{Kind: "user"}, tree.Addr(q.Get("task")), 0)
+		n, err := t.Get(tree.WithRead(r.Context(), tree.Stored), tree.Actor{Kind: "user"}, tree.Addr(q.Get("task")), 0)
 		if err == nil && n.Kind != "task" {
 			err = fmt.Errorf("%s is not a task", n.Addr)
 		}

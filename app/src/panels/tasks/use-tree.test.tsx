@@ -54,3 +54,15 @@ it("reads the tree again on a resync after a failed read", async () => {
   await act(() => vi.runAllTimersAsync());
   expect(result.current.error).toBeNull();
 });
+
+it("keeps the same tree when a read finds nothing new", async () => {
+  const listeners = new Set<(e: L8Event) => void>();
+  const client: Client = { ...mockClient(), subscribe: (l) => (listeners.add(l), () => listeners.delete(l)) };
+  const wrapper = ({ children }: { children: ReactNode }) => <ClientProvider client={client}>{children}</ClientProvider>;
+  const { result } = renderHook(() => useTree(), { wrapper });
+  await act(() => vi.runAllTimersAsync());
+  const before = result.current;
+  listeners.forEach((l) => l({ type: "node", data: { addrs: ["task:fix"] } }));
+  await act(() => vi.runAllTimersAsync());
+  expect(result.current).toBe(before);
+});

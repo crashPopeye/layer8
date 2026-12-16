@@ -1,5 +1,5 @@
 import { Archive, ChevronDown, ChevronRight, FolderGit2, MessageSquare, Plus, Zap } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ErrorBoundary } from "@/components/error-card";
 import { ShortcutIcons } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/context-menu";
 import { newDraft, openPanel, show } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
-import { useClient } from "@/lib/react";
+import { useClient, useNode } from "@/lib/react";
 import { usePending } from "@/lib/pending";
 import { runAction } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
@@ -24,31 +24,42 @@ import { type Badge, useBadges } from "./badges";
 import { dots, TaskCard, TitleInput } from "./card";
 import { SidebarMenu } from "./menu";
 import { StageChip, StageSubmenu, useStages } from "./stage";
-import { collapsedSet, counts, liveStatus, menuActions, quickProject, rows, stageEnum, walk, type TreeItem } from "./tree";
+import { collapsedSet, counts, liveStatus, quickProject, rows, taskMenu, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
 
-/** The actions a node offers right now, read when its menu opens; rename edits in place when onRename is given, set-stage opens a Status submenu. */
-function NodeActions({ addr, stage, onRename }: { addr: Addr; stage?: string; onRename?: () => void }) {
+/** The right-click menu of a task: complete as soon as it opens; rename edits in place, set-stage opens a Status submenu. */
+function TaskMenu({ task, onRename }: { task: TreeItem; onRename: () => void }) {
   const client = useClient();
-  const stages = useStages();
-  const [actions, setActions] = useState<Action[] | null>(null);
-  useEffect(() => {
-    client.getNode(addr, 0).then(
-      (n) => setActions(menuActions(addr, n.actions)),
-      () => setActions([]),
-    );
-  }, [client, addr]);
+  const stages = useStages() ?? [];
+  const select = (a: Action) => (a.name === "rename" ? onRename() : runAction(client, task.addr, a));
+  return <MenuItems addr={task.addr} actions={taskMenu(task.status)} onSelect={select} stage={task.stage} stages={stages} />;
+}
+
+/** The right-click menu of a project or session: the actions it offers right now. */
+function NodeMenu({ addr }: { addr: Addr }) {
+  const client = useClient();
+  const actions = useNode(addr, 0).node?.actions ?? [];
+  return <MenuItems addr={addr} actions={actions} onSelect={(a) => runAction(client, addr, a)} />;
+}
+
+interface MenuItemsProps {
+  addr: Addr;
+  actions: Action[];
+  onSelect: (a: Action) => void;
+  stage?: string;
+  stages?: string[];
+}
+
+function MenuItems({ addr, actions, onSelect, stage, stages = [] }: MenuItemsProps) {
   return (
     <>
       <ContextMenuItem onSelect={() => show(addr)}>Open</ContextMenuItem>
       <ContextMenuSeparator />
-      {actions === null && <ContextMenuItem disabled>Loading…</ContextMenuItem>}
-      {actions?.length === 0 && <ContextMenuItem disabled>No actions</ContextMenuItem>}
-      {actions?.map((a) =>
+      {actions.map((a) =>
         a.name === "set-stage" ? (
-          <StageSubmenu key={a.name} addr={addr} stage={stage} choices={stages ?? stageEnum(a)} />
+          <StageSubmenu key={a.name} addr={addr} stage={stage} choices={stages} />
         ) : (
-          <ContextMenuItem key={a.name} title={a.help} onSelect={() => (a.name === "rename" && onRename ? onRename() : runAction(client, addr, a))}>
+          <ContextMenuItem key={a.name} title={a.help} onSelect={() => onSelect(a)}>
             {a.name}
           </ContextMenuItem>
         ),
@@ -174,7 +185,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           setRenaming(true);
         }}
       >
-        <NodeActions addr={item.addr} stage={item.stage} onRename={() => (renameOnClose.current = true)} />
+        {project ? <NodeMenu addr={item.addr} /> : <TaskMenu task={item} onRename={() => (renameOnClose.current = true)} />}
       </ContextMenuContent>
     </ContextMenu>
   );
@@ -214,7 +225,7 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        <NodeActions addr={session.addr} />
+        <NodeMenu addr={session.addr} />
       </ContextMenuContent>
     </ContextMenu>
   );

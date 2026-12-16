@@ -30,7 +30,7 @@ func Register(t *tree.Tree, db *sql.DB, gh *Client) *Service {
 	s := &Service{db: db, tree: t, gh: gh}
 	t.Extend("task",
 		tree.Action{Name: "open-pr", Help: "Push the branch and open its pull request against the task's base, or link the one already open",
-			When: canOpen, Run: s.openPR,
+			Live: true, When: canOpen, Run: s.openPR,
 			Args: json.RawMessage(`{"type":"object","properties":{
 				"title":{"type":"string","description":"Defaults to the task title"},
 				"body":{"type":"string","description":"Defaults to the pr-description.md artifact"},
@@ -221,7 +221,7 @@ func (s *Service) RefreshAll(ctx context.Context) {
 	rows.Close()
 	for _, slug := range slugs {
 		addr := tree.Addr("task:" + strings.ReplaceAll(slug, "--", "/"))
-		n, err := s.tree.Get(ctx, tree.Actor{Kind: "user"}, addr, 0)
+		n, err := s.tree.Get(tree.WithRead(ctx, tree.Stored), tree.Actor{Kind: "user"}, addr, 0)
 		if err == nil {
 			_, _, err = s.sync(ctx, n)
 		}

@@ -23,7 +23,11 @@ function storeFor(client: Client): Store {
   let latest = 0;
   let off: (() => void) | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let json = "";
   const set = (state: State) => {
+    const next = JSON.stringify([state.tree, state.loose, state.loaded, state.error?.message]);
+    if (next === json) return;
+    json = next;
     store!.state = state;
     subscribers.forEach((s) => s());
   };
