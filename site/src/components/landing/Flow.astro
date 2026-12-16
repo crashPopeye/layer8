@@ -1,0 +1,123 @@
+---
+/** One piece of work from its first sentence to a merged pull request, in the order it happens. */
+import { Image } from 'astro:assets';
+import start from '../../assets/shots/new-task.png';
+import plan from '../../assets/shots/artifact.png';
+import split from '../../assets/shots/workflow.png';
+import ask from '../../assets/shots/approval.png';
+import review from '../../assets/shots/changes.png';
+import pr from '../../assets/shots/pr.png';
+
+const base = import.meta.env.BASE_URL;
+
+const steps = [
+	{ title: 'Say what you want', text: 'Your first message creates the task, its branch and its own worktree, so your checkout stays untouched. Pick a workflow and the agent follows it.', image: start, alt: 'The new task screen with a message typed and the workflow picker open' },
+	{ title: 'Read the plan and argue with it', text: 'The agent researches the code and writes a plan you can comment on, passage by passage. Every session on the task reads the same notes.', image: plan, alt: 'A rendered plan with a diagram, a table of pull requests and one comment' },
+	{ title: 'Let big work split itself', text: 'The plan becomes stacked sub-tasks, one pull request each. On autopilot, an agent implements them in order while you do something else.', image: split, alt: 'A task card: research and plan are done, implement is running on the second of three sub-tasks', narrow: true },
+	{ title: 'Answer when an agent needs you', text: 'A sound and the sidebar tell you who is waiting. Press A to allow or D to deny, or pick an answer to a question.', image: ask, alt: 'A session asking to run an end-to-end test, with Allow, Always and Deny' },
+	{ title: 'Review the diff', text: 'Comment on a line and send the batch. The agent changes the code and closes each comment with a reply.', image: review, alt: 'The diff of a task with a comment on one line and a button that sends it to the agent' },
+	{ title: 'Get it merged', text: 'Checks, failing logs and review threads sit next to the conversation. Fix CI starts an agent that already has the log.', image: pr, alt: 'The PR panel: a failing check with its log, a review thread, and the Fix CI and Address comments buttons' },
+];
+---
+
+<section id="how" class="section">
+	<div class="wrap">
+		<h2 class="display">From a sentence to a merged pull request.</h2>
+		<p class="section-lead">
+			The window layer8 opens with already covers the whole job. <a href={`${base}docs/start/quick-start/`}>The quick start</a> walks through it in your own repository.
+		</p>
+		<ol>
+			{
+				steps.map((step, i) => (
+					<li class:list={{ narrow: step.narrow }}>
+						<div class="copy">
+							<span class="n">{i + 1}</span>
+							<h3>{step.title}</h3>
+							<p>{step.text}</p>
+						</div>
+						<div class="shot">
+							<Image src={step.image} alt={step.alt} widths={step.narrow ? [660] : [700, 1400, 2000]} sizes={step.narrow ? '330px' : '(max-width: 860px) 100vw, 800px'} loading="lazy" />
+						</div>
+					</li>
+				))
+			}
+		</ol>
+	</div>
+</section>
+
+<style>
+	.section-lead a {
+		color: var(--primary);
+	}
+
+	ol {
+		list-style: none;
+		margin: 4rem 0 0;
+		padding: 0;
+		display: grid;
+		gap: clamp(3rem, 8vh, 5.5rem);
+	}
+
+	li {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr);
+		gap: clamp(1.5rem, 4vw, 3.5rem);
+		align-items: start;
+	}
+
+	.copy {
+		position: sticky;
+		top: 6rem;
+	}
+
+	.n {
+		font: 650 1rem var(--sans);
+		color: var(--primary);
+	}
+
+	h3 {
+		margin: 0.4rem 0 0.75rem;
+		font-size: 1.7rem;
+		line-height: 1.1;
+		text-wrap: balance;
+	}
+
+	li p {
+		color: var(--muted);
+		margin: 0;
+	}
+
+	.shot :global(img) {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: 10px;
+		border: 1px solid var(--border);
+	}
+
+	.narrow .shot {
+		height: 34rem;
+		overflow: hidden;
+		display: flex;
+		align-items: flex-end;
+		justify-content: center;
+		border-radius: 10px;
+		background: var(--field);
+	}
+
+	.narrow .shot :global(img) {
+		width: 330px;
+		border: 0;
+		border-radius: 0;
+	}
+
+	@media (max-width: 860px) {
+		li {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.copy {
+			position: static;
+		}
+	}
+</style>

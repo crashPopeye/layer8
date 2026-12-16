@@ -1,84 +1,119 @@
 ---
 title: Workflows & skills
-description: The built-in workflows and skills, autopilot, and writing your own workflow.
+description: The built-in workflows and skills, autopilot, the workflow editor, fan-out, and the YAML format.
 ---
 
-A **skill** is a set of instructions an agent follows for one kind of job: research the code, write a plan, implement it, open the PR. A **workflow** chains skills: each step starts a fresh session on the task with one skill, and the next step starts when the previous one calls `advance`. layer8 ships 4 workflows and 14 skills, and you can write your own workflows in YAML.
+A **skill** is a set of instructions for one kind of job: research the code, write a plan, open the pull request. A **workflow** chains skills on a task. Each step starts a fresh session with one skill, and the next step reads the artifacts the previous ones wrote. layer8 comes with 4 workflows and 19 skills, and you can write your own.
+
+![A task card with workflow steps, one of them fanned out over two sub-tasks](../../../../assets/shots/workflow.png)
 
 ## Built-in workflows
 
-| Workflow | Steps | Use it for |
+| Workflow | Steps | Use it to |
 |---|---|---|
-| `quick-fix` | implement → describe-pr | Implement a small change and open its pull request |
-| `feature` | research → plan → implement\* → describe-pr\* | Research, plan the work into stacked sub-tasks, implement each one and open its pull request |
-| `product-feature` | research → prd → tdd → plan → implement\* → describe-pr\* | Research, write the PRD and the technical design, plan, implement and open the pull requests |
-| `pr-care` | fix-ci → address-comments | Get an open pull request green, then answer its review comments |
+| `quick-fix` | implement → describe-pr | make a small change and open its pull request |
+| `feature` | research → plan → implement\* → describe-pr\* | split a bigger change into stacked pull requests |
+| `product-feature` | research → prd → tdd → plan → implement\* → describe-pr\* | do the same, with the product and technical design written first |
+| `pr-care` | fix-ci → address-comments | get an open pull request green, then answer its reviews |
 
-\* runs once per sub-task (`fanout: subtasks`). The `plan` step creates one stacked sub-task per pull request; the fanned-out step then starts a session in each, in stack order: `pr2` starts after `pr1` is done. With no sub-tasks it runs on the task itself.
+\* runs once per sub-task: see [fan-out](#fan-out).
+
+## Run a workflow
+
+Pick it from **Workflow:** in a new task's draft, or from **Run a workflow…** on the task card. It starts with your next message, which goes to the first step. Later steps work from the artifacts.
+
+You can also choose **Run quick-fix** and the like in ⌘K, which starts at once without a message. Or from a terminal:
+
+```sh
+layer8 do task:fix-invoice-rounding run-workflow workflow=quick-fix prompt="Round half-even"
+```
+
+A task keeps one run at a time. Starting another workflow after the first has ended replaces it on the card; its sessions stay.
+
+### Autopilot
+
+| Autopilot | When a step finishes |
+|---|---|
+| off (default) | layer8 waits. Read what the step wrote, comment on it, then click **Next ▸** |
+| on | the next step starts right away |
+
+Switch it at any time on the task card. Autopilot doesn't answer approvals: a session that needs one still waits for you. For unattended runs, choose a more permissive mode in **Settings → Defaults**.
+
+### When a step doesn't finish
+
+A step is finished when its session says so, by calling `advance`. If a session stops without doing it, ask it to continue, or mark the step finished yourself:
+
+```sh
+layer8 do task:fix-invoice-rounding advance
+```
+
+The square on the task card stops the workflow; its sessions keep running.
+
+## Fan-out
+
+A fanned-out step runs on every active sub-task instead of on the task, in stack order. A sub-task stacked on another starts when that one is done; independent ones run in parallel. Without sub-tasks, the step runs on the task itself.
+
+In `feature`, the `plan` step creates one sub-task per pull request:
 
 ```mermaid
 flowchart LR
-  R[research] --> PL[plan]
-  PL -->|creates pr1, pr2| I1[implement pr1]
+  R[research] --> P[plan]
+  P -->|creates pr1, pr2 on pr1, docs| I1[implement pr1]
+  P --> I3[implement docs]
   I1 --> I2[implement pr2]
-  I2 --> D1[describe-pr pr1]
-  D1 --> D2[describe-pr pr2]
+  I2 --> D[describe-pr on each]
+  I3 --> D
 ```
+
+The next step starts once every sub-task has finished. The card shows the progress as `1/3`. Pull requests of sub-tasks target the task's branch, so a stack needs [one last pull request](review.md#stacked-pull-requests) into `main`.
 
 ## Skills
 
-Skills are named `layer8:<skill>`. They come with the app, are reinstalled into `~/.layer8/plugin` at every daemon start, and are also installed for Codex as `layer8-<skill>`. You can run any of them on its own: start a session with the skill, or type `/layer8:<skill>` in a session.
+Type `/` in the composer to run any skill on its own, for example `/layer8:review`. Codex knows them as `layer8-<skill>`, and layer8 translates `/layer8:<skill>` for it.
 
-| Skill | What it does |
-|---|---|
-| `research-questions` | Turn a task into the factual questions a researcher must answer about the codebase before anyone designs a solution. Writes `NN-research-questions-<slug>.md` |
-| `research` | Document how the code relevant to a task works today, with file:line references, without proposing changes. Writes `NN-research-<slug>.md` |
-| `grind-research` | Run an autonomous pass on the research without your feedback: fill thin sections, answer open questions from the code, check every claim and `file:line` reference |
-| `design-discussion` | Work with you on the design decisions: current and desired state, proposed architecture, and open design questions with options that only you resolve. Writes `NN-design-discussion-<slug>.md`, or revises it from your feedback |
-| `grind-design-discussion` | Run an autonomous review pass on the design discussion: mine hidden assumptions, check the patterns to follow against the code, add missing options and questions |
-| `prd` | Write a product requirements document from the ticket and the research: the problem, who has it, what success looks like, and the solution at the level of behaviour. Writes `NN-prd-<slug>.md` |
-| `tdd` | Write the technical design: architecture, contracts, data model and the decisions behind them. Writes `NN-tdd-<slug>.md` |
-| `plan` | Turn the research and design into an implementation plan split into reviewable pull requests, and create one stacked sub-task per PR when there are several. Writes `NN-plan-<slug>.md` |
-| `implement` | Implement the plan for the current task or sub-task in its worktree, verify it with the project's tests, and commit |
-| `review` | Review the task's changes against its base branch and the plan, correctness first, then scope, tests and simplicity. Writes `NN-review-<slug>.md` |
-| `describe-pr` | Write the pull request description from the diff and artifacts, then open the PR (stacked on the parent's branch for sub-tasks) |
-| `fix-ci` | Make the pull request's checks pass: read the failing jobs, reproduce locally, fix, push, repeat |
-| `address-comments` | Work through the unresolved review comments on the pull request: change the code where the reviewer is right, answer where they aren't, then push and reply |
-| `review-comments` | Address the comments you left in layer8 on artifacts and diff lines, then mark each one resolved |
-| `show-me` | Explain the current topic visually with the smallest view that makes the point: pseudocode, call trees, file trees, Mermaid, `diff` blocks, or one focused HTML artifact |
-| `html-mockups` | Build a rough HTML mockup of a screen or component in the product's own style, with its states and annotations. Writes `NN-mockup-<slug>.html` |
-| `make-panel` | Build a custom panel from a plain-language request ("a panel listing my open PRs across projects"): it first asks what the panel shows and may do, badges, third-party sign-in, dock area and refresh, then writes a JS plugin in `~/.layer8/plugins` |
-| `setup` | Interview the user and tailor layer8 to how they work: a workflow for the project, session defaults, task statuses, sound and a task link. Started by Welcome |
-| `layer8` | How to read and drive layer8 from a session: find the task, its artifacts, create sub-tasks, start sessions, open panels |
-
-## Autopilot or step by step
-
-Pick a workflow from the **Workflow…** menu in the task header.
-
-| Mode | How | After each step |
+| Skill | What it does | Writes |
 |---|---|---|
-| step by step (default) | Autopilot ▶ off | the header shows **Next: &lt;step&gt; ▸**: read the artifacts, comment, then click it |
-| autopilot | Autopilot ▶ on | the next step starts as soon as the previous one finishes |
+| **Understand** | | |
+| `research-questions` | turns a task into the factual questions to answer about the code | `NN-research-questions-<slug>.md` |
+| `research` | documents how the relevant code works today, with file and line references | `NN-research-<slug>.md` |
+| `grind-research` | goes over the research again by itself: fills gaps and checks every claim | the same file |
+| `show-me` | explains the current topic with diagrams, sketches or a small HTML page | sometimes an HTML file |
+| **Design** | | |
+| `prd` | writes the product requirements: the problem, who has it, what success is | `NN-prd-<slug>.md` |
+| `design-discussion` | works through the design decisions with you, with options for each open question | `NN-design-discussion-<slug>.md` |
+| `grind-design-discussion` | reviews that discussion by itself: hidden assumptions, missing options | the same file |
+| `tdd` | writes the technical design: architecture, contracts, data model | `NN-tdd-<slug>.md` |
+| `html-mockups` | builds a rough mockup of a screen in your product's style | `NN-mockup-<slug>.html` |
+| `plan` | splits the work into reviewable pull requests and creates a sub-task for each | `NN-plan-<slug>.md` |
+| **Build and ship** | | |
+| `implement` | implements the plan, runs the project's checks and commits | code |
+| `review` | reviews the changes against the base branch and the plan | `NN-review-<slug>.md` |
+| `review-comments` | addresses the comments you left in layer8 and resolves each one | code or artifacts |
+| `describe-pr` | writes the description and opens the pull request | `pr-description.md` |
+| `fix-ci` | makes the pull request's checks pass | code |
+| `address-comments` | works through the reviewers' unresolved comments on GitHub and replies | code |
+| **layer8 itself** | | |
+| `setup` | asks a few questions and tailors layer8 to you; started by **Tailor layer8** | a workflow and settings |
+| `make-panel` | [builds a panel](build-a-panel.md) from a description | a plugin |
+| `layer8` | teaches an agent to [read and drive layer8](agents.md) | |
 
-`stop-workflow` ends the workflow; its sessions keep running. The actions behind the buttons:
+`tdd` stands for technical design document, not test-driven development. `NN` is the next free number in the folder.
 
-| Action | On | Does |
-|---|---|---|
-| `run-workflow workflow=<name> [autopilot:=true]` | task | starts the first step |
-| `next-step` | task | starts the next step when the workflow is waiting |
-| `advance [step=<name>]` | task | marks the current step finished; skills call it when their work is done |
-| `stop-workflow` | task | stops the workflow |
+## The workflow editor
 
-```sh
-layer8 do task:fix-invoice-rounding run-workflow workflow=quick-fix
-layer8 do task:fix-invoice-rounding next-step
-```
+Open **Workflows** in the sidebar, or **Edit workflows…** in any workflow menu. Pick a workflow, or click **New workflow**.
 
-## Write your own workflow
+![The workflow editor with the list of workflows, the steps of one, and its YAML](../../../../assets/shots/workflow-editor.png)
 
-Open **Edit workflows…** from the workflow picker, or **Workflows** in ⌘K. The panel lists every workflow, marked built-in, user or invalid. Pick one to edit its steps, or start a new one, then Save: the app writes `~/.layer8/workflows/<name>.yaml` for you. Saving a built-in keeps your copy, which replaces it; Delete removes your copy and the built-in shows again. Agents can do the same with `save-workflow` on `app` and `delete-workflow` on `workflow:<name>`.
+For each step, give a name and choose **skill** or **action**. A skill step can set its harness, model and effort; **Run on each sub-task** fans it out. The YAML below follows your edits. **Save** writes it to `~/.layer8/workflows/<name>.yaml`.
 
-You can also put a YAML file in `~/.layer8/workflows/`. The file name is the workflow name (lowercase letters, digits and dashes). A file named like a built-in, e.g. `quick-fix.yaml`, replaces it. Run `layer8 do app reload-workflows`, or restart the daemon, to pick up changes.
+Saving a built-in keeps a copy of yours in its place. **Delete** removes your copy, and the built-in comes back.
+
+A workflow with the same name as a project (lowercase, with dashes) is picked for you in that project's new tasks.
+
+## The YAML format
+
+You can also write the file yourself. The file name is the workflow's name, and layer8 picks up changes within a few seconds.
 
 ```yaml
 # ~/.layer8/workflows/reviewed-fix.yaml
@@ -94,21 +129,22 @@ steps:
     model: haiku
 ```
 
-| Field | Required | Values |
+| Field | Required | Value |
 |---|---|---|
-| `description` | no | shown in the app |
-| `steps[].name` | yes | unique in the workflow, lowercase letters, digits and dashes |
-| `steps[].skill` | one of `skill`, `action` | any skill or slash command, e.g. `layer8:plan` or one of your own |
-| `steps[].action` | one of `skill`, `action` | a task action, run directly without a session, e.g. `done` or `set-link` |
-| `steps[].args` | no | the action's arguments, e.g. `{url: https://linear.app/…}` |
-| `steps[].harness` | no | skill steps: `claude` (default) or `codex` |
-| `steps[].model` | no | skill steps: passed to the harness, e.g. `opus`, `haiku` |
-| `steps[].effort` | no | skill steps: passed to the harness |
-| `steps[].fanout` | no | `subtasks`: run the step once per active sub-task, in stack order |
+| `description` | no | shown in the workflow menu |
+| `steps[].name` | yes | lowercase letters, digits and dashes; unique in the workflow |
+| `steps[].skill` | this or `action` | a skill or slash command, such as `layer8:plan` or your own |
+| `steps[].action` | this or `skill` | a task [action](../reference/actions.md), run without a session, such as `done` |
+| `steps[].args` | no | the action's arguments |
+| `steps[].harness` | no | `claude` or `codex`; your default harness when absent |
+| `steps[].model`, `steps[].effort` | no | passed to the harness; your defaults when absent and the harness is your default one |
+| `steps[].fanout` | no | `subtasks` |
 
-A file that doesn't parse shows as `invalid` under `layer8 get app`, and `layer8 get workflow:<name>` prints the error.
+An unknown field is an error. A file that doesn't parse is marked **invalid** in the editor, and `layer8 get workflow:<name>` prints why.
 
-An action step finishes as soon as its action succeeds, so the workflow moves on by itself; if the action fails, the step shows the error and the workflow waits. This closes the task at the end of a run:
+### Action steps
+
+An action step is finished as soon as its action succeeds. If the action fails, the step shows `✕` and the workflow goes no further. This closes the task at the end:
 
 ```yaml
 steps:
@@ -120,9 +156,11 @@ steps:
     action: done
 ```
 
-The workflow actions themselves (`run-workflow`, `advance`, `next-step`, `set-autopilot`, `stop-workflow`) cannot be steps.
+The actions that drive workflows (`run-workflow`, `advance`, `next-step`, `set-autopilot`, `stop-workflow`) can't be steps.
 
-A step's skill must call `advance` when its work is done, or the workflow waits; the layer8 skills all do. Your own skills can end with the same call:
+### Use your own skill
+
+End your skill with the call that finishes the step, or the workflow waits. Tell the agent to send this with the layer8 `do` tool:
 
 ```json
 {"ops":[{"target":"here","action":"advance"}]}

@@ -1,0 +1,7 @@
+#!/bin/sh
+export PATH="$(dirname "$0"):$HOME/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+case "$1" in
+-ilc) exec /bin/sh -c "$2" ;;
+esac
+export PS1='%F{magenta}%1~%f %F{8}on%f %F{green}%B$(git branch --show-current)%b%f ❯ '
+exec /bin/zsh -f -o PROMPT_SUBST -i

@@ -30,11 +30,12 @@ export default defineConfig({
 			customCss: ['./src/styles/docs.css'],
 			sidebar: [
 				{ label: 'Start here', items: ['docs', 'docs/start/install', 'docs/start/quick-start'] },
-				'docs/concepts',
-				{ label: 'Guides', items: ['docs/guides/workflows', 'docs/guides/panels', 'docs/guides/contributing'] },
+				{ label: 'Concepts', items: ['docs/concepts/panel-get-do', 'docs/concepts'] },
+				{ label: 'Daily use', items: ['docs/guides/tasks', 'docs/guides/sessions', 'docs/guides/review', 'docs/guides/workflows'] },
+				{ label: 'Make it yours', items: ['docs/guides/panels', 'docs/guides/build-a-panel', 'docs/guides/plugins', 'docs/guides/agents'] },
 				{
 					label: 'Reference',
-					items: ['docs/reference/cli', 'docs/reference/configuration', 'docs/reference/plugin-sdk'],
+					items: ['docs/reference/actions', 'docs/reference/cli', 'docs/reference/configuration', 'docs/reference/plugin-sdk', 'docs/guides/contributing'],
 				},
 			],
 		}),

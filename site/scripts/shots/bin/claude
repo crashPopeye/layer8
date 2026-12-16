@@ -1,0 +1,77 @@
+#!/usr/bin/env node
+import { basename } from 'node:path';
+import { createInterface } from 'node:readline';
+import { turnFor, title } from '../script.mjs';
+
+if (process.argv.includes('-p')) {
+	let prompt = '';
+	for await (const chunk of process.stdin) prompt += chunk;
+	console.log(title(prompt));
+	process.exit(0);
+}
+
+const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
+const answer = (id, response) => send({ type: 'control_response', response: { subtype: 'success', request_id: id, response } });
+const task = basename(process.cwd());
+let asked = null;
+
+const commands = [
+	['layer8:research', '(layer8) Document how the code works today'],
+	['layer8:plan', '(layer8) Split the work into reviewable pull requests'],
+	['layer8:implement', '(layer8) Implement the plan, run the tests and commit'],
+	['layer8:describe-pr', '(layer8) Write the description and open the pull request'],
+	['layer8:make-panel', '(layer8) Build a custom panel from a plain-language request'],
+	['layer8:show-me', '(layer8) Explain the current topic visually'],
+].map(([name, description]) => ({ name, description, argumentHint: '' }));
+
+const efforts = ['low', 'medium', 'high', 'max'];
+const models = [
+	{ value: 'opus', displayName: 'Opus', description: 'Most capable', supportedEffortLevels: efforts },
+	{ value: 'sonnet', displayName: 'Sonnet', description: 'Fast and capable', supportedEffortLevels: efforts },
+	{ value: 'haiku', displayName: 'Haiku', description: 'Fastest', supportedEffortLevels: [] },
+];
+
+function finish(turn) {
+	const usage = { input_tokens: 1200, cache_creation_input_tokens: 9000, cache_read_input_tokens: turn.context - 12000, output_tokens: 1800 };
+	send({
+		type: 'result', subtype: 'success', is_error: false, result: '', session_id: task, total_cost_usd: turn.cost, duration_ms: turn.ms, num_turns: 6,
+		usage, modelUsage: { 'claude-opus': { contextWindow: 200000 } },
+	});
+}
+
+function play(turn) {
+	const usage = { input_tokens: 1200, cache_creation_input_tokens: 9000, cache_read_input_tokens: turn.context - 12000, output_tokens: 1800 };
+	send({ type: 'system', subtype: 'init', session_id: task, skills: [], mcp_servers: [{ name: 'layer8', status: 'connected' }] });
+	const now = Math.floor(Date.now() / 1000);
+	send({
+		type: 'rate_limit_event', session_id: task,
+		rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.34, resetsAt: now + 9300 }, seven_day: { utilization: 0.21, resetsAt: now + 290000 } } },
+	});
+	turn.steps.forEach((step, i) => {
+		const id = `${task}-${i}`;
+		if (typeof step === 'string') return send({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'text', text: step }], usage } });
+		const [name, input, result] = step;
+		send({ type: 'assistant', parent_tool_use_id: null, message: { content: [{ type: 'tool_use', id, name, input }], usage } });
+		if (result !== undefined) return send({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: result }] } });
+		if (turn.ends !== 'asks') return;
+		asked = { id, turn };
+		send({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: name, input, tool_use_id: id, description: turn.about ?? '', permission_suggestions: [] } });
+	});
+	if (turn.ends === 'done') finish(turn);
+}
+
+for await (const line of createInterface({ input: process.stdin })) {
+	const m = JSON.parse(line);
+	if (m.type === 'control_request') {
+		if (m.request.subtype === 'initialize') answer(m.request_id, { commands, models, agents: [] });
+		else if (m.request.subtype === 'mcp_status') answer(m.request_id, { mcpServers: [{ name: 'layer8', status: 'connected' }, { name: 'sentry', status: 'connected' }] });
+		else answer(m.request_id, {});
+	} else if (m.type === 'control_response' && asked) {
+		send({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: asked.id, content: 'ok' }] } });
+		finish(asked.turn);
+		asked = null;
+	} else if (m.type === 'user') {
+		if (m.uuid) send({ type: 'user', uuid: m.uuid, isReplay: true, message: m.message });
+		play(turnFor(task, m.message.content[0].text));
+	}
+}

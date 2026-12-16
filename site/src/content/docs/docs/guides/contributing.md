@@ -1,131 +1,198 @@
 ---
 title: Contributing
-description: Architecture, repo layout, building from source and releasing.
+description: How layer8 is built, where things live in the repository, running it from source, CI, the website and releasing.
 ---
 
-layer8 is a Go daemon (`layer8d`) plus a Tauri v2 window (React, shadcn, dockview) and a Claude Code plugin of skills. You can run the daemon and the UI from source with `make dev` and `npm run dev`; macOS builds and releases are made locally with `make app` and `make release`. Pull requests are welcome; CI must pass before merge.
+layer8 is a Go daemon (`layer8d`), a macOS window (Tauri and React) and a Claude Code plugin of skills. Run the daemon with `make dev` and the UI with `npm run dev`, and open a pull request titled as a Conventional Commit. CI must pass before merge.
 
 ## Architecture
 
-The daemon owns all state and every agent process, and outlives the window as the launchd agent `dev.layer8.daemon`. The window, the `layer8` CLI, agents (over MCP) and UI plugins are all clients of one node tree.
+The daemon owns all state and every agent process. It runs as the launchd agent `dev.layer8.daemon` and outlives the window. The window, the CLI, agents and plugins are all clients of one tree of nodes.
 
 ```mermaid
 flowchart LR
-  subgraph App["layer8.app (Tauri v2)"]
-    WV["React + shadcn + dockview"]
+  subgraph App["layer8.app (Tauri)"]
+    WV["React UI, dockview, plugins"]
     RS["Rust shell: window, folder picker, updater"]
   end
-  D["layer8d 127.0.0.1:7979<br/>SQLite ~/.layer8"]
-  RS -- "layer8d ensure → {url, token}" --> D
-  WV -- "REST get/do + SSE" --> D
-  CLI["layer8 get / do"] -- REST --> D
-  D -- "stream-json / app-server" --> CL["claude / codex"]
-  CL -- "MCP resources + do" --> D
-  D -- "GitHub token" --> GH["GitHub: PRs, checks"]
-  D -- "anonymous or token" --> REL["GitHub releases"]
-  RS -- "updates via /api/update/*" --> D
+  D["layer8d 127.0.0.1:7979<br/>SQLite in ~/.layer8"]
+  RS -- "layer8d ensure → url, token" --> D
+  WV -- "get, do, live events" --> D
+  CLI["layer8 get / do"] -- HTTP --> D
+  D -- "runs" --> CL["claude, codex"]
+  CL -- "MCP: resources, do" --> D
+  D -- "pull requests, checks, releases" --> GH["GitHub"]
+  D -- "proxied calls, OAuth" --> SV["Plugin services"]
 ```
 
 ## The node tree
 
-Everything is a node with an address (`app`, `project:api-gateway`, `task:eng-482/pr2`, `here`). Reading a node returns its fields, children and the actions valid right now, with a JSON Schema for their args. Every action is recorded in `actions_log` with who triggered it (`user`, `cli`, or a session).
+A node has an address, fields, children and the actions valid now, each with a JSON Schema for its arguments. [Nodes and actions](../reference/actions.md) lists them all.
 
-| Door | Read | Act |
-|---|---|---|
-| HTTP | `GET /api/node?addr=app&depth=1` | `POST /api/do` `{"ops":[{"target","action","args"}]}` |
-| MCP `POST /mcp` | `resources/read layer8://project/api-gateway` | tool `do` |
-| CLI | `layer8 get project:api-gateway [--json]` | `layer8 do app add-project path=/src/api-gateway` |
-| Live | `GET /api/events` (SSE: `node`, `session`, `ui`, `toast`) | |
+A package adds a kind with `tree.Register`. It adds to another package's kind with `Extend` (actions), `AddFields`, `AddChildren` and `Wrap`. That is how `diff`, `github`, `workflows`, `comments`, `terminals` and `sessions` add to `task` without `tasks` knowing about them.
 
-A package adds a kind with `tree.Register`, or extends another package's kind with `Extend` (actions), `AddFields` and `AddChildren`. That's how `diff`, `github`, `workflows` and `comments` all add actions to `task` without `tasks` knowing about them.
+An action's `When` says whether it applies. Set `Live` when that depends on something outside layer8, such as git: the daemon then checks fresh state before running it. The window reads the last known git state and is told when it changes, while the CLI and agents wait for the current one.
 
-## Repo layout
+## Repository layout
 
 | Path | Role |
 |---|---|
-| `cmd/layer8d` | `serve`, `ensure`, and the CLI (`get`, `do`); `bin/layer8` is a symlink |
-| `internal/tree` | kinds, actions, `Get`/`Do`, `Render`, args validation |
-| `internal/tasks`, `internal/gitx` | tasks and sub-tasks, worktrees, branches, artifacts |
-| `internal/sessions`, `internal/harness/{claude,codex}` | sessions, approvals, transcripts, capability probe |
-| `internal/workflows`, `plugin/` | workflows and the bundled layer8 Claude Code plugin (skills) |
-| `internal/diff`, `internal/github`, `internal/comments` | diff, commit, push, pull requests and their status, comments to the agent |
-| `internal/update` | the app's update feed, served from the latest GitHub release of `updateRepo` |
-| `internal/server` | loopback/origin/token guard, HTTP API, SSE hub |
-| `internal/mcp` | MCP streamable HTTP endpoint |
-| `internal/projects` | `app` and `project` kinds |
-| `internal/store` | SQLite + migrations |
-| `internal/config` | `~/.layer8` (or `LAYER8_HOME`), `config.json`, token |
-| `internal/ui` | `ui:layout`, `ui:theme`, `ui:plugins`: dock layout and presets, themes, JS plugins |
-| `internal/daemon` | wiring, serve, launchd agent `dev.layer8.daemon`, restart onto a new binary when idle |
-| `app/` | the Tauri window: `src/` React UI and panels, `src-tauri/` Rust shell |
-| `e2e/` | the cut-over check against a real daemon and the real `claude` |
-| `site/` | this site: Astro + Starlight, the landing page and these docs, deployed to GitHub Pages |
+| `cmd/layer8d` | `serve`, `ensure` and the CLI (`get`, `do`) |
+| `internal/tree` | kinds, actions, `Get` and `Do`, argument checks, text rendering |
+| `internal/daemon` | wiring, serving, the launchd agent, restarting on a new binary once idle |
+| `internal/server` | HTTP API, host, origin and token checks, live events |
+| `internal/mcp` | the MCP endpoint for agents |
+| `internal/config`, `internal/store` | `config.json` and the token; SQLite and its migrations |
+| `internal/projects` | `app` and `project`, and the scratch repository of quick tasks |
+| `internal/tasks`, `internal/gitx` | tasks, sub-tasks, artifacts; git commands, worktrees and cached git reads |
+| `internal/sessions` | sessions, approvals, transcripts, the process limit, usage |
+| `internal/harness` | the `claude` and `codex` adapters |
+| `internal/terminals` | shells on pseudo-terminals, streamed over WebSocket |
+| `internal/workflows` | workflow files, the built-in ones, and runs |
+| `internal/diff`, `internal/github`, `internal/comments` | diff, commit and push; pull requests, checks and threads; review comments |
+| `internal/shortcuts` | shortcuts pinned to a task or session |
+| `internal/ui` | layouts, themes, settings, plugins and plugin sources; `sdk.md` is the plugin SDK page |
+| `internal/connections` | OAuth sign-in, Keychain storage, and the proxy plugins call services through |
+| `internal/update` | the app's update feed |
+| `internal/testkit` | test helpers |
+| `plugin/` | the bundled skills, in `plugin/skills/<name>/SKILL.md` |
+| `app/` | the window (below) |
+| `e2e/` | the end-to-end check with the real `claude` |
+| `scripts/` | building the app, releasing, the Homebrew cask |
+| `site/` | the landing page and these docs |
 
-## Develop
+Inside `app/src`:
 
-You need Go 1.26, Node 22, and for app builds Rust (installed through `rustup` by `make app` if missing).
+| Path | Role |
+|---|---|
+| `shell/` | title bar, sidebar frame, status bar, ⌘K, Settings, notifications, update dialog |
+| `dock/` | tabs, panes, the right column, layouts |
+| `panels/` | one file or folder per built-in panel, registered in `panels/index.tsx` |
+| `plugins/` | the plugin loader and the `sdk` object |
+| `viewers/` | Markdown, code and file viewers |
+| `comments/` | comments on artifacts and diffs |
+| `components/` | shared pieces; `components/ui/` is shadcn |
+| `lib/` | daemon client, node store, keys, palette, themes, and the in-memory mock |
+
+`app/src-tauri/` is the Rust shell.
+
+## Run from source
+
+You need Go (the version in `go.mod`) and Node 22. Building the app also needs Rust, which `make app` installs if it is missing.
 
 ```sh
 make test     # go test ./...
-make daemon   # bin/layer8d + bin/layer8
-make dev      # run the daemon from source with LAYER8_HOME=./.dev-home
+make daemon   # builds bin/layer8d and bin/layer8
+make dev      # runs the daemon from source in ./.dev-home
 ```
 
-The UI runs in a browser against `make dev`:
+`make dev` listens on port 7979, like an installed layer8. To run both, give it another port first:
 
 ```sh
-cd app && npm i && npm run dev
-open "http://localhost:5173/?url=http://127.0.0.1:7979&token=$(cat ../.dev-home/token)"
+mkdir -p .dev-home && echo '{"addr":"127.0.0.1:7980"}' > .dev-home/config.json
 ```
 
-Without a reachable daemon it falls back to an in-memory mock. `npm run tauri dev` opens it in the Tauri window. App checks: `npm run typecheck && npm test` in `app/`.
-
-To work on the skills, point `pluginDir` in `.dev-home/config.json` at the repo's `plugin/` folder so sessions load your edits.
-
-CI runs on pull requests, on Linux: `gofmt`, `go vet`, `go test`, the app typecheck and tests. Everything macOS is built locally.
-
-### The website
-
-The landing page and these docs live in `site/`. Docs pages are Markdown in `site/src/content/docs/docs/`; link between them with relative `.md` paths, so they also work on GitHub. The Plugin SDK page is generated from `internal/ui/sdk.md` at build time.
+Then open the UI in a browser:
 
 ```sh
-cd site && npm i && npm run dev
+cd app && npm ci && npm run dev
+open "http://localhost:5173/?url=http://127.0.0.1:7980&token=$(cat ../.dev-home/token)"
+```
+
+Without a daemon to reach, the UI runs on an in-memory mock with demo data. `npm run tauri dev` opens it in the real window instead; that one runs `layer8d ensure`, so it uses and refreshes your launchd agent.
+
+Two things are shared with an installed layer8 even when the home folder is not: the Keychain entries of plugin connections, and the Codex skills in `~/.agents/skills`, which every daemon start replaces.
+
+To work on the skills, set `pluginDir` in `.dev-home/config.json` to the repository's `plugin/` folder.
+
+Before you push:
+
+```sh
+gofmt -l . && go vet ./... && go test ./...
+cd app && npm run typecheck && npm test
+```
+
+## Commits and pull requests
+
+Commit messages and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/):
+
+```
+<type>(<optional scope>)!: <imperative summary, lower case, no trailing period>
+```
+
+| Part | Rule |
+|---|---|
+| type | `feat`, `fix`, `perf`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `style` or `revert` |
+| scope | the area touched, such as `connections`, `app`, `tauri`, `mcp`, `site`, `plugin` |
+| `!` | a breaking change; explain it in a `BREAKING CHANGE:` footer |
+| summary | under 70 characters; the body says what changed and why |
+
+Examples: `feat(connections): style the OAuth callback page`, `fix(app): keep the sidebar width after a reload`. Pull requests are squash-merged with their title as the commit message, so CI checks the title.
+
+## CI
+
+| Workflow | Runs on | Does |
+|---|---|---|
+| `ci` | pull requests | `gofmt`, `go vet`, `go test`, then the app's typecheck and tests, on Linux |
+| `pr-title` | pull requests | checks the title's format |
+| `pages` | pull requests and pushes to `main` that touch `site/` or `internal/ui/sdk.md` | builds the site; deploys it from `main` |
+| `release` | started by hand on `main` | builds and publishes a version |
+
+`make e2e` is run by hand. It drives a real daemon and the real `claude` through the `quick-fix` workflow on a temporary repository with a fake GitHub, so it uses a few tokens.
+
+## The website
+
+The landing page and these docs are in `site/`, built with Astro and Starlight.
+
+```sh
+cd site && npm ci && npm run dev
 open http://localhost:4321/layer8/
 ```
 
-`npm run build` writes the static site to `site/dist/`. Every push to `main` that touches `site/` or `internal/ui/sdk.md` deploys it to GitHub Pages through `.github/workflows/pages.yml`.
+- Docs pages are Markdown in `site/src/content/docs/docs/`. Link between them with relative `.md` paths, which also work on GitHub.
+- The [Plugin SDK](../reference/plugin-sdk.md) page is generated from `internal/ui/sdk.md`. Edit that file instead.
+- Screenshots are in `site/src/assets/shots/`. `npm run shots` in `site/` takes them again, using the scripts in `site/scripts/shots/`, against a throwaway daemon filled with invented data.
+- `npm run build` writes the site to `site/dist/`.
 
-## Build and release
+## Release
 
-| Command | Does |
-|---|---|
-| `make app` | universal `layer8.app`, DMG and signed updater bundle in `app/src-tauri/target/universal-apple-darwin/release/bundle/`. Installs Rust targets if needed; ad-hoc signs unless `APPLE_SIGNING_IDENTITY` is set; Tauri notarises when `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID` (or `APPLE_API_*`) are set |
-| `make release VERSION=x.y.z` | `make app` at that version, writes `latest.json`, and publishes the GitHub release `vx.y.z` with `gh release create`, then commits the cask `scripts/cask.sh` prints to `Casks/layer8.rb` in `<owner>/homebrew-tap` and pushes it over SSH. Needs a clean tree pushed to origin and SSH push access to the tap |
-| `make e2e` | the cut-over check: a temp repo, a real daemon on a free port, real `claude` (haiku), the `quick-fix` workflow on autopilot, `open-pr` against a fake GitHub and a local bare remote. About 40 s and a few cents |
+Run the **release** workflow on `main` from the Actions tab with a version such as `1.4.0`, or:
 
-To release from GitHub instead, run the **release** workflow (Actions → release → Run workflow, version `x.y.z`) on `main`. It runs `scripts/release.sh` on a macOS runner. Only collaborators with write access can start it, and its secrets live in the `release` environment, which only `main` can use:
+```sh
+gh workflow run release.yml -f version=1.4.0
+```
+
+It runs `scripts/release.sh` on a macOS runner, which:
+
+1. builds the universal app, the DMG and the signed update bundle
+2. publishes the GitHub release `v1.4.0` with generated notes and `latest.json`
+3. pushes the new cask to `<owner>/homebrew-tap`
+
+Its secrets live in the `release` environment:
 
 | Secret | Value |
 |---|---|
-| `LAYER8_UPDATER_KEY` | the contents of `~/.layer8-release/updater.key` |
-| `TAP_DEPLOY_KEY` | the private half of an SSH deploy key with **write access** on `<owner>/homebrew-tap` |
+| `LAYER8_UPDATER_KEY` | the private key that signs updates |
+| `TAP_DEPLOY_KEY` | the private half of an SSH deploy key with write access to `<owner>/homebrew-tap` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, `APPLE_SIGNING_IDENTITY` | optional: the key's password and an Apple signing identity. Without an identity the app is signed ad hoc |
 
-The updater signing key lives in `~/.layer8-release/updater.key` (generated on first build, never committed); its public key is `plugins.updater.pubkey` in `app/src-tauri/tauri.conf.json`. Losing the key means installed apps can't verify new updates.
+To build on your Mac, `make app` writes the app and the DMG under `app/src-tauri/target/universal-apple-darwin/release/bundle/`. `make release VERSION=1.4.0` does the whole release from there. It needs a clean tree pushed to `origin`, and SSH push access to the tap.
 
-### How updates flow
+The update key is `~/.layer8-release/updater.key`, and its public half is in `app/src-tauri/tauri.conf.json`. If the key is lost, installed apps cannot verify new updates.
 
-The app checks `http://127.0.0.1:7979/api/update/latest.json` with its daemon token. The daemon reads the latest release of `updateRepo` (default `crashPopeye/layer8`), anonymously or with the GitHub token when there is one, rewrites the asset URLs in its `latest.json` to `/api/update/asset/<id>`, and streams only those assets. After an update, the new app's `layer8d ensure` asks the old daemon to restart, which it does once no session is running.
+### How updates reach the app
+
+The app asks its own daemon, which reads the latest release of `updateRepo`. After the install, the new app runs `layer8d ensure`, and the old daemon restarts once no session is busy.
 
 ```mermaid
 sequenceDiagram
   participant A as layer8.app
   participant D as layer8d
-  participant G as api.github.com
+  participant G as GitHub
   A->>D: GET /api/update/latest.json
-  D->>G: GET /repos/crashPopeye/layer8/releases/latest
-  D->>G: GET latest.json asset
-  D-->>A: manifest, URLs → /api/update/asset/<id>
+  D->>G: latest release and its latest.json
+  D-->>A: version, changelog, asset URLs on the daemon
   A->>D: GET /api/update/asset/<id>
-  D->>G: GET asset
-  D-->>A: bundle → signature checked → installed
+  D->>G: download
+  D-->>A: bundle, signature checked, installed
 ```

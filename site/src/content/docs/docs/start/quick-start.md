@@ -1,79 +1,97 @@
 ---
 title: Quick start
-description: From an empty window to an open pull request in six steps.
+description: From an empty window to an open pull request, one step at a time.
 ---
 
-This walkthrough takes one small change from an empty window to an open pull request: add a project, create a task, run the `quick-fix` workflow step by step, review the diff, and open the PR. It uses a repository called `billing-api` and a task called `fix-invoice-rounding`; use any git repository of yours. Steps 1 to 5 need no GitHub login.
-
-You need layer8 [installed](install.md) and `claude` (or `codex`) working in a new Terminal window.
-
-On first launch, layer8 opens on a **Welcome** screen that walks you through step 1 and then offers **Set up layer8**: an agent running `/layer8:setup` reads your repository, writes a workflow tuned to it and sets your session defaults. Reopen it any time from ⌘K → *Open panel: Welcome*. The steps below do the same by hand.
+This page takes one small change from an empty window to an open pull request. It uses a repository called `billing-api` and a bug in how invoices are rounded; use any git repository of yours. You need layer8 [installed](install.md) and `claude` or `codex` working in a new Terminal window. Only the last step needs a GitHub login.
 
 ## 1. Add a project
 
-In the **Tasks** panel, click **Add project** (the `+` at the top) and pick the folder of a git repository, for example `~/code/billing-api`.
+On first launch you see **Welcome to layer8**. Click **Add project** and pick the folder of a git repository.
 
-**You should see** `billing-api` in the Tasks panel. The repository is untouched: layer8 only records its path.
+![The Welcome screen with its two steps, Add your first project and Tailor layer8 to how I work, above the concept cards](../../../../assets/shots/welcome.png)
 
-From the terminal: `layer8 do app add-project path=$HOME/code/billing-api`.
+**You should see** `billing-api is ready.` and the project in the sidebar. layer8 doesn't change your checkout: it records the path, and tasks work in their own worktrees.
 
-## 2. Create a task
+The second step, **Tailor layer8**, is optional. An agent looks at the repository, asks you up to five questions, shows a summary, and only then sets up a workflow for the project, your session defaults and your task statuses. You can run it later: press ⌘K and choose **Welcome**.
 
-Hover `billing-api` and click **New task** (or press ⌘N). Name it `Fix invoice rounding`.
+## 2. Describe the task
 
-**You should see** the task `fix-invoice-rounding` under the project. Behind it layer8 created:
+Press ⌘N, or click **New task** in the sidebar. A draft opens. Nothing is created until you send.
 
-| What | Where |
+![A new task draft: the composer, with the base branch, workflow and options below it](../../../../assets/shots/new-task.png)
+
+1. Check the project after **New task in**.
+2. Type what you want: `Invoice totals are off by a cent: round half-even instead of half-up`.
+3. Open **Workflow:** and pick `quick-fix`. Its steps are implement, then describe-pr.
+4. Leave **Autopilot** off, so layer8 waits for you between the steps.
+5. Press ⏎.
+
+**You should see** a new task in the sidebar and a session at work in the center. The task starts with the first line of your message as its title, then gets a shorter one. Behind it:
+
+| Created | Example |
 |---|---|
-| a branch | `fix-invoice-rounding`, from the project's default branch |
-| a worktree | `~/.layer8/worktrees/billing-api/fix-invoice-rounding/` |
-| an artifacts folder | `~/.layer8/tasks/fix-invoice-rounding/` |
+| a branch, from the project's default branch | `invoice-totals-are-k3vq` |
+| a worktree | `~/.layer8/worktrees/billing-api/invoice-totals-are-k3vq/` |
+| an artifacts folder | `~/.layer8/tasks/invoice-totals-are-k3vq/` |
 
-Your own checkout of `billing-api` stays on whatever branch it was on.
+To choose the branch name yourself, set **Options → Slug** before you send.
 
-## 3. Run a workflow
+## 3. Follow it
 
-Select the task. In the task header, leave **Autopilot** (the ▶ toggle) off, open the **Workflow…** menu and pick `quick-fix`. When asked what to do, the agent reads the task title; to give it more, start a session yourself with ⌘T and describe the change, or write a `01-ticket.md` into the artifacts first.
+The card at the bottom of the sidebar shows the focused task: its branch, its status and its workflow.
 
-**You should see** a Claude session open in the **Session** panel with the `implement` skill. It reads the code in the worktree, makes the change, runs the tests and commits. The header shows `quick-fix · implement`.
+| Mark | The step |
+|---|---|
+| `●` | is running |
+| `✓` | is done |
+| `◐` | is next and waits for you |
+| `○` | comes later |
 
-If the session stops on a tool call, it's waiting for you: click **Allow** or **Deny** in the Session panel. See [approvals](../concepts/index.md#approvals).
+The agent's work folds into one line, **Working…**, then **Worked for 3 minutes**. Click it to see each tool call.
 
-## 4. Review the diff and comment
+When the agent needs permission, the task's row says **approve** and the session shows what it wants to run.
 
-Open the **Changes** panel. It shows the task's diff against its base branch.
+![A session asking to run a command, with Allow, Always and Deny](../../../../assets/shots/approval.png)
 
-**You should see** the files the agent changed, for example 2 files, +18 −4.
+Press `A` to allow or `D` to deny. **Always** stops the agent asking for the same kind of call. You can go on with other work meanwhile: layer8 plays a sound when a session finishes or needs you.
 
-Click a line to comment on it, for example *"round half-even, not half-up"*. Then click **Send 1 comment to implement**.
+## 4. Review the diff
 
-**You should see** the comment arrive in the session as a message. The agent revises, commits again, and marks the comment resolved with a one-line reply. You can comment on artifacts in the **Artifacts** panel the same way.
+Open the **Changes** panel on the right and click **Open diff**.
 
-## 5. Go to the next step
+![The diff of a task with a comment on one line](../../../../assets/shots/changes.png)
 
-When the `implement` step finishes, the header shows **Next: describe-pr ▸**. Don't click it yet if you haven't logged in to GitHub: the next step opens the pull request.
+To ask for a change, click a line number, write the comment and press ⌘⏎. Then click **Send 1 comment to implement**.
 
-You can also commit and push by hand from the Changes panel (**Commit**, **Push**). Push uses your own git credentials, not layer8's.
+**You should see** the comment arrive in the session. The agent changes the code and marks the comment resolved, with a reply saying what it did.
 
-## 6. Open the pull request
+## 5. Open the pull request
 
-Log in to GitHub once:
+Log in to GitHub once, in a terminal:
 
 ```sh
 gh auth login
 ```
 
-Then click **Next: describe-pr ▸**.
+Then click **Next ▸** on the task card. A new session writes the description, pushes the branch and opens the pull request.
 
-**You should see** a new session write `pr-description.md` into the artifacts, push the branch and open the pull request, for example PR #42. The **PR** panel shows its state, checks and review threads.
+**You should see** the pull request's number on the task card, and its checks and review threads in the **PR** panel.
 
-If the checks fail or reviewers leave comments, run the `pr-care` workflow on the same task: it fixes CI, then answers the review comments.
+![The PR panel with the state of the pull request and its checks](../../../../assets/shots/pr.png)
+
+If a check fails, click **Fix CI** in that panel. If reviewers leave comments, click **Address comments**.
+
+## 6. Clean up
+
+Right-click the task and choose **archive** once the pull request is merged. Its worktree is removed; its branch, artifacts and sessions stay.
 
 ## Where next
 
 | To | Read |
 |---|---|
-| understand tasks, sub-tasks, sessions and artifacts | [Concepts](../concepts/index.md) |
-| run bigger work (research → plan → stacked PRs) | [Workflows & skills](../guides/workflows.md) |
-| rearrange the window, theme it, add panels | [Panels & customisation](../guides/panels.md) |
-| script all of this | [CLI](../reference/cli.md) |
+| organise many tasks | [Tasks](../guides/tasks.md) |
+| get more out of the composer, approvals and terminals | [Sessions](../guides/sessions.md) |
+| split big work into a stack of pull requests | [Workflows & skills](../guides/workflows.md) |
+| understand why panels, the CLI and agents work alike | [Panels, get and do](../concepts/panel-get-do.md) |
+| build your own panel | [Build a panel](../guides/build-a-panel.md) |

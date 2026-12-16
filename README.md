@@ -4,9 +4,18 @@
 
 <p align="center"><i>The missing layer between your agents and you.</i></p>
 
-A macOS desktop app for running coding agents on real work. Add a git repository, create a task, and layer8 gives it its own branch and worktree. Claude Code or Codex sessions run inside the task, share one artifacts folder across the whole task tree, and workflows chain skills (research → plan → implement → open the PR) that drive the app themselves. Big work splits into stacked sub-tasks, one pull request each, and a session is two clicks from a reviewed diff and an open PR.
+layer8 is a macOS desktop app for running coding agents on real work. Each task gets its own git branch and worktree, Claude Code or Codex sessions run inside it, and you review the diff and open the pull request from the same window.
 
-![layer8 main window](site/src/assets/screenshot.png)
+Everything in layer8 is a node: a project, a task, a session, a comment, the window itself. `get` reads a node and lists what you can do with it; `do` does it. The window, the CLI and your agents all use those two.
+
+```sh
+layer8 get task:fix-invoice-rounding
+layer8 do task:fix-invoice-rounding run-workflow workflow=quick-fix
+```
+
+Panels are built from the same two calls, so you can build the interface you want, or ask an agent to build it for you.
+
+![The layer8 window: projects and tasks on the left, a session in the centre, artifacts and changes on the right](site/src/assets/shots/window.png)
 
 **Docs:** [crashpopeye.github.io/layer8](https://crashpopeye.github.io/layer8/)
 
@@ -24,18 +33,26 @@ A GitHub login (`gh auth login`) is only needed to open pull requests and read C
 
 ## Documentation
 
-| Page | Answers |
+| Page | Covers |
 |---|---|
-| [Overview](site/src/content/docs/docs/index.md) | What layer8 is, who it's for, a day with it |
-| [Install](site/src/content/docs/docs/start/install.md) | Prerequisites, Homebrew, Gatekeeper, the CLI, what needs GitHub, updates, uninstall |
-| [Quick start](site/src/content/docs/docs/start/quick-start.md) | First project → task → workflow → diff → pull request |
-| [Concepts](site/src/content/docs/docs/concepts/index.md) | The node tree, tasks and sub-tasks, worktrees, artifacts, sessions, approvals, comments |
-| [Workflows & skills](site/src/content/docs/docs/guides/workflows.md) | The built-in workflows and skills, autopilot, writing your own workflow |
-| [Panels & customisation](site/src/content/docs/docs/guides/panels.md) | Panels, layouts, themes, plugins, ⌘K, links to issues |
-| [Configuration](site/src/content/docs/docs/reference/configuration.md) | Every setting with its default, the `~/.layer8` layout |
-| [CLI](site/src/content/docs/docs/reference/cli.md) | `layer8 get` and `layer8 do` |
-| [Plugin SDK](internal/ui/sdk.md) | The `sdk` a panel plugin receives |
-| [Contributing](site/src/content/docs/docs/guides/contributing.md) | Architecture, repo layout, building from source, releasing |
+| [Overview](site/src/content/docs/docs/index.md) | What layer8 is and who it is for |
+| [Install](site/src/content/docs/docs/start/install.md) | Requirements, Homebrew, the CLI, updates, uninstall |
+| [Quick start](site/src/content/docs/docs/start/quick-start.md) | From a first project to a pull request |
+| [Concepts](site/src/content/docs/docs/concepts/index.md) | Nodes, tasks, worktrees, artifacts, sessions, approvals |
+| [Panel + get + do](site/src/content/docs/docs/concepts/panel-get-do.md) | How one tree of nodes drives the window, the CLI and agents |
+| [Tasks](site/src/content/docs/docs/guides/tasks.md) | Creating, splitting, tracking and archiving tasks |
+| [Sessions](site/src/content/docs/docs/guides/sessions.md) | Talking to agents, approvals, models, terminals |
+| [Review and ship](site/src/content/docs/docs/guides/review.md) | Diffs, comments, commits and pull requests |
+| [Workflows](site/src/content/docs/docs/guides/workflows.md) | Chaining skills, autopilot, writing your own |
+| [The window](site/src/content/docs/docs/guides/panels.md) | Tabs, layouts, themes, status bar, ⌘K, settings and keys |
+| [Build a panel](site/src/content/docs/docs/guides/build-a-panel.md) | Writing a panel, or asking an agent for one |
+| [Plugins](site/src/content/docs/docs/guides/plugins.md) | Installing plugins and signing in to their services |
+| [Agents](site/src/content/docs/docs/guides/agents.md) | How agents read and drive layer8 |
+| [Nodes and actions](site/src/content/docs/docs/reference/actions.md) | Every node kind, field and action |
+| [CLI](site/src/content/docs/docs/reference/cli.md) | `layer8 get`, `layer8 do`, jq recipes, the HTTP API |
+| [Configuration](site/src/content/docs/docs/reference/configuration.md) | Every setting, and the `~/.layer8` folder |
+| [Plugin SDK](internal/ui/sdk.md) | Everything a plugin can call |
+| [Contributing](site/src/content/docs/docs/guides/contributing.md) | Architecture, running from source, CI, releasing |
 
 ## License
 

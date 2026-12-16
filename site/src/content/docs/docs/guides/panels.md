@@ -1,112 +1,336 @@
 ---
-title: Panels & customisation
-description: Panels, layouts, themes, plugins, ⌘K and links to issues.
+title: The window
+description: The areas, tabs, panels, layouts, themes, status bar, command palette, settings and keys of the layer8 window, and how to change each one.
 ---
 
-The window has three areas. On the left, the **sidebar** lists projects, tasks, sub-tasks and their sessions. In the centre, the **workspace** holds tabs: sessions, artifacts, diffs, terminals and tool panels, which you can split, stack or pop out into their own window. On the right, a **column of panels** starts with the selected task's Artifacts, Changes, PR and Files. Click an artifact or a changed file there to open it as a tab next to the chat. The right column is part of the same workspace: stack as many groups there as you like, each with its own tab bar and **+**, drag any tab between the right column and the centre, and open plugin panels (Linear, Datadog…) on either side. The sidebar and the right column collapse from the title bar.
+The window has a sidebar on the left, a workspace of tabs in the centre, a column of panels on the right, a title bar above and a status bar below. You can move, split, hide, recolour or rebind almost all of it, and most changes also have a `layer8 do ui:…` command, so a script or an agent can make them.
 
-## The workspace
+![The layer8 window: projects and tasks on the left, a session in the centre, artifacts and changes on the right](../../../../assets/shots/window.png)
 
-| Tab | Shows |
+| Area | Holds |
 |---|---|
-| **Session** | a session's transcript, approvals and message input; **Send now** delivers a queued message mid-turn |
-| **Artifact** | an artifact, rendered, with comments |
-| **Diff** | the diff against the base branch, line comments, **Commit**, **Push**, **Open PR** |
-| **Terminal** | a shell in the task's worktree, run by the daemon: it keeps running when you close the tab |
-| **Theme**, **Plugins** | the theme editor, your JS plugins and their status |
+| **Title bar** | the sidebar toggle, the centre's tabs, shortcuts of the focused task and session, an available update, ⌘K, Settings, and the toggle of the right panels |
+| **Sidebar** | the menu, the tree of projects, tasks and sessions, and the focused task's card |
+| **Centre** | task tabs and any panel you put there |
+| **Right column** | panels that follow the focused task: Artifacts, Changes, PR and Files at first |
+| **Status bar** | shortcut hints, usage, sessions and the daemon at first |
 
-The centre's tabs sit in the title bar, browser-style, in one strip even when the workspace is split: the focused tab is highlighted and tabs shown in another pane are outlined. Drag a tab to reorder it, or drop any tab anywhere on the strip, including one from the right column, to move it into the centre; a marker shows where it lands. Middle-click a tab to close it, ⌘1–9 to jump to it. The **+** at the end of the strip opens a new session, a new terminal, an artifact, or any panel, including plugin panels. Right-click a tab to close it, close the others or those to its right, split it right or down, move it to the right column or back to the centre, or pop it out; a popped-out window keeps its own tab bar. Tool and plugin panels open on the right by default, content tabs in the centre; ⌘K also offers each panel in the other column. **Welcome** only opens in the centre: it cannot be moved to the right column or popped out. The footer shows token usage and rate-limit windows for your agents.
+Everything follows the **focused** task: select another task and the right column, the status bar and ⌘K change with it.
 
-## Settings
+Closing the window hides it. The daemon and your sessions keep running, and the Dock icon brings the window back.
 
-⌘, or the gear in the title bar opens **Settings**: the theme, the harness, model, effort and permission mode new sessions start with, and every keyboard shortcut.
+## Sidebar
 
-## Keys
+The menu on top has **Projects**, **Search** (opens ⌘K), **Workflows** and **New task**. Below it, each project lists its tasks, with sessions and sub-tasks nested under them. Archived tasks and closed sessions are hidden.
 
-All of these can be rebound in **Settings**.
-
-| Key | Does |
+| You see | It means |
 |---|---|
-| ⌘K | command palette: open panel, presets, actions, **Check for updates** |
-| ⌘N | new task |
-| ⌘⇧N | new sub-task of the selected task |
-| ⌘T | new session in the selected task |
-| ⌃` | new terminal in the selected task |
-| ⌘W | close the active tab |
-| ⌘⇧T | reopen the last closed tab |
-| ⌘1–9 | go to tab 1–9 |
-| ⌘, | settings |
-| A / D | allow / deny the pending tool call |
+| a pulsing dot | an agent is working in the task or one of its sub-tasks |
+| a glowing dot and a bolder title | a session finished and you have not looked at it yet |
+| `approve` | a session is waiting for your approval |
+| a speech bubble with `▶1 · 3` | three sessions, one of them live |
+| `↳2` | two sub-tasks, hidden because the task is collapsed |
+| a pull request icon | the task's pull request |
 
-## Layouts and presets
+- Click a row to open it. Right-click it for its actions; **rename** edits the title in place.
+- Hover a project and click **+** for a new task in it.
+- The buttons beside **Tasks** open the archived tasks and start a quick session outside any project.
+- The card at the bottom shows the focused task's branch, status, pull request, shortcuts and workflow steps. Double-click the title to rename it.
+- Drag the sidebar's right edge to resize it.
 
-Drag a tab onto another pane to stack it, onto the lower part of a pane to split it down, onto an edge to split it sideways, or onto a right-column tab bar to move it to the right; pop a group out into its own window from the tab menu. The layout is saved to `~/.layer8/ui.json` as it changes.
+Plugins can add badges to the rows. See [Tasks](tasks.md) for what each action does.
 
-⌘K switches between presets: **Default**, **Focus**, **Review** and **Wide diff**, plus any you save. From the CLI:
+## Tabs
+
+Each task has one tab. It shows one thing at a time: a session, a new session, an artifact or the task's changes. Click another session in the sidebar, an artifact or a changed file, and the task's tab switches to it. The tab's title reads `Fix invoice rounding · Round totals`.
+
+Terminals open in a pane under the chat, with a chip for each one. ⌘J shows and hides it. The shell runs in the daemon, so hiding the pane or closing the window does not stop it.
+
+![A terminal in the task's worktree, in the pane under the chat](../../../../assets/shots/terminal.png)
+
+The centre's tabs sit in the title bar in one strip, even when the centre is split. The focused tab is highlighted, and tabs shown in another pane are underlined faintly. Groups in the right column have their own tab bars.
+
+| To | Do |
+|---|---|
+| go to a tab | click it, or ⌘1 to ⌘9 |
+| close it | its ✕, middle-click, or ⌘W |
+| bring back the last closed one | ⌘⇧T, up to 20 tabs back |
+| open something new | **+** at the end of the strip or of a right-column tab bar: a session, a terminal, an artifact or any panel |
+| reorder | drag it along the strip |
+| stack it in another pane | drop it on the pane, or on its tab bar |
+| split a pane | drop the tab on the pane's lower third, or right-click and choose **Split right** or **Split down** |
+| change column | drag it across, or right-click and choose **Move to the right** or **Move to the center** |
+| give it its own window | right-click and choose **Pop out** |
+| tidy up | right-click: **Close others**, **Close to the right** |
+
+A tab from the right column can also be dropped on the left or right edge of a pane to split it sideways. Escape cancels a drag from the strip. **Split** is greyed out when the tab is alone in its pane.
+
+![The window split into several groups](../../../../assets/shots/layouts.png)
+
+The right column is hidden when its last tab closes. Its button in the title bar brings it back with Artifacts, Changes, PR and Files.
+
+Some panels may sit only in certain areas. **Welcome** stays in the centre and cannot be popped out, and a plugin can set the same kind of limit on its panels. The menus skip the areas a panel may not use, and a drop there is refused.
+
+From the CLI:
 
 ```sh
-layer8 do ui:layout preset name=Review
+layer8 do ui:layout focus addr=task:fix-invoice-rounding
+layer8 do ui:layout open-panel panel=pr position=center
+```
+
+Splitting, stacking and popping out have no command of their own. Arrange the window once, save it as a [layout](#layouts), and switch to it from anywhere.
+
+## Built-in panels
+
+Open a panel from **+**, from ⌘K, or with `layer8 do ui:layout open-panel panel=<id>`.
+
+| Panel | Id | Opens | Shows |
+|---|---|---|---|
+| **Artifacts** | `artifacts` | right | the task tree's shared files; click one to open it in the task's tab |
+| **Changes** | `changes` | right | the changed files against the base branch, and **Open diff** |
+| **PR** | `pr` | right | the pull request of the task and of its sub-tasks: state, checks, failing logs, review threads |
+| **Files** | `files` | right | the worktree, with a file viewer |
+| **Theme** | `theme` | right | the [theme editor](#themes) |
+| **Plugins** | `plugins` | right | each plugin's status, what it registered, and its error |
+| **Workflows** | `workflows` | centre | the list of workflows and their editor |
+| **Projects** | `projects` | centre | add, rename and remove projects |
+| **Archived** | `archived` | centre | archived tasks, to open read-only or unarchive |
+| **Welcome** | `welcome` | centre only | first steps and the main ideas, each with a button to try it |
+
+[Review](review.md) covers the diff and the pull request, [Workflows](workflows.md) the workflow editor.
+
+## Layouts
+
+The window saves its layout as you change it and restores it at the next start. ⌘K, under **Layout**, switches to a preset:
+
+| Preset | Task's tab | Sidebar | Right column |
+|---|---|---|---|
+| **Default** | chat | shown | shown |
+| **Focus** | chat | shown | hidden |
+| **Review** | changes | shown | shown |
+| **Wide diff** | changes | hidden | hidden |
+
+A built-in preset closes the other tabs. To keep your own arrangement, choose **Save layout as preset…** in ⌘K and name it. **Delete a layout preset…** removes one.
+
+```sh
 layer8 do ui:layout save-preset name=Triage
+layer8 do ui:layout preset name=Triage
+layer8 do ui:layout delete-preset name=Triage
 ```
 
 ## Themes
 
-**Settings → Appearance** (or the **Theme** panel) edits the colour tokens with a live preview, switches dark, light or system, and sets an accent colour. A theme is a JSON file of token overrides saved in `~/.layer8/themes/`:
+**Settings › Appearance** and the **Theme** panel are the same editor. Pick a theme, a mode and an accent, or edit the colours and fonts and see the window change as you type.
 
-```json
-{"shared": {"primary": "#38bdf8"}, "dark": {"background": "#0a0f16", "foreground": "#e6edf5"}, "light": {"background": "#f8fbff"}}
-```
+![The theme editor with a custom theme applied to the window](../../../../assets/shots/theme.png)
 
-## Plugins
+| Setting | Values | Command |
+|---|---|---|
+| theme | `layer8` (default), `ocean`, `forest`, `ember`, `graphite`, or yours | `layer8 do ui:theme set theme=ocean` |
+| mode | `dark` (default), `light`, `system` | `layer8 do ui:theme set mode=system` |
+| accent | a hex colour; **clear** goes back to the theme's | `layer8 do ui:theme set-accent color=#a78bfa` |
 
-A plugin is an ES module in `~/.layer8/plugins/<name>.js`. It loads into the window and reloads when you save it, and it can register panels and ⌘K commands. `layer8 get ui:plugins` prints the plugin SDK and each plugin's status.
-
-Ready-made plugins live in the [crashPopeye/layer8-plugins](https://github.com/crashPopeye/layer8-plugins) source. Add it, then install from **Settings → Plugins**:
-
-```sh
-layer8 do ui:marketplace add-source source=crashPopeye/layer8-plugins
-```
-
-Or ask an agent: the `make-panel` skill interviews you (what it shows, badges, third-party sign-in, area, refresh, actions) and writes the plugin.
-
-### Plugin sources
-
-Settings → Plugins installs plugins from sources. A source is a GitHub repository, `owner/repo` or `owner/repo@ref`, or the `https://` URL of an index file. For a repository, the index is `layer8-plugins.json` at its root:
+Edits are a preview until you type a name and **Save**. **Copy JSON** and **Import JSON** move a theme between machines. A theme is a file in `~/.layer8/themes/`, holding only the tokens it changes:
 
 ```json
 {
-  "name": "Acme layer8 plugins",
-  "plugins": [
-    { "name": "linear", "description": "Linear issues panel", "version": "1.2.0", "file": "plugins/linear.js" }
-  ]
+  "shared": {"radius": "0.5rem", "mono": "\"JetBrains Mono\", monospace"},
+  "dark": {"background": "#0a0f16", "foreground": "#e6edf5", "primary": "#38bdf8"},
+  "light": {"background": "#f8fbff", "primary": "#0284c7"}
 }
 ```
 
-- `name` is lowercase letters, digits and `-`; it becomes the file name, `~/.layer8/plugins/<name>.js`.
-- `file` is relative to the index, or an absolute `https://` URL. It is at most 1 MB.
-- When `version` changes, Settings offers an Update.
+`shared` applies in both modes, `dark` and `light` in one each.
 
-Install refuses to replace a plugin you wrote yourself, and uninstall removes only plugins installed from a source.
+| Tokens | For |
+|---|---|
+| `background`, `foreground` | the window and its text |
+| `card`, `popover`, with `-foreground` | the sidebar and cards, menus and popovers |
+| `primary`, `secondary`, `accent`, with `-foreground` | buttons, highlights, hovered items |
+| `muted`, `muted-foreground` | quiet areas and secondary text |
+| `border`, `input`, `ring` | lines, fields, focus |
+| `ok`, `wait`, `bad`, `destructive` | status colours |
+| `radius`, `sans`, `mono` | corner size and fonts |
 
-## Links and Linear
-
-A task can point at something outside layer8, such as an issue in your tracker. The link shows as a pill in the top bar; an empty `url` clears it.
-
-```sh
-layer8 do task:fix-invoice-rounding set-link url=https://linear.app/acme/issue/ENG-482 label=ENG-482
-```
-
-## Shortcuts
-
-Shortcuts are buttons on a task or session that open a URL or a dock panel. They show in the top bar, on hover in the sidebar, and on the task card. Rules in **Settings → Task shortcuts** add them wherever a node's fields match: `when: link.url~linear.app` shows a rule only for Linear links, and `url: {link.url}` fills in a field. The defaults show the task's link and its PR. A task or session can also pin its own:
+The editor shows the most used tokens; the file accepts all of them. Save one from the CLI, or ask an agent to write one for you:
 
 ```sh
-layer8 do task:fix-invoice-rounding add-shortcut label=Spec url=https://notion.so/acme/spec
-layer8 do task:fix-invoice-rounding remove-shortcut label=Spec
+layer8 do ui:theme save name=acme-dusk 'tokens:={"dark":{"primary":"#38bdf8","background":"#0a0f16"}}'
 ```
 
-Tracker integrations ship as plugins, not in the core. Add the `crashPopeye/layer8-plugins` source and install them from **Settings → Plugins**:
+## Status bar
+
+**Settings › Status bar** chooses the segments on each side and their order. The arrows reorder a segment or send it to the other side, and the eye shows or hides it.
+
+![Settings, Status bar: the segments on the left, on the right, and the hidden ones](../../../../assets/shots/status-bar.png)
+
+| Segment | Id | Default | Shows |
+|---|---|---|---|
+| **Shortcut hints** | `hints` | left | the main keys |
+| **Usage** | `usage` | right | context and rate limits (below) |
+| **Sessions** | `sessions` | right | how many are running, waiting and queued |
+| **Connection** | `connection` | right | the daemon the window talks to |
+| **Task** | `task` | hidden | the focused task's title |
+| **Branch** | `branch` | hidden | its branch |
+| **Git status** | `git` | hidden | `↑2 ↓1 ●3`: commits ahead, commits behind, uncommitted files |
+| **Pull request** | `pr` | hidden | number, state, checks and open threads; click to open it on GitHub |
+| **Workflow** | `workflow` | hidden | workflow, step and status |
+| **Clock** | `clock` | hidden | the time |
+| **Version** | `version` | hidden | the app's version |
+
+Plugins can add segments. They start hidden, and their id is `<plugin id>:<segment id>`.
 
 ```sh
-layer8 do ui:marketplace add-source source=crashPopeye/layer8-plugins
+layer8 do ui:settings set-status-bar 'left:=["branch","git","pr"]' 'right:=["usage","clock"]'
+layer8 do ui:settings set-status-bar    # back to the default
 ```
+
+### Usage
+
+The **Usage** segment shows how full the focused session's context is (`ctx`) and a small meter for each rate-limit window your agents report. A meter changes colour at 70% and again at 90%. Click it for:
+
+- the context, in tokens, of the focused session
+- each rate limit, with when it resets
+- today's tokens, by task and by session; click a session to open it
+
+Limits appear once a session has reported them.
+
+## Command palette
+
+⌘K lists everything you can do from where you are. Type to filter; actions rank above things to go to.
+
+![The command palette, with the actions of the focused task grouped first](../../../../assets/shots/palette.png)
+
+| Group | Rows |
+|---|---|
+| `Session · …`, `Task · …`, `Project · …` | the actions of the focused node, then of its parents |
+| **layer8** | app actions, and **Check for updates** |
+| **Workflows** | **Run quick-fix** and the others, on the focused task |
+| **Window** | the window commands, with their keys |
+| **Commands** | commands added by plugins, unless they name their own group |
+| **Panels** | every panel; ⌘↵ opens it in the other column |
+| **Layout**, **Theme** | presets, themes, light and dark |
+| **Go to** | projects, tasks, sessions and artifacts |
+
+Only actions valid now are listed. One that needs input asks for it in the palette: a list to choose from, or a short form. Backspace goes back from a list.
+
+## Settings
+
+⌘, or the gear opens Settings.
+
+![The Settings window](../../../../assets/shots/settings.png)
+
+### Appearance
+
+The [theme editor](#themes).
+
+### Defaults
+
+The harness, model, effort and permission mode new sessions start with. A session can still change them in its composer.
+
+```sh
+layer8 do ui:settings set-defaults harness=claude effort=high permissionMode=plan
+layer8 do ui:settings set-defaults effort=    # back to the harness default
+```
+
+When a workflow has the same name as the project, new tasks there start with it selected. `layer8 do ui:settings set-defaults autopilot=true` puts it on autopilot; Settings has no control for this.
+
+### Keyboard shortcuts
+
+Every command in [Keys](#keys). Click a key and press the new one, which must include ⌘, ⌃ or ⌥. Two commands on the same key are flagged, and **reset** restores the built-in key.
+
+### Task shortcuts
+
+Shortcuts are buttons that open a URL or a panel. They show in the title bar, on hover in the sidebar and on the task card. A rule adds one to every task or session whose fields match:
+
+| Part | Example | Meaning |
+|---|---|---|
+| **Label** | `{link.label}` | the text; `{field.path}` fills in a field |
+| **on** | `task` | `task` or `session` |
+| **when** | `link` | show it when the field is set |
+| | `link.url~linear.app` | show it when the field contains the text |
+| **url** | `{link.url}` | what it opens |
+| **panel** | `pr` | a panel id, instead of a URL |
+
+The one default rule shows a task's link. This adds a button for the pull request panel:
+
+```sh
+layer8 do ui:settings set-shortcuts 'shortcuts:=[
+  {"label":"{link.label}","on":"task","when":"link","url":"{link.url}"},
+  {"label":"PR #{pr.number}","on":"task","when":"pr","panel":"pr"}]'
+```
+
+`set-shortcuts` replaces the whole list. To set a task's link or pin a button to one task only:
+
+```sh
+layer8 do task:eng-482 set-link url=https://linear.app/acme/issue/ENG-482 label=ENG-482
+layer8 do task:eng-482 add-shortcut label=Spec url=https://notion.so/acme/spec
+```
+
+### Task statuses
+
+The ordered list of statuses you give tasks: **Todo**, **In progress**, **In review** and **Done** at first. New tasks start with the first. A task keeps a status you rename or remove until you change it.
+
+```sh
+layer8 do ui:settings set-stages 'stages:=["Backlog","Building","In review","Shipped"]'
+```
+
+### Sound
+
+Plays when a session finishes its turn or asks for approval. Choose **chime** (default), **ding**, **pop** or **bell**, or turn it off.
+
+```sh
+layer8 do ui:settings set-sound on:=false
+```
+
+### Status bar
+
+See [Status bar](#status-bar).
+
+### Plugins and Connections
+
+**Plugins** adds sources and installs, updates and removes plugins. **Connections** lists the services layer8 is signed in to, the account, and the plugins using each one.
+
+## Keys
+
+Rebind these in **Settings › Keyboard shortcuts**, or with the command id. An empty key restores the default.
+
+```sh
+layer8 do ui:settings bind command=toggle-terminal key=⌘⇧J
+layer8 do ui:settings bind command=toggle-terminal key=
+```
+
+| Key | Command | Id |
+|---|---|---|
+| ⌘K | Command palette | `palette` |
+| ⌘N | New task | `new-task` |
+| ⌘⇧N | New sub-task | `new-subtask` |
+| ⌘⌥N | Quick session | `quick-session` |
+| ⌘T | New session | `new-session` |
+| ⌘, | Settings | `settings` |
+| ⌃` | New terminal | `new-terminal` |
+| ⌘J | Toggle terminal | `toggle-terminal` |
+| ⌘W | Close tab | `close-tab` |
+| ⌘⇧T | Reopen closed tab | `reopen-tab` |
+| ⌘1 to ⌘9 | Go to tab 1 to 9 | `tab-1` to `tab-9` |
+
+Write modifiers in the order ⌘ ⌃ ⌥ ⇧. These keys are fixed:
+
+| Key | Does |
+|---|---|
+| A, D | allow or deny the oldest pending tool call of the open session |
+| ↵ | moves to the message box of the active task's tab |
+| Esc | leaves the message box; twice interrupts the turn |
+| C | comments on the selected text of an artifact |
+
+## Updates
+
+layer8 checks for a new version at start and every hour. When there is one, **Update to x.y.z** appears in the title bar. Click it to read the changelog, then **Install and restart**. Sessions keep running: the daemon moves to the new version once none is busy. **Check for updates** in ⌘K checks now.
+
+## Plugins
+
+A plugin is a JavaScript file that adds panels, ⌘K commands, status bar segments and sidebar badges. It loads into the window and reloads when you save it.
+
+- [Plugins](plugins.md): install one from a source, sign in to its service, update and remove it.
+- [Build a panel](build-a-panel.md): write your own, or describe it and let an agent build it.
+- [Plugin SDK](../reference/plugin-sdk.md): everything a plugin can call.

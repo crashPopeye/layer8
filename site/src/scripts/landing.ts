@@ -1,25 +1,21 @@
-const repo = 'crashPopeye/layer8';
+import { demo } from './demo';
 
-type Mode = 'sticky' | 'view' | 'through';
+const repo = 'crashPopeye/layer8';
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
 /** How far the element is through its scroll range, from 0 to 1. */
-function progress(el: HTMLElement, mode: Mode): number {
+function progress(el: HTMLElement): number {
 	const { top, height } = el.getBoundingClientRect();
-	const vh = window.innerHeight;
-	if (mode === 'sticky') return clamp(-top / (height - vh));
-	if (mode === 'view') return clamp((vh - top) / (vh * 0.8));
-	return clamp((vh * 0.6 - top) / height);
+	return clamp(-top / (height - window.innerHeight));
 }
 
-/** Feeds scroll progress to [data-progress] elements as --p, and lights their [data-at] children once passed. */
+/** Lights the [data-at] children of [data-progress] elements once the scroll passes them. */
 function trackProgress() {
 	const tracked = [...document.querySelectorAll<HTMLElement>('[data-progress]')];
 	const update = () => {
 		for (const el of tracked) {
-			const p = progress(el, el.dataset.progress as Mode);
-			el.style.setProperty('--p', p.toFixed(4));
+			const p = progress(el);
 			for (const child of el.querySelectorAll<HTMLElement>('[data-at]')) {
 				child.classList.toggle('on', p >= Number(child.dataset.at));
 			}
@@ -39,19 +35,28 @@ function trackProgress() {
 	update();
 }
 
-/** Fades .reveal elements in the first time they enter the viewport. */
-function revealOnScroll() {
-	const observer = new IntersectionObserver(
-		(entries) => {
-			for (const entry of entries) {
-				if (!entry.isIntersecting) continue;
-				entry.target.classList.add('in');
-				observer.unobserve(entry.target);
-			}
-		},
-		{ rootMargin: '0px 0px -10% 0px' },
-	);
-	document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
+/** Switches the hero window between its interfaces, with the arrow keys moving between tabs. */
+function faces() {
+	for (const root of document.querySelectorAll<HTMLElement>('[data-faces]')) {
+		const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+		const select = (tab: HTMLButtonElement) =>
+			tabs.forEach((t) => {
+				const on = t === tab;
+				t.setAttribute('aria-selected', String(on));
+				t.tabIndex = on ? 0 : -1;
+				document.getElementById(t.getAttribute('aria-controls')!)!.classList.toggle('on', on);
+			});
+		tabs.forEach((tab, i) => {
+			tab.addEventListener('click', () => select(tab));
+			tab.addEventListener('keydown', (e) => {
+				const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+				if (!by) return;
+				const next = tabs[(i + by + tabs.length) % tabs.length];
+				select(next);
+				next.focus();
+			});
+		});
+	}
 }
 
 /** Flips between dark and light, sharing the choice with the docs. */
@@ -92,7 +97,8 @@ async function latestDmg() {
 /** Wires up every interactive part of the landing page. */
 export function start() {
 	themeToggle();
-	revealOnScroll();
+	faces();
+	document.querySelectorAll<HTMLElement>('[data-demo]').forEach(demo);
 	trackProgress();
 	copyButtons();
 	latestDmg().catch(() => {});

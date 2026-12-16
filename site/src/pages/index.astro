@@ -1,16 +1,23 @@
 ---
+import '@fontsource-variable/archivo/wdth.css';
 import '../styles/landing.css';
 import Header from '../components/landing/Header.astro';
 import Hero from '../components/landing/Hero.astro';
 import LayerStory from '../components/landing/LayerStory.astro';
-import HowItWorks from '../components/landing/HowItWorks.astro';
+import Concept from '../components/landing/Concept.astro';
+import Ask from '../components/landing/Ask.astro';
+import Flow from '../components/landing/Flow.astro';
 import Features from '../components/landing/Features.astro';
 import Install from '../components/landing/Install.astro';
 import Footer from '../components/landing/Footer.astro';
 
+import { getImage } from 'astro:assets';
+import shot from '../assets/shots/custom-panel.png';
+
+const card = await getImage({ src: shot, width: 1200, format: 'png' });
 const base = import.meta.env.BASE_URL;
 const description =
-	'layer8 is a macOS app for running coding agents on real work: one task, one branch and worktree, shared artifacts, workflows from research to an open pull request.';
+	'Run Claude Code and Codex from an interface you build. Every task gets its own branch and session, and every panel in the window is yours to change, or to ask an agent for.';
 ---
 
 <!doctype html>
@@ -22,6 +29,8 @@ const description =
 		<meta name="description" content={description} />
 		<meta property="og:title" content="layer8" />
 		<meta property="og:description" content={description} />
+		<meta property="og:image" content={new URL(card.src, Astro.site)} />
+		<meta name="twitter:card" content="summary_large_image" />
 		<link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
 		<link rel="icon" href={`${base}favicon-32.png`} sizes="32x32" />
 		<link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />
@@ -33,9 +42,11 @@ const description =
 		<Header />
 		<main>
 			<Hero />
-			<LayerStory />
-			<HowItWorks />
+			<Concept />
+			<Ask />
+			<Flow />
 			<Features />
+			<LayerStory />
 			<Install />
 		</main>
 		<Footer />

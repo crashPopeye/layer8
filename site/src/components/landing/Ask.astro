@@ -1,0 +1,163 @@
+---
+/** How to get a panel that does not exist yet: ask an agent, install one, or write it. */
+import { Image } from 'astro:assets';
+import board from '../../assets/shots/task-board.png';
+import CopyCode from './CopyCode.astro';
+
+const base = import.meta.env.BASE_URL;
+const site = 'https://crashpopeye.github.io/layer8';
+---
+
+<section id="yours" class="section">
+	<div class="wrap">
+		<h2 class="display">Ask for the panel you are missing.</h2>
+		<p class="section-lead">Describe it in a sentence. An agent asks what it should show and do, writes one JavaScript file, and the panel opens in your window. There is no build step and nothing to restart.</p>
+
+		<div class="talk">
+			<p class="you">/layer8:make-panel show my open pull requests across projects, and let me send an agent to fix the red ones</p>
+			<p class="agent">Should it also put a badge on tasks with review threads to answer?</p>
+			<p class="you">Yes. And a count in the status bar.</p>
+			<p class="agent">Done. Review queue is open on the right. It lives in <code>~/.layer8/plugins/review-queue.js</code>; edit it or ask me again to change it.</p>
+		</div>
+
+		<div class="ways">
+			<div>
+				<h3>Take ours</h3>
+				<p>The two custom panels at the top of this page are single files. Put one in your plugins folder and it loads.</p>
+				<CopyCode code={`mkdir -p ~/.layer8/plugins && curl -fsSL ${site}/plugins/review-queue.js -o ~/.layer8/plugins/review-queue.js`} />
+				<CopyCode code={`mkdir -p ~/.layer8/plugins && curl -fsSL ${site}/plugins/mission-control.js -o ~/.layer8/plugins/mission-control.js`} />
+			</div>
+			<div>
+				<h3>Install from a source</h3>
+				<p>
+					Add a GitHub repository in Settings and install its plugins with a click. The first source has a Linear panel and this task board.
+					When a plugin needs an outside service, layer8 signs you in and keeps the token in your Keychain; the plugin is never handed it.
+				</p>
+				<Image src={board} alt="The task board plugin: every task as a card, in columns by workflow step" widths={[600, 1200]} sizes="(max-width: 860px) 100vw, 560px" loading="lazy" />
+				<a href={`${base}docs/guides/plugins/`}>Plugins and connections</a>
+			</div>
+			<div>
+				<h3>Write it</h3>
+				<p>React, the app's own components and every icon come in as one argument. Save the file and the panel reloads.</p>
+				<pre><code>{`export default function setup(sdk) {
+  const { React, ui } = sdk;
+
+  function Focus() {
+    const task = sdk.useNode("task:eng-482");
+    return React.createElement(ui.Button, {
+      onClick: () => sdk.do([{
+        target: "task:eng-482",
+        action: "run-workflow",
+        args: { workflow: "pr-care" },
+      }]),
+    }, "Get it merged: " + task?.title);
+  }
+
+  sdk.registerPanel({
+    id: "focus", title: "Focus", component: Focus,
+  });
+}`}</code></pre>
+				<a href={`${base}docs/guides/build-a-panel/`}>Build a panel, step by step</a>
+			</div>
+		</div>
+	</div>
+</section>
+
+<style>
+	.talk {
+		display: grid;
+		gap: 0.75rem;
+		max-width: 46rem;
+		margin: 3rem 0 0;
+	}
+
+	.talk p {
+		margin: 0;
+		padding: 0.85rem 1.15rem;
+		max-width: 88%;
+		border-radius: 14px;
+		font-size: 1.05rem;
+	}
+
+	.you {
+		justify-self: end;
+		background: var(--field);
+		color: var(--field-fg);
+		border-bottom-right-radius: 4px !important;
+	}
+
+	.agent {
+		justify-self: start;
+		background: var(--raised);
+		border-bottom-left-radius: 4px !important;
+	}
+
+	.ways {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 3.5rem clamp(2rem, 5vw, 4.5rem);
+		margin-top: 5rem;
+	}
+
+	.ways > div {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 1rem;
+	}
+
+	.ways > div:last-child {
+		grid-column: 1;
+		grid-row: 2;
+	}
+
+	.ways > div:nth-child(2) {
+		grid-column: 2;
+		grid-row: 1 / span 2;
+	}
+
+	h3 {
+		margin: 0;
+		font-size: 1.5rem;
+	}
+
+	.ways p {
+		margin: 0;
+		color: var(--muted);
+	}
+
+	.ways a {
+		color: var(--primary);
+		font-weight: 550;
+		text-underline-offset: 0.2em;
+	}
+
+	.ways :global(img) {
+		width: 100%;
+		height: auto;
+		border-radius: 8px;
+		border: 1px solid var(--border);
+	}
+
+	pre {
+		margin: 0;
+		padding: 1.1rem 1.25rem;
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		background: var(--card);
+		font-size: 0.8125rem;
+		line-height: 1.65;
+		overflow-x: auto;
+	}
+
+	@media (max-width: 860px) {
+		.ways {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.ways > div:nth-child(n) {
+			grid-column: 1;
+			grid-row: auto;
+		}
+	}
+</style>
