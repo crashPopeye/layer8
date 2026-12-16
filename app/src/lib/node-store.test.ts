@@ -1,9 +1,12 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
+import { Unreachable } from "./client";
 import { mockClient } from "./mock";
 import { nodeStore } from "./node-store";
 import type { Addr, Client, L8Event } from "./types";
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
+
+afterEach(() => vi.useRealTimers());
 
 function setup() {
   const listeners = new Set<(e: L8Event) => void>();
@@ -60,5 +63,36 @@ it("stops listening when the last subscriber leaves", async () => {
   emit(["project:api"]);
   await settle();
   expect(listeners.size).toBe(0);
+  expect(getNode).toHaveBeenCalledTimes(1);
+});
+
+it("reads again by itself after the daemon could not be reached", async () => {
+  vi.useFakeTimers();
+  const { getNode, store } = setup();
+  getNode.mockRejectedValueOnce(new Unreachable());
+  store.subscribe("project:api", 1, () => {});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(store.get("project:api", 1).error).toBeInstanceOf(Unreachable);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(store.get("project:api", 1)).toMatchObject({ error: null, node: { title: "api" } });
+});
+
+it("does not read again after the daemon answered with an error", async () => {
+  vi.useFakeTimers();
+  const { getNode, store } = setup();
+  getNode.mockRejectedValueOnce(new Error("not found: project:api"));
+  store.subscribe("project:api", 1, () => {});
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(getNode).toHaveBeenCalledTimes(1);
+});
+
+it("does not read again once the last subscriber left", async () => {
+  vi.useFakeTimers();
+  const { getNode, store } = setup();
+  getNode.mockRejectedValue(new Unreachable());
+  const off = store.subscribe("project:api", 1, () => {});
+  await vi.advanceTimersByTimeAsync(0);
+  off();
+  await vi.advanceTimersByTimeAsync(10_000);
   expect(getNode).toHaveBeenCalledTimes(1);
 });

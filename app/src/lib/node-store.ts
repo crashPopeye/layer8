@@ -1,3 +1,4 @@
+import { Unreachable } from "./client";
 import type { Addr, Client, Depth, Node } from "./types";
 
 export interface NodeState {
@@ -16,12 +17,14 @@ interface Entry {
   notify: Set<() => void>;
   latest: number;
   off: (() => void) | null;
+  retry?: ReturnType<typeof setTimeout>;
 }
 
 const empty: NodeState = { node: null, error: null };
+const retryDelay = 3000;
 const stores = new WeakMap<Client, NodeStore>();
 
-/** One read per (addr, depth) shared by every subscriber of client, read again when a `node` event names addr. */
+/** One read per (addr, depth) shared by every subscriber of client, read again when a `node` event names addr or the daemon could not be reached. */
 export function nodeStore(client: Client): NodeStore {
   let store = stores.get(client);
   if (store) return store;
@@ -40,9 +43,14 @@ export function nodeStore(client: Client): NodeStore {
   };
   const load = (addr: Addr, depth: Depth, e: Entry) => {
     const n = ++e.latest;
+    clearTimeout(e.retry);
     client.getNode(addr, depth).then(
       (node) => n === e.latest && set(e, { node, error: null }, JSON.stringify(node)),
-      (error: Error) => n === e.latest && set(e, { node: null, error }, ""),
+      (error: Error) => {
+        if (n !== e.latest) return;
+        if (e.off && error instanceof Unreachable) e.retry = setTimeout(() => load(addr, depth, e), retryDelay);
+        set(e, { node: null, error }, "");
+      },
     );
   };
   store = {
@@ -61,6 +69,7 @@ export function nodeStore(client: Client): NodeStore {
         if (e.notify.size === 0) {
           e.off?.();
           e.off = null;
+          clearTimeout(e.retry);
         }
       };
     },
