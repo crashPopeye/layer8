@@ -266,7 +266,11 @@ export function TasksPanel() {
             <Zap />
           </Button>
         </div>
-        {error && <p className="px-2 text-bad">{error.message}</p>}
+        {error && (
+          <p className="px-2 text-bad" role="status">
+            {error.message}. Trying again…
+          </p>
+        )}
         {rows(tree, collapsed).map((r) =>
           r.kind === "session" ? (
             <SessionRow key={r.session.addr} session={r.session} task={r.task} depth={r.depth} />

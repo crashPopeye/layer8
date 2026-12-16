@@ -5,6 +5,17 @@ export interface DaemonInfo {
   token: string;
 }
 
+/** A request the daemon did not answer, or whose answer was cut off. */
+export class Unreachable extends Error {
+  constructor() {
+    super("Can't reach the layer8 daemon");
+  }
+}
+
+const unreachable = () => {
+  throw new Unreachable();
+};
+
 /** Returns a Client that talks to a running layer8d over HTTP and SSE. */
 export function httpClient({ url, token }: DaemonInfo): Client {
   const base = url.replace(/\/$/, "");
@@ -13,8 +24,8 @@ export function httpClient({ url, token }: DaemonInfo): Client {
   let source: EventSource | null = null;
 
   async function call<T>(path: string, init?: RequestInit, actor = "user"): Promise<T> {
-    const res = await fetch(base + path, { ...init, headers: { ...headers, "X-Layer8-Actor": actor } });
-    const body = await res.json().catch(() => ({}));
+    const res = await fetch(base + path, { ...init, headers: { ...headers, "X-Layer8-Actor": actor } }).catch(unreachable);
+    const body = await res.json().catch(res.ok ? unreachable : () => ({}));
     if (!res.ok) throw new Error(body.error ?? `${res.status} ${res.statusText}`);
     return body as T;
   }
@@ -46,9 +57,9 @@ export function httpClient({ url, token }: DaemonInfo): Client {
     doOps: async (ops: Op[], actor?: string) =>
       (await call<{ results: Result[] }>("/api/do", { method: "POST", body: JSON.stringify({ ops }) }, actor)).results,
     async raw(path) {
-      const res = await fetch(base + path, { headers: { Authorization: headers.Authorization } });
+      const res = await fetch(base + path, { headers: { Authorization: headers.Authorization } }).catch(unreachable);
       if (!res.ok) throw new Error((await res.text()).trim() || `${res.status} ${res.statusText}`);
-      return res.blob();
+      return res.blob().catch(unreachable);
     },
     fetch(path, init, actor) {
       const h = new Headers(init?.headers);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { httpClient } from "./client";
+import { httpClient, Unreachable } from "./client";
 import type { L8Event } from "./types";
 
 class FakeEventSource {
@@ -79,6 +79,18 @@ describe("httpClient", () => {
   it("throws the daemon's error message", async () => {
     fakeFetch(404, { error: "not found: task:nope" });
     await expect(httpClient(info).getNode("task:nope")).rejects.toThrow("not found: task:nope");
+  });
+
+  it("says the daemon can't be reached when a request gets no response", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("Load failed"))));
+    const client = httpClient(info);
+    await expect(client.getNode("app")).rejects.toThrow(Unreachable);
+    await expect(client.raw("/api/file")).rejects.toThrow("Can't reach the layer8 daemon");
+  });
+
+  it("says the daemon can't be reached when a response is cut off", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"addr":"app","chil', { status: 200 })));
+    await expect(httpClient(info).getNode("app")).rejects.toThrow(Unreachable);
   });
 
   it("delivers typed SSE events and closes the stream after the last listener", () => {
