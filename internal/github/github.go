@@ -33,7 +33,7 @@ func Register(t *tree.Tree, db *sql.DB, gh *Client) *Service {
 			Live: true, When: canOpen, Run: s.openPR,
 			Args: json.RawMessage(`{"type":"object","properties":{
 				"title":{"type":"string","description":"Defaults to the task title"},
-				"body":{"type":"string","description":"Defaults to the pr-description.md artifact"},
+				"body":{"type":"string","description":"Defaults to the pr-description.md artifact, or pr-description-<sub-task name>.md on a sub-task; empty when that file is missing"},
 				"draft":{"type":"boolean"}}}`)},
 		tree.Action{Name: "refresh-pr", Help: "Find the branch's pull request on GitHub and read its state, checks and review threads now", When: canRefresh, Run: s.refreshPR},
 	)
@@ -62,6 +62,13 @@ func canRefresh(n tree.Node) bool {
 	return str(n, "status") != "archived" && str(n, "project") != "project:"+projects.Quick
 }
 
+func descriptionFile(task tree.Addr) string {
+	if i := strings.LastIndex(string(task), "/"); i >= 0 {
+		return "pr-description-" + string(task[i+1:]) + ".md"
+	}
+	return "pr-description.md"
+}
+
 func (s *Service) openPR(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
 	var a struct {
 		Title, Body string
@@ -80,10 +87,14 @@ func (s *Service) openPR(ctx context.Context, n tree.Node, args json.RawMessage,
 	if err != nil {
 		return tree.Result{}, err
 	}
-	verb := "linked"
+	verb, note := "linked", ""
 	if !open {
 		if a.Body == "" {
-			body, _ := os.ReadFile(filepath.Join(str(n, "artifacts"), "pr-description.md"))
+			file := descriptionFile(n.Addr)
+			body, err := os.ReadFile(filepath.Join(str(n, "artifacts"), file))
+			if err != nil {
+				note = fmt.Sprintf(" without a description: could not read %s", file)
+			}
 			a.Body = string(body)
 		}
 		pr := NewPR{Title: cmp.Or(a.Title, n.Title), Body: a.Body, Head: branch, Base: str(n, "base"), Draft: a.Draft}
@@ -96,7 +107,7 @@ func (s *Service) openPR(ctx context.Context, n tree.Node, args json.RawMessage,
 	if err != nil {
 		return tree.Result{}, err
 	}
-	return tree.Result{Message: fmt.Sprintf("%s PR #%d %s", verb, pr.Number, pr.URL), Data: pr}, nil
+	return tree.Result{Message: fmt.Sprintf("%s PR #%d %s%s", verb, pr.Number, pr.URL, note), Data: pr}, nil
 }
 
 func (s *Service) refreshPR(ctx context.Context, n tree.Node, _ json.RawMessage, _ tree.Actor) (tree.Result, error) {

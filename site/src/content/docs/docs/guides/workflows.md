@@ -89,7 +89,7 @@ Type `/` in the composer to run any skill on its own, for example `/layer8:revie
 | `implement` | implements the plan, runs the project's checks and commits | code |
 | `review` | reviews the changes against the base branch and the plan | `NN-review-<slug>.md` |
 | `review-comments` | addresses the comments you left in layer8 and resolves each one | code or artifacts |
-| `describe-pr` | writes the description and opens the pull request | `pr-description.md` |
+| `describe-pr` | writes the description and opens the pull request | `pr-description.md`, or `pr-description-<sub-task name>.md` for a sub-task |
 | `fix-ci` | makes the pull request's checks pass | code |
 | `address-comments` | works through the reviewers' unresolved comments on GitHub and replies | code |
 | **layer8 itself** | | |

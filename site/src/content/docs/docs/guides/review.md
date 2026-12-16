@@ -78,7 +78,7 @@ Opening one needs a [GitHub login](../start/install.md#what-needs-github) and at
 | How | Title and description |
 |---|---|
 | the `describe-pr` step of a workflow, or `/layer8:describe-pr` | written from the diff and the plan |
-| **Open PR**, under the diff or in the PR panel | the task's title, and `pr-description.md` from the artifacts when it exists |
+| **Open PR**, under the diff or in the PR panel | the task's title, and `pr-description.md` from the artifacts, or `pr-description-<sub-task name>.md` for a sub-task; empty when that file is missing |
 
 Both push the branch first. If a pull request is already open for the branch, layer8 links it. One you opened elsewhere is found by itself; **Find PR** looks right away.
 
