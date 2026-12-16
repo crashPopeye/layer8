@@ -5,6 +5,7 @@ import { Loading } from "@/components/ui/spinner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, menuLabel } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useClient, useNode } from "@/lib/react";
+import { inSight } from "@/lib/sight";
 import type { Addr, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Composer } from "./composer";
@@ -182,6 +183,7 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const pinnedTop = useRef<number | null>(null);
   const status = String(node.fields?.status ?? "");
   const approvals = (node.fields?.approvals ?? []) as { id: number; tool: string }[];
   const pending = useMemo(() => new Set(approvals.map((a) => a.id)), [approvals.map((a) => a.id).join()]);
@@ -215,6 +217,8 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
     const onKey = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       if (e.metaKey || e.ctrlKey || e.altKey || editable(e.target) || (key !== "a" && key !== "d") || !approvals.length || approvals[0].tool === "AskUserQuestion") return;
+      // Hidden tabs and kept views stay mounted: only a session in sight answers.
+      if (!inSight(scroller.current)) return;
       e.preventDefault();
       answer(approvals[0].id, key === "a" ? "allow" : "deny");
     };
@@ -224,7 +228,9 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
 
   const pin = useCallback(() => {
     const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (!el || !stick.current) return;
+    el.scrollTop = el.scrollHeight;
+    pinnedTop.current = el.scrollTop;
   }, []);
 
   useLayoutEffect(pin, [t, pin]);
@@ -245,6 +251,9 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
         className="transcript min-h-0 flex-1 overflow-auto px-3 py-2"
         onScroll={(e) => {
           const el = e.currentTarget;
+          // A pin's own scroll can come after the items grew (they are sized lazily), so it reads as a scroll up.
+          if (el.scrollTop === pinnedTop.current) return;
+          pinnedTop.current = null;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >

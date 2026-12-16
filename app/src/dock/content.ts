@@ -16,6 +16,23 @@ export type View =
   | { kind: "terminal"; addr: Addr }
   | { kind: "diff"; file?: string; at?: number };
 
+/** The key a task's tab keeps a view under: its node, or its kind for a new session and the changes. */
+export const viewKey = (view: View): string => ("addr" in view ? view.addr : view.kind);
+
+const sideOf = (view: View) => (view.kind === "session" || view.kind === "new" ? "chat" : view.kind === "terminal" ? null : "document");
+
+/**
+ * The views a task's tab keeps mounted when it shows view, given the ones it kept before, in a stable order so none moves
+ * in the page (a moved iframe reloads): view, and the last chat and the last artifact or changes it showed, hidden, so
+ * they come back as they were left. One chat at most, as each carries the task's terminal pane; terminals are not kept.
+ */
+export function keptViews(kept: View[], view: View): View[] {
+  const key = viewKey(view);
+  const side = sideOf(view);
+  const next = kept.flatMap((v) => (viewKey(v) === key ? [view] : sideOf(v) && sideOf(v) !== side ? [v] : []));
+  return next.some((v) => v === view) ? next : [...next, view];
+}
+
 /** What a content tab carries: the node it belongs to (a task, or the project of a draft) and, for a task's tab, what it shows. */
 export interface Params {
   task: Addr;

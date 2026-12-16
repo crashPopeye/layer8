@@ -1,8 +1,9 @@
 import { Check, Pencil, RotateCcw, Send, Trash2 } from "lucide-react";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useAction, useNode } from "@/lib/react";
+import { inSight } from "@/lib/sight";
 import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { commentsOf, lineLabel, liveSession, type Comment } from "./model";
@@ -166,16 +167,16 @@ function typing(e: KeyboardEvent): boolean {
   return e.metaKey || e.ctrlKey || e.altKey || !!el?.closest?.("input, textarea, [contenteditable]");
 }
 
-/** Runs onC when C is pressed outside a field while active. */
-export function useCShortcut(active: boolean, onC: () => void) {
+/** Runs onC when C is pressed outside a field while active and, when given, view is in sight: hidden tabs and kept views stay mounted. */
+export function useCShortcut(active: boolean, onC: () => void, view?: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "c" || typing(e)) return;
+      if (e.key !== "c" || typing(e) || (view && !inSight(view.current))) return;
       e.preventDefault();
       onC();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [active, onC]);
+  }, [active, onC, view]);
 }

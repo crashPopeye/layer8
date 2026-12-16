@@ -45,6 +45,66 @@ it("opens a session on its last message and stays there when the tab is shown ag
   expect(scroller.scrollTop).toBe(1200);
 });
 
+it("stays on the last message when its items grow after it pinned there", async () => {
+  const client = mockClient([
+    { target: "app", action: "add-project", args: { path: "/src/api" } },
+    { target: "project:api", action: "create-task", args: { title: "Uploads", slug: "uploads" } },
+  ]);
+  const [r] = await client.doOps([{ target: "task:uploads", action: "start-session", args: { prompt: "Rate-limit uploads" } }]);
+  const { container } = render(
+    <ClientProvider client={client}>
+      <SessionTab session={r.addr} task="task:uploads" />
+    </ClientProvider>,
+  );
+  const scroller = await waitFor(() => {
+    const el = container.querySelector<HTMLElement>(".transcript");
+    if (!el) throw new Error("no transcript yet");
+    return el;
+  });
+  Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 300 });
+  Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 1200 });
+  act(() => resized.forEach((cb) => cb()));
+  expect(scroller.scrollTop).toBe(1200);
+
+  Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: 2400 });
+  fireEvent.scroll(scroller);
+  act(() => resized.forEach((cb) => cb()));
+
+  expect(scroller.scrollTop).toBe(2400);
+});
+
+it("answers an approval with A only in a session in sight", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const client = mockClient([
+      { target: "app", action: "add-project", args: { path: "/src/api" } },
+      { target: "project:api", action: "create-task", args: { title: "Uploads", slug: "uploads" } },
+    ]);
+    const start = (prompt: string) => client.doOps([{ target: "task:uploads", action: "start-session", args: { prompt } }]).then(([r]) => r.addr);
+    const [shown, hidden] = [await start("Rate-limit uploads"), await start("Retry webhooks")];
+    const { container } = render(
+      <ClientProvider client={client}>
+        <div data-testid="shown">
+          <SessionTab session={shown} task="task:uploads" />
+        </div>
+        <div data-testid="hidden" style={{ visibility: "hidden" }}>
+          <SessionTab session={hidden} task="task:uploads" />
+        </div>
+      </ClientProvider>,
+    );
+    const allow = (id: string) => [...container.querySelectorAll(`[data-testid="${id}"] button`)].some((b) => /^Allow/.test(b.textContent ?? ""));
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    await waitFor(() => expect([allow("shown"), allow("hidden")]).toEqual([true, true]));
+
+    fireEvent.keyDown(window, { key: "a" });
+    await act(() => vi.advanceTimersByTimeAsync(500));
+
+    await waitFor(() => expect([allow("shown"), allow("hidden")]).toEqual([false, true]));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("catches up on events a dropped stream missed when it reconnects", async () => {
   const stored: SessionEvent[] = [{ id: 1, type: "user", data: { id: "m1", text: "Rate-limit uploads" } }];
   const listeners = new Set<(e: L8Event) => void>();

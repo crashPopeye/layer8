@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { arrangement, draftTab, focusOf, isCurrent, kindOf, taskTab, terminalTab } from "./content";
+import { arrangement, draftTab, focusOf, isCurrent, keptViews, kindOf, taskTab, terminalTab, type View } from "./content";
 
 it("opens the built-in presets on one tab of the focused task, on its chat or its changes", () => {
   expect(arrangement("Default", "task:a", "session:s1")).toEqual({
@@ -48,4 +48,32 @@ it("keys a draft tab on its project and focuses the project", () => {
   expect(tab).toEqual({ id: "draft:project:api", kind: "draft", params: { task: "project:api" } });
   expect(kindOf(tab.id)).toBe("draft");
   expect(focusOf(tab.id, tab.params)).toBe("project:api");
+});
+
+it("keeps a task's last chat and last document mounted behind the view it shows, without moving them", () => {
+  const chat: View = { kind: "session", addr: "session:s1" };
+  const plan: View = { kind: "artifact", addr: "artifact:a/plan.md" };
+  const mockup: View = { kind: "artifact", addr: "artifact:a/mockup.html" };
+  const changes: View = { kind: "diff", file: "api.go", at: 2 };
+  const other: View = { kind: "session", addr: "session:s2" };
+  const term: View = { kind: "terminal", addr: "terminal:t1" };
+
+  let kept = keptViews([], chat);
+  expect(kept).toEqual([chat]);
+  kept = keptViews(kept, plan);
+  expect(kept).toEqual([chat, plan]);
+  kept = keptViews(kept, chat);
+  expect(kept).toEqual([chat, plan]);
+  kept = keptViews(kept, mockup);
+  expect(kept).toEqual([chat, mockup]);
+  kept = keptViews(kept, changes);
+  expect(kept).toEqual([chat, changes]);
+  kept = keptViews(kept, { kind: "diff" });
+  expect(kept).toEqual([chat, { kind: "diff" }]);
+  kept = keptViews(kept, other);
+  expect(kept).toEqual([{ kind: "diff" }, other]);
+  kept = keptViews(kept, term);
+  expect(kept).toEqual([{ kind: "diff" }, other, term]);
+  kept = keptViews(kept, { kind: "new" });
+  expect(kept).toEqual([{ kind: "diff" }, { kind: "new" }]);
 });

@@ -115,6 +115,8 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
   const [message, setMessage] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  // Other tasks' tabs stay in the page with their own changes, so a file's section is looked up in this one.
+  const section = (path: string) => [...(body.current?.querySelectorAll("section[id]") ?? [])].find((s) => s.id === fileId({ path } as DiffFile));
   const comments = useMemo(() => commentsOf(node).filter((c) => c.target === "diff"), [node]);
   useCShortcut(true, () => {
     const sel = getSelection();
@@ -124,7 +126,7 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
     if (!a || !f || a.dataset.path !== f.dataset.path || a.dataset.side !== f.dataset.side) return;
     const [x, y] = [Number(a.dataset.line), Number(f.dataset.line)];
     setDraft({ path: a.dataset.path!, side: a.dataset.side as Anchor["side"], line: Math.min(x, y), lineEnd: Math.max(x, y), quote });
-  });
+  }, body);
   async function saveComment(text: string) {
     const r = await client.doOps([{ target: addr, action: "add-comment", args: { ...draft, body: text } }]);
     if (r[0].ok) setDraft(null);
@@ -134,7 +136,7 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
   const { diff, error, loading } = useDiff(addr, mode, gitStamp(node?.fields), reload);
   const loaded = !!diff;
   useEffect(() => {
-    if (file && loaded) document.getElementById(fileId({ path: file } as DiffFile))?.scrollIntoView({ block: "start" });
+    if (file && loaded) section(file)?.scrollIntoView({ block: "start" });
   }, [file, at, loaded]);
 
   const can = (name: string) => node?.actions.some((a) => a.name === name) ?? false;
@@ -172,7 +174,7 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
               <li key={f.path}>
                 <button
                   className="flex w-full items-center gap-2 px-2 py-0.5 text-left font-mono text-[11px] hover:bg-muted"
-                  onClick={() => document.getElementById(fileId(f))?.scrollIntoView({ block: "start" })}
+                  onClick={() => section(f.path)?.scrollIntoView({ block: "start" })}
                 >
                   <span className={statusTone[f.status]}>{statusLetter[f.status]}</span>
                   <span className="truncate">{f.path}</span>

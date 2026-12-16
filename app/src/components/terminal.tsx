@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useAction, useClient, useNode } from "@/lib/react";
+import { whenInSight } from "@/lib/sight";
 import type { Addr } from "@/lib/types";
 
 /** Builds an xterm theme from the app's CSS tokens, with a translucent primary as the selection. */
@@ -79,7 +80,7 @@ export function TerminalView({ addr, onClosed, actions }: { addr: Addr; onClosed
     const observer = new ResizeObserver(() => el.offsetWidth > 0 && fit.fit());
     observer.observe(el);
     connect();
-    term.focus();
+    whenInSight(el, () => !stopped && term.focus());
     return () => {
       stopped = true;
       clearTimeout(retry);

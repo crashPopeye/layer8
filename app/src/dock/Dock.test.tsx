@@ -154,6 +154,14 @@ it("splits the center down when a strip tab is dropped on its lower band", async
   expect(stripTab("Welcome").dataset.state).toBe("visible");
 });
 
+it("splits the center down when a strip tab is dropped on the lower band of the content it shows", async () => {
+  await mountWithLinear();
+  const content = screen.getByText("issues");
+  expect(pane("center").contains(content)).toBe(false);
+  act(() => drag(stripTab("Linear"), content, 300));
+  expect(stripTab("Welcome").dataset.state).toBe("visible");
+});
+
 it("activates a strip tab pressed without moving, and moves nothing", async () => {
   await mountWithLinear();
   const welcome = stripTab("Welcome");

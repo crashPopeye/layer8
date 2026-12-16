@@ -25,7 +25,7 @@ function ArtifactView({ addr, task }: { addr: Addr; task: Addr }) {
   const [sel, setSel] = useState<TextSelection | null>(null);
   const [writing, setWriting] = useState<"selection" | "artifact" | null>(null);
   const open = () => setWriting("selection");
-  useCShortcut(!!sel && !writing, open);
+  useCShortcut(!!sel && !writing, open, box);
   const comments = useMemo(() => commentsOf(node), [node]);
   const marks = useMemo(() => marksOf(comments), [comments]);
   if (error) return <p className="p-3 text-bad">{error.message}</p>;

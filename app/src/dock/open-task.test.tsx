@@ -119,3 +119,23 @@ it("shows a terminal in its task's chat pane instead of a tab", async () => {
   expect(getFocus()).toBe(only);
   expect(screen.queryAllByRole("tab").some((t) => t.textContent?.includes("Terminal"))).toBe(false);
 });
+
+it("brings a task's chat back as it was left after its tab showed an artifact", async () => {
+  const [only] = await sessionsOf("task:one");
+  const inSight = () => [...document.querySelectorAll(".transcript")].find((e) => !e.closest("[inert]") && getComputedStyle(e).visibility !== "hidden");
+  act(() => openSession(only, "task:one"));
+  const chat = await waitFor(() => inSight() ?? Promise.reject(new Error("no chat in sight")));
+
+  act(() => openArtifact("artifact:one/03-plan.md"));
+  await waitFor(() => expect(inSight()).toBeUndefined());
+  expect(chat.closest("[inert]")).not.toBeNull();
+
+  act(() => openSession(only, "task:one"));
+  await waitFor(() => expect(inSight()).toBe(chat));
+});
+
+it("focuses the composer of a task opened in a new tab once the tab shows", async () => {
+  await act(() => openTask("task:none"));
+  await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Message"));
+  expect(document.activeElement?.closest("[inert]")).toBeNull();
+});

@@ -30,6 +30,7 @@ import { useKeys } from "@/lib/keymap";
 import { getFocus, setFocus, taskOf, useFocus } from "@/lib/focus";
 import { lastSession, rememberSession } from "@/lib/last-session";
 import { useClient, useNode } from "@/lib/react";
+import { whenInSight } from "@/lib/sight";
 import type { Addr, Client, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ArtifactTab } from "@/panels/artifacts";
@@ -50,9 +51,11 @@ import {
   focusOf,
   inspectorTools,
   isCurrent,
+  keptViews,
   kindOf,
   taskTab,
   terminalTab,
+  viewKey,
   type Content,
   type Layout,
   type Params,
@@ -189,7 +192,11 @@ async function liveSessionsOf(task: Addr): Promise<Summary[]> {
 }
 
 function focusComposer(task: Addr) {
-  requestAnimationFrame(() => dock?.getPanel(task)?.view.content.element.querySelector("textarea")?.focus());
+  requestAnimationFrame(() => {
+    const boxes = dock?.getPanel(task)?.view.content.element.querySelectorAll("textarea") ?? [];
+    const box = [...boxes].find((t) => !t.closest("[inert]"));
+    whenInSight(box, () => box?.focus());
+  });
 }
 
 /** Shows view in a task's tab, opening the tab where at says when it is not open yet. */
@@ -612,10 +619,10 @@ function stripTarget(id: string, list: HTMLElement, x: number): Target | null {
   return { kind: "strip", over, after, marker: at ? at.offsetLeft + (after || !over ? at.offsetWidth : 0) : 0 };
 }
 
-/** The workspace pane at a point that would take id, and whether in its lower band. */
+/** The workspace pane at a point that would take id, and whether in its lower band; a tab's content is drawn over its pane, not in it, so el is looked up in the tabs first. */
 function groupTarget(id: string, el: Element, y: number): Target | null {
-  const group = dock?.groups.find((g) => g.api.location.type === "grid" && g.element.contains(el));
-  if (!group) return null;
+  const group = dock?.panels.find((p) => p.view.content.element.contains(el))?.group ?? dock?.groups.find((g) => g.element.contains(el));
+  if (!group || group.api.location.type !== "grid") return null;
   const { top, bottom } = group.element.getBoundingClientRect();
   const zone = zoneAt(top, bottom, y);
   return allowed(id, dropArea(areaOfGroup(group), "content", zone)!) ? { kind: "group", group, zone } : null;
@@ -775,12 +782,24 @@ function ViewBody({ api, task, view }: { api: IDockviewPanelProps["api"]; task: 
   }
 }
 
-/** A task's tab, remounting its body whenever it shows another node. */
+/** A task's tab: shows view, and keeps its last chat and document mounted out of sight, so they come back where they were left. */
 function TaskPanel({ api, params: { task, view = { kind: "new" } } }: IDockviewPanelProps<Params>) {
+  const [kept, setKept] = useState<View[]>([]);
+  const views = keptViews(kept, view);
+  if (JSON.stringify(views) !== JSON.stringify(kept)) setKept(views);
   return (
-    <ErrorBoundary key={"addr" in view ? view.addr : view.kind} title={`${viewTitles[view.kind]} failed`}>
-      <ViewBody api={api} task={task} view={view} />
-    </ErrorBoundary>
+    <div className="relative h-full">
+      {views.map((v) => {
+        const shown = v === view;
+        return (
+          <div key={viewKey(v)} inert={!shown} className={cn("absolute inset-0", !shown && "invisible")}>
+            <ErrorBoundary title={`${viewTitles[v.kind]} failed`}>
+              <ViewBody api={api} task={task} view={v} />
+            </ErrorBoundary>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -803,6 +822,7 @@ export function Dock() {
       tabComponents={tabComponents}
       defaultTabComponent={HeaderTab}
       watermarkComponent={Watermark}
+      defaultRenderer="always"
       dndStrategy="pointer"
       rightHeaderActionsComponent={GroupAdd}
       dropOverlayModel={({ location }) => (location === "content" ? { activationSize: { type: "percentage", value: 35 } } : undefined)}

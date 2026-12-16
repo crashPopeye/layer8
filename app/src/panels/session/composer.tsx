@@ -14,6 +14,7 @@ import {
 import { arm, useArmed } from "@/lib/armed";
 import type { UiSettings } from "@/lib/keymap";
 import { useClient, useNode } from "@/lib/react";
+import { whenInSight } from "@/lib/sight";
 import type { Addr, Client, Result, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { walk } from "@/panels/tasks/tree";
@@ -112,6 +113,10 @@ export function Composer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
+  // A new task's draft focuses its box once its tab shows, which is a frame after it mounts.
+  useEffect(() => {
+    if (create) whenInSight(box.current, () => box.current?.focus());
+  }, []);
   const picker = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const nextCaret = useRef<number | null>(null);
@@ -353,7 +358,6 @@ export function Composer({
         rows={1}
         value={text}
         aria-label="Message"
-        autoFocus={!!create}
         placeholder={
           create
             ? "Describe the task — sending creates it and starts the agent"

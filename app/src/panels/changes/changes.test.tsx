@@ -120,3 +120,33 @@ it("reads the diff again only when the task's git state moves", async () => {
   await touch({ git: { head: "e4f5a6b", changed: 0 } });
   await waitFor(() => expect(getJSON).toHaveBeenCalledTimes(mounted + 1));
 });
+
+it("scrolls to a file in its own changes when another tab shows the same file", async () => {
+  const scrolled: Element[] = [];
+  const before = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this);
+  };
+  try {
+    render(
+      <ClientProvider client={fakeClient([])}>
+        <div data-testid="other" style={{ visibility: "hidden" }}>
+          <Changes addr="task:other" />
+        </div>
+        <div data-testid="this">
+          <Changes addr="task:feat" />
+        </div>
+      </ClientProvider>,
+    );
+    const mine = screen.getByTestId("this");
+    await waitFor(() => expect(mine.querySelectorAll("section")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId("other").querySelectorAll("section")).toHaveLength(1));
+
+    fireEvent.click([...mine.querySelectorAll("button")].find((b) => b.textContent?.includes("main.go"))!);
+
+    expect(scrolled).toHaveLength(1);
+    expect(mine.contains(scrolled[0])).toBe(true);
+  } finally {
+    Element.prototype.scrollIntoView = before;
+  }
+});
