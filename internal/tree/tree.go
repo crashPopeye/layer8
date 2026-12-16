@@ -61,11 +61,13 @@ type Kind struct {
 }
 
 // Action is a change a node offers. Args is a JSON Schema, or ArgsFor builds it from the
-// node when it depends on state; When reports whether it applies now.
+// node when it depends on state; When reports whether it applies now. Live marks an action
+// whose When depends on state kept outside layer8, such as a git worktree.
 type Action struct {
 	Name    string                                                                            `json:"name"`
 	Help    string                                                                            `json:"help"`
 	Args    json.RawMessage                                                                   `json:"args,omitempty"`
+	Live    bool                                                                              `json:"-"`
 	ArgsFor func(n Node) json.RawMessage                                                      `json:"-"`
 	When    func(n Node) bool                                                                 `json:"-"`
 	Run     func(ctx context.Context, n Node, args json.RawMessage, by Actor) (Result, error) `json:"-"`
@@ -293,13 +295,48 @@ func (t *Tree) Do(ctx context.Context, by Actor, ops []Op) []Result {
 	return results
 }
 
-type freshKey struct{}
+// Read is how a node read treats fields that are slow to compute because they live outside layer8.
+type Read int
 
-// Fresh reports whether ctx reads a node to check an action against it, so the read must bypass caches.
-func Fresh(ctx context.Context) bool { return ctx.Value(freshKey{}) != nil }
+const (
+	// Current waits for a value at most a moment old.
+	Current Read = iota
+	// LastKnown never waits: it returns the last value, and a change is reported once a newer one is known.
+	LastKnown
+	// Stored leaves those fields out.
+	Stored
+	// Fresh waits for a value computed after the read started.
+	Fresh
+)
+
+type readKey struct{}
+
+// WithRead returns a context whose node reads are done as r.
+func WithRead(ctx context.Context, r Read) context.Context {
+	return context.WithValue(ctx, readKey{}, r)
+}
+
+// ReadOf returns how ctx asks nodes to be read, Current by default.
+func ReadOf(ctx context.Context) Read {
+	r, _ := ctx.Value(readKey{}).(Read)
+	return r
+}
+
+// readFor returns the cheapest read that can tell whether action is valid on addr.
+func (t *Tree) readFor(addr Addr, action string) Read {
+	k := t.kinds[addr.Kind()]
+	if k != nil && slices.ContainsFunc(k.Actions, func(a Action) bool { return a.Name == action && a.Live }) {
+		return Fresh
+	}
+	return Stored
+}
 
 func (t *Tree) do(ctx context.Context, by Actor, op Op) (Result, error) {
-	n, err := t.Get(context.WithValue(ctx, freshKey{}, true), by, op.Target, 1)
+	addr, err := t.Resolve(ctx, by, op.Target)
+	if err != nil {
+		return Result{}, err
+	}
+	n, err := t.Get(WithRead(ctx, t.readFor(addr, op.Action)), by, addr, 1)
 	if err != nil {
 		return Result{}, err
 	}

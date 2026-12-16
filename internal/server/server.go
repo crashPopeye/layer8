@@ -48,6 +48,10 @@ func New(o Options) http.Handler {
 	return guard(mux)
 }
 
+// maxDepth is deep enough to read the whole tree at once.
+const maxDepth = 32
+
+// getNode answers the window from what is already known and the cli with current values.
 func getNode(t *tree.Tree, w http.ResponseWriter, r *http.Request) {
 	by, err := actor(r)
 	if err != nil {
@@ -60,12 +64,16 @@ func getNode(t *tree.Tree, w http.ResponseWriter, r *http.Request) {
 	}
 	depth := 1
 	if d := r.URL.Query().Get("depth"); d != "" {
-		if depth, err = strconv.Atoi(d); err != nil || depth < 0 || depth > 2 {
-			writeError(w, http.StatusBadRequest, errors.New("depth must be 0, 1 or 2"))
+		if depth, err = strconv.Atoi(d); err != nil || depth < 0 || depth > maxDepth {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("depth must be 0 to %d", maxDepth))
 			return
 		}
 	}
-	n, err := t.Get(r.Context(), by, addr, depth)
+	read := tree.LastKnown
+	if by.Kind == "cli" {
+		read = tree.Current
+	}
+	n, err := t.Get(tree.WithRead(r.Context(), read), by, addr, depth)
 	switch {
 	case errors.Is(err, tree.ErrNotFound):
 		writeError(w, http.StatusNotFound, err)

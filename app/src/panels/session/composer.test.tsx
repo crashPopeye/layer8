@@ -177,3 +177,65 @@ it("starts sessions with the default settings but never the autopilot default", 
   expect(args).toMatchObject({ model: "opus", prompt: "Retry failed uploads" });
   expect(args).not.toHaveProperty("autopilot");
 });
+
+async function running() {
+  const client = uploads({ target: "task:uploads", action: "start-session", args: { prompt: "Add rate limiting" } });
+  const session = (await client.getNode("task:uploads", 1)).children.find((c) => c.kind === "session")!.addr;
+  const doOps = vi.spyOn(client, "doOps");
+  render(
+    <ClientProvider client={client}>
+      <Composer task="task:uploads" session={session} sessions={[]} />
+    </ClientProvider>,
+  );
+  await screen.findByTitle("Interrupt (Esc Esc)");
+  const box = screen.getByLabelText("Message");
+  box.focus();
+  const interrupts = () => doOps.mock.calls.filter(([ops]) => ops.some((op) => op.action === "interrupt"));
+  return { box, session, interrupts };
+}
+
+it("leaves the input on Esc without interrupting", async () => {
+  const { box, interrupts } = await running();
+  fireEvent.keyDown(box, { key: "Escape" });
+
+  expect(document.activeElement).not.toBe(box);
+  expect(interrupts()).toEqual([]);
+});
+
+it("interrupts the running session on a second Esc outside the input", async () => {
+  const { box, session, interrupts } = await running();
+  fireEvent.keyDown(box, { key: "Escape" });
+  fireEvent.keyDown(document.body, { key: "Escape" });
+
+  await waitFor(() => expect(interrupts()).toEqual([[[{ target: session, action: "interrupt", args: undefined }]]]));
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(interrupts()).toHaveLength(1);
+});
+
+it("does not interrupt when the second Esc comes too late", async () => {
+  const { box, interrupts } = await running();
+  const now = vi.spyOn(Date, "now");
+  now.mockReturnValue(1_000_000);
+  fireEvent.keyDown(box, { key: "Escape" });
+  now.mockReturnValue(1_000_700);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  now.mockRestore();
+
+  expect(interrupts()).toEqual([]);
+});
+
+it("closes the suggestions on Esc and keeps the input focused", async () => {
+  render(
+    <ClientProvider client={uploads()}>
+      <Composer task="task:uploads" session={null} sessions={[]} />
+    </ClientProvider>,
+  );
+  const box = screen.getByLabelText("Message");
+  box.focus();
+  fireEvent.change(box, { target: { value: "/", selectionStart: 1 } });
+  await screen.findByRole("listbox");
+  fireEvent.keyDown(box, { key: "Escape" });
+
+  await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+  expect(document.activeElement).toBe(box);
+});

@@ -13,21 +13,18 @@ const machine = [
 const captions = [
 	{
 		at: 0,
-		kicker: 'layers 1–7',
 		title: 'The machine stack.',
 		text: 'From silicon to the application layer, where coding agents now live. They read code, run tests and push branches on their own.',
 	},
 	{
 		at: 0.48,
-		kicker: 'layer 9',
 		title: 'You moved up.',
 		text: 'You no longer type every line. You decide what gets built, review what comes back and merge it.',
 	},
 	{
 		at: 0.68,
-		kicker: 'layer 8',
-		title: 'layer8 is the layer in between.',
-		text: 'Tasks, branches and worktrees, shared notes, workflows and pull requests: the place where agents hand work up and you hand decisions down.',
+		title: 'layer8 is the missing layer between your agents and you.',
+		text: 'Agents hand work up, you hand decisions down, and the surface where the two meet is yours to design.',
 	},
 ];
 ---
@@ -39,8 +36,7 @@ const captions = [
 				{
 					captions.map((c) => (
 						<div class="caption" data-at={c.at}>
-							<p class="eyebrow">{c.kicker}</p>
-							<h2 class="section-title">{c.title}</h2>
+							<h2 class="display">{c.title}</h2>
 							<p class="section-lead">{c.text}</p>
 						</div>
 					))
@@ -51,7 +47,7 @@ const captions = [
 					<b>9</b><span>you</span><em>decide · review · merge</em>
 				</li>
 				<li class="slat missing" data-at="0.68">
-					<b>8</b><span>layer8</span><em>tasks · artifacts · workflows · PRs</em>
+					<b>8</b><span>layer8</span><em>panel · get · do</em>
 				</li>
 				{
 					machine.map(([n, name, detail], i) => (
@@ -69,7 +65,7 @@ const captions = [
 
 <style>
 	.story {
-		height: 340vh;
+		height: 280vh;
 	}
 
 	.pin {
@@ -184,8 +180,7 @@ const captions = [
 		border: 1px solid var(--primary);
 		color: var(--on-primary);
 		box-shadow:
-			0 0 0 6px var(--tint),
-			0 18px 60px -10px var(--glow);
+			0 0 0 6px var(--tint);
 		transform: scale(1.04);
 	}
 

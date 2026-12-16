@@ -8,7 +8,7 @@ argument-hint: "[extra instructions]"
 
 ## 1. Orient
 
-Read `layer8://here` (MCP server `layer8`): `worktree` (you run in it), `branch`, `base`, `parent`, and `artifacts` (also `$LAYER8_ARTIFACTS`). Read the newest `*-plan-*.md` there, plus the design and research it relies on.
+Read `layer8://here` (MCP server `layer8`): `worktree` (you run in it), `branch`, `base`, `parent`, and `artifacts` (also `$LAYER8_ARTIFACTS`).
 
 When the artifacts folder has no research (`NN-research-<slug>.md`), set the stage to `In progress` (skip it when `set-stage` is not listed on `here` or does not offer that stage):
 
@@ -16,7 +16,13 @@ When the artifacts folder has no research (`NN-research-<slug>.md`), set the sta
 {"ops":[{"target":"here","action":"set-stage","args":{"stage":"In progress"}}]}
 ```
 
-**Find your part of the plan.** The last segment of the `here` address is the sub-task name (`task:eng-482/pr2-middleware` → `pr2-middleware`); implement only the `## PR …: pr2-middleware` section. A root task with no sub-tasks implements the whole plan. With no plan, implement what the ticket and the user ask, and keep the change small.
+**Find your part of the plan.** The folder can hold several plans. The last segment of the `here` address is the sub-task name (`task:eng-482/pr2-middleware` → `pr2-middleware`); find the plan with its heading:
+
+```sh
+grep -lE '^## PR .*: <sub-task name>$' "$LAYER8_ARTIFACTS"/*-plan-*.md
+```
+
+Take the newest match. With no match, or on a root task, use the newest plan about this task. Read the overview and your `## PR …: <sub-task name>` section, and implement only that section. Open the design or research only where the section relies on it. A root task with no sub-tasks implements the whole plan. With no plan, implement what the ticket and the user ask, and keep the change small.
 
 ## 2. Build
 

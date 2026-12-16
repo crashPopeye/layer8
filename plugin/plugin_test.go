@@ -12,8 +12,9 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-var wantSkills = []string{"address-comments", "describe-pr", "fix-ci", "implement", "layer8", "make-panel", "plan", "prd",
-	"research", "research-questions", "review", "review-comments", "setup", "tdd"}
+var wantSkills = []string{"address-comments", "describe-pr", "design-discussion", "fix-ci", "grind-design-discussion",
+	"grind-research", "html-mockups", "implement", "layer8", "make-panel", "plan", "prd", "research", "research-questions",
+	"review", "review-comments", "setup", "show-me", "tdd"}
 
 // frontmatter returns the YAML header of a SKILL.md.
 func frontmatter(t *testing.T, data []byte) map[string]any {
@@ -115,5 +116,20 @@ func TestSkillsSetStage(t *testing.T) {
 		if !strings.Contains(string(data), op) || !strings.Contains(string(data), "skip it when `set-stage` is not listed") {
 			t.Errorf("%s: no guarded set-stage %q", skill, stage)
 		}
+	}
+}
+
+func TestSkillsReadOnlyRelevantArtifacts(t *testing.T) {
+	for _, skill := range wantSkills {
+		data, _ := fs.ReadFile(Files, "skills/"+skill+"/SKILL.md")
+		for _, phrase := range []string{"every artifact", "every file"} {
+			if strings.Contains(string(data), phrase) {
+				t.Errorf("%s: reads %s", skill, phrase)
+			}
+		}
+	}
+	data, _ := fs.ReadFile(Files, "skills/implement/SKILL.md")
+	if !strings.Contains(string(data), `grep -lE '^## PR .*: <sub-task name>$' "$LAYER8_ARTIFACTS"/*-plan-*.md`) {
+		t.Error("implement: no command to find the plan by its heading")
 	}
 }

@@ -134,13 +134,8 @@ type Status struct {
 	Changed int    `json:"changed"`
 }
 
-// StatusOf reads the Status of the worktree at dir.
-// StatusOf reads the branch, head and change count of the worktree at dir, memoized for memoTTL.
+// StatusOf reads the branch, head and change count of the worktree at dir.
 func StatusOf(ctx context.Context, dir string) (Status, error) {
-	return Memo(dir, "status", func() (Status, error) { return status(context.WithoutCancel(ctx), dir) })
-}
-
-func status(ctx context.Context, dir string) (Status, error) {
 	out, err := Run(ctx, dir, "status", "--porcelain=v2", "--branch")
 	if err != nil {
 		return Status{}, err

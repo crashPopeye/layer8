@@ -7,21 +7,21 @@ const base = import.meta.env.BASE_URL;
 
 <section id="install" class="install">
 	<div class="wrap">
-		<p class="eyebrow reveal">Install</p>
-		<h2 class="section-title reveal">Running in a minute.</h2>
-		<p class="section-lead reveal">
+		<h2 class="display">Install layer8.</h2>
+		<p class="section-lead">
 			Needs macOS, <code>git</code>, and <code>claude</code> and/or <code>codex</code> on your login shell's <code>PATH</code>.
 			GitHub (<code>gh auth login</code>) is only needed to open pull requests.
 		</p>
 
-		<div class="one-line card reveal">
+		<p class="note">The latest version is <span data-version>on GitHub</span>, for Apple Silicon and Intel.</p>
+		<div class="one-line card">
 			<h3>Paste this in a Terminal</h3>
 			<p>Installs the latest release into <b>Applications</b> and links the <code>layer8</code> CLI.</p>
 			<CopyCode code="brew trust --cask crashpopeye/tap/layer8 && brew install --cask crashpopeye/tap/layer8" />
 		</div>
-		<p class="more reveal">
-			No Homebrew? <code>curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh</code>, or a DMG: <a data-download href="https://github.com/crashPopeye/layer8/releases/latest"><span data-dmg-name>Download it</span></a>, then
-			<a href={`${base}docs/start/install/`}>read the install guide →</a>
+		<p class="more">
+			No Homebrew? <code>curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh</code>, or a DMG: <a data-download href="https://github.com/crashPopeye/layer8/releases/latest"><span data-dmg-name>Download it</span></a>, then{' '}
+			<a href={`${base}docs/start/install/`}>read the install guide</a>
 		</p>
 	</div>
 </section>
@@ -29,7 +29,6 @@ const base = import.meta.env.BASE_URL;
 <style>
 	.install {
 		padding: clamp(4rem, 10vh, 7rem) 0;
-		background: linear-gradient(to bottom, transparent, var(--card) 30%, var(--card) 70%, transparent);
 	}
 
 	.section-lead code {
@@ -42,7 +41,7 @@ const base = import.meta.env.BASE_URL;
 		flex-direction: column;
 		gap: 0.6rem;
 		max-width: 42rem;
-		margin: 3rem 0 0;
+		margin: 2rem 0 0;
 		padding: 1.5rem;
 		background: var(--raised);
 	}
@@ -53,7 +52,7 @@ const base = import.meta.env.BASE_URL;
 		letter-spacing: -0.02em;
 	}
 
-	p {
+	p:not(.section-lead) {
 		margin: 0 0 0.6rem;
 		color: var(--muted);
 		font-size: 0.95rem;
@@ -64,7 +63,12 @@ const base = import.meta.env.BASE_URL;
 		text-underline-offset: 0.2em;
 	}
 
+	.note {
+		margin-top: 1rem;
+	}
+
 	.more {
 		margin-top: 2rem;
+		max-width: 42rem;
 	}
 </style>

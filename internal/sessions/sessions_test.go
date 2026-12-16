@@ -234,7 +234,8 @@ func TestStartSessionWiresTheHarness(t *testing.T) {
 	if o.Cwd != task.Fields["worktree"] || !slices.Equal(o.AddDirs, []string{task.Fields["artifacts"].(string)}) ||
 		!slices.Contains(o.Env, "LAYER8_ARTIFACTS="+task.Fields["artifacts"].(string)) || o.Model != "opus" || o.PermissionMode != "acceptEdits" ||
 		o.MCPURL != "http://127.0.0.1:7979/mcp" || o.MCPHeaders["X-Layer8-Session"] != s.Path() || o.MCPHeaders["Authorization"] != "Bearer tok" ||
-		!slices.Equal(o.AllowedTools, []string{"ListMcpResourcesTool", "ReadMcpResourceTool"}) || !strings.Contains(o.AppendSystemPrompt, string(s)) {
+		!slices.Equal(o.AllowedTools, []string{"ListMcpResourcesTool", "ReadMcpResourceTool"}) || !strings.Contains(o.AppendSystemPrompt, string(s)) ||
+		!strings.Contains(o.AppendSystemPrompt, "do not read it all") {
 		t.Fatalf("start options = %+v", o)
 	}
 	n := e.waitStatus(s, "idle")

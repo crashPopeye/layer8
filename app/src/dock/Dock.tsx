@@ -26,6 +26,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { editable } from "@/lib/editable";
 import { useKeys } from "@/lib/keymap";
 import { getFocus, setFocus, taskOf, useFocus } from "@/lib/focus";
 import { lastSession, rememberSession } from "@/lib/last-session";
@@ -193,10 +194,28 @@ async function liveSessionsOf(task: Addr): Promise<Summary[]> {
 
 function focusComposer(task: Addr) {
   requestAnimationFrame(() => {
-    const boxes = dock?.getPanel(task)?.view.content.element.querySelectorAll("textarea") ?? [];
+    const boxes = dock?.getPanel(task)?.view.content.element.querySelectorAll<HTMLElement>('textarea[aria-label="Message"]') ?? [];
     const box = [...boxes].find((t) => !t.closest("[inert]"));
     whenInSight(box, () => box?.focus());
   });
+}
+
+/** Focuses the composer of the active tab when it is a task's tab, and says whether it was one. */
+export function focusActiveComposer() {
+  const id = dock?.activePanel?.id;
+  if (!id || kindOf(id) !== "task") return false;
+  focusComposer(id);
+  return true;
+}
+
+const interactive = "button, a, summary, [role=button], [role=menuitem], [role=option], [role=tab], [role=checkbox], [role=switch]";
+const overlay = "[role=dialog][data-state=open], [role=alertdialog][data-state=open], [role=menu][data-state=open]";
+
+/** ⏎ outside any input, control, dialog or menu goes to the active task's composer. */
+function onEnter(e: KeyboardEvent) {
+  if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented || editable(e.target)) return;
+  if ((e.target instanceof Element && e.target.closest(interactive)) || document.querySelector(overlay)) return;
+  if (focusActiveComposer()) e.preventDefault();
 }
 
 /** Shows view in a task's tab, opening the tab where at says when it is not open yet. */
@@ -815,6 +834,10 @@ const tabComponents = { node: HeaderTab };
 /** The workspace: the center column of content tabs and the right column of panels, restored from ui:layout, or the Default preset, saved there as they change. */
 export function Dock() {
   const c = useClient();
+  useEffect(() => {
+    window.addEventListener("keydown", onEnter);
+    return () => window.removeEventListener("keydown", onEnter);
+  }, []);
   return (
     <DockviewReact
       theme={{ ...themeAbyssSpaced, name: "layer8", gap: 6 }}

@@ -1,9 +1,11 @@
 ---
 title: Concepts
-description: The node tree, projects, tasks and sub-tasks, worktrees, artifacts, sessions, approvals and comments.
+description: "The node tree and everything in it: projects, tasks, sub-tasks, artifacts, sessions, approvals, questions, comments, workflows and statuses."
 ---
 
-Everything in layer8 is a **node** in one tree: the app holds projects, projects hold tasks, tasks hold sub-tasks and sessions. Each task has its own branch and worktree, and a whole task tree shares one artifacts folder. Every node lists the actions you can take on it right now, and the window, the CLI and the agents all act through those same actions.
+Everything in layer8 is a **node** in one tree. A project holds tasks, a task holds sub-tasks, sessions, artifacts and terminals, and the window's own layout, theme and settings are nodes too. Every node has an address, such as `task:eng-482`, and lists the actions you can apply to it right now.
+
+The window, the command line, agents and plugins all read the same nodes and apply the same actions. [Panel + get + do](panel-get-do.md) explains why that matters.
 
 ## The node tree
 
@@ -11,86 +13,153 @@ Everything in layer8 is a **node** in one tree: the app holds projects, projects
 flowchart TD
   A[app] --> P[project:billing-api]
   A --> WF[workflow:quick-fix]
+  A --> UI["ui:layout, ui:theme, ui:plugins,<br/>ui:settings, ui:marketplace"]
+  A --> U[usage]
   P --> T[task:eng-482]
-  T --> ST1[task:eng-482/pr1-schema]
+  T --> ST1[task:eng-482/pr1-store]
   T --> ST2[task:eng-482/pr2-api]
-  T --> S1[session:3f9a2c1d]
-  T --> AR[artifact:eng-482/02-plan.md]
-  ST2 --> S2[session:7be04a55]
-  AR --> C[comment:5c1e9a07]
+  T --> AR[artifact:eng-482/02-plan-rate-limit.md]
+  T --> TE[terminal:7bb7338f]
+  ST1 --> S1[session:bb757469]
+  AR --> C[comment:9bc31870]
+  CS[connections] --> CO[connection:github]
 ```
 
-| Address | Node | Example actions |
+| Address | What it is | Some of its actions |
 |---|---|---|
-| `app` | the app: projects and workflows | `add-project` |
-| `project:<name>` | a git repository | `create-task`, `rename`, `remove` |
-| `task:<slug>` / `task:<slug>/<sub>` | a task or sub-task | `start-session`, `create-subtask`, `run-workflow`, `commit`, `push`, `open-pr`, `set-link`, `add-shortcut`, `done`, `archive` |
-| `session:<id8>` | one agent conversation | `say`, `send-now`, `allow`, `deny`, `interrupt`, `fork`, `close` |
-| `artifact:<task>/<file>` | a file in the artifacts folder | `write`, `delete`, `add-comment` |
-| `comment:<id8>` | a comment to the agent | `resolve`, `reopen`, `edit`, `delete` |
-| `here` | from inside a session: the session's own task | everything the task offers |
+| `app` | The root: projects, workflows, window nodes | `add-project`, `quick-task`, `save-workflow`, `reload-workflows` |
+| `project:<name>` | A local git repository | `create-task`, `rename`, `remove` |
+| `task:<slug>`, `task:<slug>/<sub>` | A task or sub-task | `start-session`, `create-subtask`, `run-workflow`, `set-stage`, `commit`, `push`, `open-pr`, `done`, `archive` |
+| `session:<id>` | One conversation with an agent | `say`, `send-now`, `interrupt`, `allow`, `deny`, `set`, `fork`, `close` |
+| `artifact:<task>/<file>` | A file in the task's artifacts folder | `write`, `delete`, `add-comment` |
+| `comment:<id>` | Your comment on an artifact or a diff line | `resolve`, `reopen`, `edit`, `delete` |
+| `terminal:<id>` | A shell running inside layer8 | `close` |
+| `workflow:<name>` | A list of steps to run on a task | `delete-workflow`, on your own workflows |
+| `ui:layout` | The window's panels and presets | `open-panel`, `focus`, `preset`, `save-preset`, `notify` |
+| `ui:theme` | Theme, accent and light or dark mode | `set`, `set-accent`, `save` |
+| `ui:plugins` | Loaded plugins and the plugin SDK text | `reload` |
+| `ui:settings` | Session defaults, keys, status bar, statuses, sound | `set-defaults`, `bind`, `set-status-bar`, `set-stages`, `set-sound` |
+| `ui:marketplace` | Plugin sources and what they offer | `add-source`, `install`, `uninstall`, `refresh` |
+| `connections` | The list of services layer8 is signed in to | none |
+| `connection:<id>` | One service, GitHub or one a plugin declares | `connect`, `cancel`, `disconnect` |
+| `usage` | Rate-limit windows and today's tokens per session | none |
 
-Read any node with `layer8 get <address>`; the output ends with the actions valid now. See [CLI](../reference/cli.md).
+Inside a session, an agent can also use the address `here`: the task the session works in. `here` means nothing outside a session, so `layer8 get here` in a terminal returns an error.
+
+The complete list is in [Actions](../reference/actions.md).
 
 ## Projects
 
-A project is a local git repository you added with **Add project** (`add-project path=…`). layer8 records its path and default branch, and never changes your own checkout. Removing a project from layer8 leaves the repository on disk.
+A project is a git repository on your Mac that you added with **Add project**. layer8 records its path and default branch. Agents work in separate worktrees, so your own checkout stays as it is.
+
+Removing a project archives its live tasks and leaves the repository, branches and artifacts on disk.
+
+A **quick session** (⌘⌥N) needs no project. Its task lives in a scratch repository that layer8 creates.
 
 ## Tasks and sub-tasks
 
-A task is one piece of work. Creating one (`create-task title=…`) makes:
+A task is one piece of work. Creating it makes:
 
-| What | Default | Override with |
-|---|---|---|
-| a slug, used in the address and folders | up to three title words and four random characters, e.g. `fix-invoice-rounding-x7q2` | `slug` |
-| a branch | the slug | `branch` |
-| a base branch | the project's default branch | `base` |
-| a worktree | `~/.layer8/worktrees/<project>/<slug>/` | — |
-| an artifacts folder | `~/.layer8/tasks/<slug>/` | — |
+| What | Default |
+|---|---|
+| A slug, used in the address and folder names | Up to three title words and four random characters, such as `fix-invoice-rounding-x7q2` |
+| A branch | The slug |
+| A worktree | `~/.layer8/worktrees/<project>/<slug>/` |
+| An artifacts folder | `~/.layer8/tasks/<slug>/` |
 
-A **sub-task** (`create-subtask name=…`, ⌘⇧N) is a child task whose branch is stacked on its parent's branch, or on a sibling's with `base=<sibling>`. Big work splits into one sub-task per pull request: `pr1-schema`, then `pr2-api` on top of it. Each sub-task gets its own worktree, `~/.layer8/worktrees/<project>/<slug>--<sub>/`, and its PR targets the branch it is stacked on.
+The branch starts from the project's default branch, or from the `base` you give.
 
-A task is `active`, `done` (worktree kept) or `archived` (worktrees of the task and its sub-tasks removed, branches and artifacts kept). `reopen` brings it back.
+A **sub-task** (⌘⇧N) is a child task with its own branch and worktree. Its branch is stacked on the parent's branch, or on a sibling's. Big work then becomes one sub-task per pull request:
+
+```text
+main
+└─ eng-482                      task:eng-482
+   └─ eng-482-pr1-store         task:eng-482/pr1-store
+      └─ eng-482-pr2-api        task:eng-482/pr2-api    base: pr1-store
+```
+
+Each pull request targets the branch its sub-task is stacked on. See [Tasks](../guides/tasks.md).
+
+## Statuses
+
+A task carries two separate values. They are easy to confuse because the window calls the second one its status.
+
+| Field | Who decides | Values | Change it with |
+|---|---|---|---|
+| `status` | layer8: does the task still have a worktree? | `active`, `done`, `archived` | `done`, `reopen`, `archive` |
+| `stage` | You: where is the work? | Your own list. Default: `Todo`, `In progress`, `In review`, `Done` | `set-stage`, or the task's menu |
+
+`done` keeps the worktree. `archive` removes the worktrees of the task and its sub-tasks, and keeps branches and artifacts. `reopen` restores the worktree.
+
+A new task starts at the first stage of your list. Edit the list in **Settings › Task statuses**.
 
 ## Artifacts
 
-Every task tree, the root task and all its sub-tasks, shares **one artifacts folder**, `~/.layer8/tasks/<root-slug>/`. Skills write their output there as numbered Markdown files: `01-ticket.md`, `02-research-billing.md`, `03-plan-billing.md`, `pr-description.md`. A session in any sub-task can read what the research session wrote in the root. Agents find the folder in `$LAYER8_ARTIFACTS`.
+An artifact is a file that a task produces: research, a plan, a mockup, a pull request description. A task and all its sub-tasks share **one** folder, `~/.layer8/tasks/<task>/`, so a session in a sub-task can read the plan written in the parent.
 
-The **Artifacts** panel lists and renders them; you can edit, delete and comment on them.
+Skills number the files in the order they were written: `01-ticket.md`, `02-plan-rate-limit.md`. Agents find the folder in `$LAYER8_ARTIFACTS`.
+
+You can read, edit and comment on artifacts in the window.
 
 ## Sessions
 
-A session is one conversation with an agent, started in the task's worktree (`start-session`, ⌘T).
+A session is one conversation with an agent, Claude Code or Codex, running in the task's worktree. A task can have several.
 
-| Field | Values |
+| Status | Meaning |
 |---|---|
-| harness | `claude` (Claude Code) or `codex` |
-| skill | optional: a skill or slash command to run first, e.g. `layer8:implement` |
-| model, effort, permission mode | passed to the harness; change them with `set` |
-| status | `queued`, `starting`, `running`, `waiting`, `idle`, `done`, `failed` |
+| `queued` | Waiting for a free slot. At most `maxSessions` run at once, 6 by default |
+| `starting` | The agent process is starting |
+| `running` | The agent is working on its turn |
+| `waiting` | The agent needs an answer from you |
+| `idle` | The turn is over. Send a message to continue |
+| `done` | Closed |
+| `failed` | The agent process stopped with an error |
 
-Talk to it with `say` (the Session panel's input). A message sent while the agent is busy queues until the turn ends; `send-now` (**Send now**) delivers it at once. `interrupt` stops the current turn, `fork` copies the conversation into a new session, `open-terminal` continues it in your terminal, `close` ends it. At most `maxSessions` (default 6) run at once; the rest queue.
-
-Every session gets the layer8 MCP server, so the agent can read `layer8://here` (its task, branch, base, worktree and artifacts) and apply actions with the `do` tool, for example to create sub-tasks or open the PR.
+A message you send during a turn waits for the turn to end, unless you choose **Send now**. See [Sessions](../guides/sessions.md).
 
 ## Approvals
 
-When an agent wants to run a tool its permission mode doesn't allow, the session goes to `waiting` and shows **Allow**, **Always** and **Deny** (keys A and D). Only you can answer, never an agent. By default the agent's own layer8 `do` calls need approval too; set `autoApproveDo: true` in [`config.json`](../reference/configuration.md) to let them through.
+When an agent wants to use a tool that its permission mode doesn't allow, the session becomes `waiting` and shows **Allow**, **Always** and **Deny**. Press A to allow or D to deny.
 
-## Diff, commit, push, pull request
+Only you can answer. layer8 refuses `allow` and `deny` from agents, from plugins and from the command line:
 
-| Action | Does | Needs GitHub |
-|---|---|---|
-| (Changes panel) | the task's diff against its base branch | no |
-| `commit message=…` | commits the worktree's changes, or only `paths` | no |
-| `push` | pushes the branch, replacing it only if it hasn't moved since | no, your git credentials |
-| `open-pr` | pushes and opens the PR against the task's base, or links the one already open. Body defaults to `pr-description.md` | yes |
-| `refresh-pr` | reads the PR's state, checks and review threads now | yes |
+```text
+error session:bb757469: only the user can answer approvals, not session:bb757469
+```
+
+## Questions
+
+An agent can also stop to ask you something. Claude Code's questions appear in the session as a form with the options it offers. The session is `waiting` until you answer, and your answers go back to the agent as the result of its question.
 
 ## Comments
 
-You can comment on a passage of an artifact or a line of the diff (`add-comment`). Comments collect as `open`; **Send N comments to …** (`send-comments`) delivers all of them to a session in one message and marks them `sent`. The agent fixes what each points at and calls `resolve` with a one-line reply. The `review-comments` skill does this for a whole batch.
+Comment on a passage of an artifact or on a line of the diff, then send all your open comments to an agent in one message.
+
+| Status | Meaning |
+|---|---|
+| `open` | Written, not sent yet |
+| `sent` | An agent has received it |
+| `resolved` | Addressed. The agent leaves a one-line reply |
+
+See [Review](../guides/review.md).
 
 ## Workflows
 
-A workflow is a named list of skills that run one after another as sessions on a task. See [Workflows & skills](../guides/workflows.md).
+A workflow is a named list of steps that run on a task, one after another. A step either starts a fresh session with a skill, or applies a task action such as `push`. Between steps it waits for you, unless **autopilot** is on.
+
+| Built-in | Steps |
+|---|---|
+| `quick-fix` | implement → describe-pr |
+| `feature` | research → plan → implement\* → describe-pr\* |
+| `product-feature` | research → prd → tdd → plan → implement\* → describe-pr\* |
+| `pr-care` | fix-ci → address-comments |
+
+\* Runs once for each sub-task, in stack order. See [Workflows](../guides/workflows.md).
+
+## Terminals
+
+A terminal is a shell in the task's worktree, shown inside the window. Open one with ⌃\`. Agents and plugins can open one with the task's `open-terminal` action.
+
+## Plugins and connections
+
+A plugin is one JavaScript file that adds panels, sidebar badges, status bar segments and ⌘K commands. A connection is an outside service that layer8 signs in to for you, so a plugin can call it without seeing a token. See [Plugins](../guides/plugins.md) and [Build a panel](../guides/build-a-panel.md).

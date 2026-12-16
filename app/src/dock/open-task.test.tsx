@@ -1,7 +1,8 @@
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getFocus } from "@/lib/focus";
 import { mockClient } from "@/lib/mock";
+import { inSight } from "@/lib/sight";
 import { ClientProvider } from "@/lib/react";
 import type { Addr, Client } from "@/lib/types";
 import "@/panels";
@@ -138,4 +139,50 @@ it("focuses the composer of a task opened in a new tab once the tab shows", asyn
   await act(() => openTask("task:none"));
   await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Message"));
   expect(document.activeElement?.closest("[inert]")).toBeNull();
+});
+
+describe("Enter outside an input", () => {
+  // Every open tab stays in the page, drawn over its pane: the active one's composer is the one in sight.
+  const composer = () => screen.getAllByLabelText("Message").find(inSight);
+  const enter = (target: Element) => fireEvent.keyDown(target, { key: "Enter" });
+
+  beforeAll(async () => {
+    await act(() => openTask("task:two"));
+    await waitFor(() => expect(active()).toMatch(/^Two/));
+  });
+
+  beforeEach(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  it("focuses the composer of the active task's tab", async () => {
+    enter(document.body);
+    await waitFor(() => expect(document.activeElement).toBe(composer()));
+  });
+
+  it("does nothing when a button has the focus", async () => {
+    const button = document.body.appendChild(document.createElement("button"));
+    button.focus();
+    enter(button);
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(button);
+    button.remove();
+  });
+
+  it("does nothing when the focus is in another input", async () => {
+    const input = document.body.appendChild(document.createElement("input"));
+    input.focus();
+    enter(input);
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(input);
+    input.remove();
+  });
+
+  it("does nothing while a dialog is open", async () => {
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    dialog.dataset.state = "open";
+    enter(document.body);
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(document.body);
+    dialog.remove();
+  });
 });

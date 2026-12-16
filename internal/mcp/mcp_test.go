@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -97,14 +98,14 @@ func TestMCPReadAndDo(t *testing.T) {
 	contents := read["contents"].([]any)
 	var app struct {
 		Addr    string
-		Actions []struct{ Name string }
+		Actions []struct {
+			Name string
+			Args struct{ Required []string }
+		}
 	}
 	json.Unmarshal([]byte(contents[0].(map[string]any)["text"].(string)), &app)
-	if app.Addr != "app" || len(app.Actions) == 0 || app.Actions[0].Name != "add-project" {
-		t.Fatalf("app = %+v", app)
-	}
-	if text := contents[1].(map[string]any)["text"].(string); !strings.Contains(text, "add-project {path, name?}") {
-		t.Fatalf("text = %s", text)
+	if len(contents) != 1 || app.Addr != "app" || len(app.Actions) == 0 || app.Actions[0].Name != "add-project" || !slices.Equal(app.Actions[0].Args.Required, []string{"path"}) {
+		t.Fatalf("%d contents, app = %+v", len(contents), app)
 	}
 
 	streamReq, _ := http.NewRequest("GET", c.url, nil)
@@ -153,7 +154,7 @@ func TestMCPReadAndDo(t *testing.T) {
 	}
 
 	project, _, _ := c.call("resources/read", map[string]any{"uri": "layer8://project/api-gateway"})
-	if s, _ := json.Marshal(project); !strings.Contains(string(s), `rename {name}`) {
+	if s, _ := json.Marshal(project); !strings.Contains(string(s), `\"name\":\"rename\"`) {
 		t.Fatalf("project = %s", s)
 	}
 
@@ -171,5 +172,41 @@ func TestMCPReadAndDo(t *testing.T) {
 	db.QueryRow(`SELECT actor_kind || ':' || actor_id FROM actions_log WHERE ok = 1`).Scan(&actor)
 	if actor != "session:9c41e0aa" {
 		t.Fatalf("logged actor = %q", actor)
+	}
+}
+
+func TestReadListsArtifactsOnce(t *testing.T) {
+	c, _, repo := setup(t)
+	if out, err := exec.Command("git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init").CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v %s", err, out)
+	}
+	do := func(target, action string, args map[string]any) {
+		t.Helper()
+		res, _, _ := c.call("tools/call", map[string]any{"name": "do", "arguments": map[string]any{"ops": []any{
+			map[string]any{"target": target, "action": action, "args": args},
+		}}})
+		if res["isError"] != false {
+			t.Fatalf("%s %s = %v", target, action, res)
+		}
+	}
+	do("app", "add-project", map[string]any{"path": repo})
+	do("project:api-gateway", "create-task", map[string]any{"title": "Auth", "slug": "eng-1"})
+	do("task:eng-1", "create-subtask", map[string]any{"name": "pr1"})
+	artifacts := []string{"artifact:eng-1/01-ticket.md", "artifact:eng-1/02-plan-auth.md"}
+	for _, a := range artifacts {
+		do(a, "write", map[string]any{"content": "# Auth"})
+	}
+
+	res, _, _ := c.call("resources/read", map[string]any{"uri": "layer8://task/eng-1"})
+	text := res["contents"].([]any)[0].(map[string]any)["text"].(string)
+	for _, a := range artifacts {
+		if n := strings.Count(text, a); n != 1 {
+			t.Errorf("%s listed %d times", a, n)
+		}
+	}
+	var node struct{ Children []struct{ Addr string } }
+	json.Unmarshal([]byte(text), &node)
+	if len(node.Children) != 1 || node.Children[0].Addr != "task:eng-1/pr1" {
+		t.Fatalf("children = %+v", node.Children)
 	}
 }

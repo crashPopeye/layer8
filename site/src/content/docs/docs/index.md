@@ -1,28 +1,41 @@
 ---
 title: Overview
-description: What layer8 is, who it's for, and a day with it.
+description: What layer8 is, who it's for, the one idea behind it, and a day with it.
 ---
 
-layer8 is a macOS desktop app for running coding agents (Claude Code and Codex) on real work. You add a git repository as a project, create a task for each piece of work, and every task gets its own branch and worktree. Agents run as sessions inside the task, write their notes to a folder the whole task shares, and take the work from research to a reviewed diff and an open pull request. A background daemon keeps the sessions running when the window is closed.
+layer8 is a macOS desktop app for running coding agents (Claude Code and Codex) on real work. You add a git repository as a project and create a task for each piece of work. Every task gets its own branch and worktree, agents run inside it as sessions, and you take the work from a first message to a reviewed diff and an open pull request in one window. A background daemon keeps the agents running when the window is closed.
 
-![layer8 main window](../../../assets/screenshot.png)
+![The layer8 window: projects and tasks in the sidebar, a session in the center, artifacts and changes on the right](../../../assets/shots/window.png)
 
 ## Who it's for
 
-Developers who already use `claude` or `codex` in a terminal and want to run several pieces of work side by side without juggling branches, terminals and notes by hand. It's single-user and runs on your Mac: nothing leaves your machine except what the agents and `git push` send, and the GitHub calls listed in [Install](start/install.md#what-needs-github).
+Developers who already use `claude` or `codex` in a terminal and want several pieces of work in flight without juggling branches, terminals and notes by hand. layer8 is single-user and runs on your Mac. It uses the agent CLIs you already have, with their own logins.
+
+## The idea: get and do
+
+Everything in layer8 is a **node** with an address: `project:billing-api`, `task:fix-invoice-rounding`, `session:3f9a1c2e`, even `ui:layout`. There are two operations:
+
+- `get` reads a node: its fields, its children, and the actions it accepts right now.
+- `do` applies one of those actions.
+
+The window, the `layer8` command line and the agents all use the same two. An agent can create a sub-task or open a pull request the way you do, and a panel is a view built from `get` with buttons that call `do`. The interface is therefore yours to shape: describe the panel you want and an agent can write it. Answering an approval is the exception: only you can do that, in the window.
+
+[Panels, get and do](concepts/panel-get-do.md) explains the model with examples.
 
 ## A day with layer8
 
-| Step | You do | You see |
-|---|---|---|
-| 1 | Add `~/code/billing-api` as a project | `billing-api` in the Tasks panel |
-| 2 | Create the task `fix-invoice-rounding` | a branch `fix-invoice-rounding` and a worktree under `~/.layer8/worktrees/billing-api/` |
-| 3 | Run the `quick-fix` workflow | a Claude session starts in the worktree and implements the fix |
-| 4 | Review the diff, comment on a line, send the comment | the agent revises and commits |
-| 5 | Click **Next** | the agent writes the PR description and opens PR #42 |
-| 6 | Watch the PR panel | checks and review threads, refreshed in place |
+| You | layer8 |
+|---|---|
+| Press ⌘N, describe a rounding bug, pick the `quick-fix` workflow and send | creates the task, its branch and its worktree, and starts an agent on the first step |
+| Start a second task, `eng-482`, on the `feature` workflow | runs it beside the first one, in a separate worktree |
+| Hear a chime: a row says **approve** | shows the command the agent wants to run; you press `A` to allow it |
+| Open the plan for `eng-482`, select a sentence, press `C`, send the comment | the agent revises the plan and resolves the comment with a reply |
+| Click **Next ▸** | starts one session per planned pull request, in stack order |
+| Read the diff of the bug fix, comment on a line | the agent fixes it and commits |
+| Click **Next ▸** | an agent writes the description and opens the pull request |
+| Click **Fix CI** when a check turns red | starts an agent that reads the failing log, fixes the cause and pushes |
 
-[Getting started](start/quick-start.md) walks through it step by step.
+[Quick start](start/quick-start.md) walks through the first one step by step.
 
 ## How it fits together
 
@@ -30,27 +43,41 @@ Developers who already use `claude` or `codex` in a terminal and want to run sev
 flowchart LR
   U[You] --> W[layer8.app window]
   U --> CLI[layer8 CLI]
-  W -- REST + live events --> D[layer8d daemon<br/>127.0.0.1:7979]
-  CLI -- REST --> D
-  D -- starts in the task worktree --> S[claude / codex sessions]
-  S -- MCP: read the task, act on it --> D
+  W -- get / do + live events --> D[layer8d daemon<br/>127.0.0.1:7979]
+  CLI -- get / do --> D
+  D -- starts in the task's worktree --> S[claude / codex sessions]
+  S -- get / do over MCP --> D
   D --> H[(~/.layer8<br/>database, worktrees, artifacts)]
-  D -- optional --> GH[GitHub: PRs, checks]
+  D -- optional --> GH[GitHub: pull requests, checks]
 ```
 
-The daemon `layer8d` owns all state and every agent process. The window, the CLI and the agents themselves are clients of the same tree of nodes (app → project → task → session), so an agent can create sub-tasks, start sessions or open a PR the same way you do. See [Concepts](concepts/index.md).
+The daemon `layer8d` owns all the state and every agent process. The window can close, reload or update without stopping a session.
 
-## Docs
+## All the docs
 
 | Page | Answers |
 |---|---|
-| [Install](start/install.md) | Prerequisites, the DMG, Gatekeeper, the CLI, what needs GitHub, updates, uninstall |
-| [Getting started](start/quick-start.md) | First project → task → workflow → diff → pull request |
-| [Concepts](concepts/index.md) | The node tree, projects, tasks and sub-tasks, worktrees, artifacts, sessions, approvals, comments |
-| [Workflows & skills](guides/workflows.md) | The built-in workflows, the skills, autopilot, writing your own workflow |
-| [Panels & customisation](guides/panels.md) | The panels, layouts, themes, plugins, ⌘K, links to issues |
-| [Configuration](reference/configuration.md) | Every setting with its default, and the `~/.layer8` layout |
+| **Start here** | |
+| [Install](start/install.md) | What you need, Homebrew, the DMG, the CLI, what needs GitHub, updates, uninstall |
+| [Quick start](start/quick-start.md) | From an empty window to an open pull request |
+| **Concepts** | |
+| [Concepts](concepts/index.md) | Projects, tasks and sub-tasks, worktrees, artifacts, sessions, approvals, comments |
+| [Panels, get and do](concepts/panel-get-do.md) | The node tree and the two operations everything is built from |
+| **Use it** | |
+| [Tasks](guides/tasks.md) | The sidebar, creating and naming tasks, statuses, sub-tasks, the task card, archiving |
+| [Sessions](guides/sessions.md) | Starting agents, the composer, approvals, questions, usage, terminals, Claude Code and Codex |
+| [Review and ship](guides/review.md) | Artifacts, comments, the diff, commits, pull requests, stacks |
+| [Workflows & skills](guides/workflows.md) | The built-in workflows and skills, autopilot, the editor, the YAML format |
+| [The window](guides/panels.md) | Layout, tabs, presets, themes, status bar, settings, ⌘K, keys |
+| **Extend it** | |
+| [Build a panel](guides/build-a-panel.md) | From a plain-language request to a working panel |
+| [Plugins](guides/plugins.md) | Finding, installing and sharing panels |
+| [Agents](guides/agents.md) | How agents read and drive layer8 |
+| [Contributing](guides/contributing.md) | Repo layout, building from source, releasing |
+| **Reference** | |
+| [Actions](reference/actions.md) | Every action on every node |
 | [CLI](reference/cli.md) | `layer8 get` and `layer8 do` |
-| [Contributing](guides/contributing.md) | Architecture, repo layout, building from source, releasing |
+| [Configuration](reference/configuration.md) | Every setting with its default, and the `~/.layer8` folder |
+| [Plugin SDK](reference/plugin-sdk.md) | The `sdk` a plugin receives |
 
 layer8 is open source under the [Apache-2.0 license](https://github.com/crashPopeye/layer8/blob/main/LICENSE).

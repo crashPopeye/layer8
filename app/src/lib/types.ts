@@ -64,8 +64,11 @@ export type L8Event =
 
 export const eventTypes = ["node", "session", "ui", "toast"] as const;
 
-/** How many levels of children a read includes: none, direct, or grandchildren too. */
-export type Depth = 0 | 1 | 2;
+/** A depth that reads every level below a node. */
+export const allLevels = 32;
+
+/** How many levels of children a read includes: none, direct, grandchildren too, or all of them. */
+export type Depth = 0 | 1 | 2 | typeof allLevels;
 
 /** The UI's view of the daemon: read nodes, run actions, follow events. */
 export interface Client {

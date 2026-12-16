@@ -1,4 +1,4 @@
-import type { Addr, Depth, Node, Summary } from "@/lib/types";
+import { allLevels, type Action, type Addr, type Depth, type Node, type Summary } from "@/lib/types";
 
 /** A project, task or sub-task with its sub-tasks at every depth and its sessions. */
 export interface TreeItem {
@@ -22,14 +22,24 @@ export interface Loaded {
   loose: TreeItem[];
 }
 
-/** Reads every project with its tasks and sub-tasks, two levels per request; quick tasks come first as Quick sessions, once there are some. */
+/** Reads the app with every level below it, or with two when the daemon is an older one still finishing its sessions. */
+async function readApp(get: Get): Promise<{ app: Node; levels: number }> {
+  try {
+    return { app: await get("app", allLevels), levels: allLevels };
+  } catch (e) {
+    if (!(e as Error).message.startsWith("depth must be")) throw e;
+    return { app: await get("app", 2), levels: 2 };
+  }
+}
+
+/** Reads every project with its tasks and sub-tasks; quick tasks come first as Quick sessions, once there are some. */
 export async function loadTree(get: Get): Promise<Loaded> {
-  const app = await get("app", 2);
+  const { app, levels } = await readApp(get);
   const projects = app.children.filter((c) => c.kind === "project" && (c.addr !== quickProject || c.children?.length));
   const quickFirst = projects.sort((a, b) => Number(b.addr === quickProject) - Number(a.addr === quickProject));
   const [items, loose] = await Promise.all([
-    Promise.all(quickFirst.map((p) => expand(p, 1, get))),
-    Promise.all(app.children.filter((c) => c.kind === "task").map((t) => expand(t, 0, get))),
+    Promise.all(quickFirst.map((p) => expand(p, levels - 1, get))),
+    Promise.all(app.children.filter((c) => c.kind === "task").map((t) => expand(t, levels - 2, get))),
   ]);
   return { tree: items.map((i) => (i.addr === quickProject ? { ...i, title: "Quick sessions" } : i)), loose };
 }
@@ -123,11 +133,17 @@ export function latest(sessions: Summary[]): Summary | undefined {
   return sessions.filter((s) => s.status !== "done").at(-1) ?? sessions.at(-1);
 }
 
-const taskMenu = new Set(["rename", "set-stage", "done", "reopen", "archive"]);
+const taskActions: (Action & { on: string[] })[] = [
+  { name: "done", help: "Mark the task done; its worktree stays", on: ["active"] },
+  { name: "reopen", help: "Make the task active again, restoring its worktree", on: ["done", "archived"] },
+  { name: "archive", help: "Archive the task and its sub-tasks, removing their worktrees and keeping branches and artifacts", on: ["active", "done"] },
+  { name: "rename", help: "Change the task's title; its slug, branch and worktree stay", on: ["active", "done"] },
+  { name: "set-stage", help: "Set the task's status from the user's list", on: ["active", "done"] },
+];
 
-/** The actions worth a right-click on a node: tasks keep an allow-list, other kinds keep them all. */
-export function menuActions<A extends { name: string }>(addr: Addr, actions: A[]): A[] {
-  return addr.startsWith("task:") ? actions.filter((a) => taskMenu.has(a.name)) : actions;
+/** The actions of a task's right-click menu, known from its status without asking the daemon. */
+export function taskMenu(status = "active"): Action[] {
+  return taskActions.filter((a) => a.on.includes(status));
 }
 
 /** A status a task can be set to; offList marks the task's current one when the user's list no longer holds it. */

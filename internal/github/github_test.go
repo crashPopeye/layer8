@@ -118,7 +118,8 @@ func TestOpenPRStackedWithArtifactBody(t *testing.T) {
 	e := setup(t)
 	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
 	e.OK("task:rate-limit", "create-subtask", map[string]any{"name": "pr2"})
-	e.OK("artifact:rate-limit/pr-description.md", "write", map[string]any{"content": "## Why\nUploads are abused.\n"})
+	e.OK("artifact:rate-limit/pr-description.md", "write", map[string]any{"content": "The whole feature.\n"})
+	e.OK("artifact:rate-limit/pr-description-pr2.md", "write", map[string]any{"content": "## Why\nUploads are abused.\n"})
 	if testkit.Has(e.Get("task:rate-limit/pr2"), "open-pr") {
 		t.Fatal("open-pr offered with nothing to push")
 	}
@@ -156,6 +157,34 @@ func TestOpenPRStackedWithArtifactBody(t *testing.T) {
 	e.OK("task:rate-limit/pr2", "refresh-pr", nil)
 	if e.gh.logFetch != 1 {
 		t.Errorf("log fetched %d times, want once", e.gh.logFetch)
+	}
+}
+
+func TestOpenPRSubtaskWithoutDescription(t *testing.T) {
+	e := setup(t)
+	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
+	e.OK("task:rate-limit", "create-subtask", map[string]any{"name": "pr2"})
+	e.OK("artifact:rate-limit/pr-description.md", "write", map[string]any{"content": "The whole feature.\n"})
+	e.commit("task:rate-limit/pr2")
+
+	res := e.OK("task:rate-limit/pr2", "open-pr", nil)
+	if len(e.gh.created) != 1 || e.gh.created[0].Body != "" {
+		t.Fatalf("created %+v", e.gh.created)
+	}
+	if !strings.Contains(res.Message, "pr-description-pr2.md") {
+		t.Errorf("message = %s", res.Message)
+	}
+}
+
+func TestOpenPRRootUsesItsDescription(t *testing.T) {
+	e := setup(t)
+	e.OK("project:api", "create-task", map[string]any{"title": "Rate limit", "slug": "rate-limit"})
+	e.OK("artifact:rate-limit/pr-description.md", "write", map[string]any{"content": "The whole feature.\n"})
+	e.commit("task:rate-limit")
+
+	e.OK("task:rate-limit", "open-pr", nil)
+	if len(e.gh.created) != 1 || e.gh.created[0].Body != "The whole feature.\n" {
+		t.Fatalf("created %+v", e.gh.created)
 	}
 }
 

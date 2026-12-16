@@ -6,16 +6,21 @@
 		"dev": "npm run sdk && astro dev",
 		"build": "npm run sdk && astro build",
 		"preview": "astro preview",
+		"shots": "node scripts/shots/shots.mjs",
 		"astro": "astro"
 	},
 	"dependencies": {
 		"@astrojs/markdown-remark": "^7.3.10",
 		"@astrojs/starlight": "^0.43.2",
+		"@fontsource-variable/archivo": "^5.3.1",
 		"astro": "^7.3.6",
 		"astro-mermaid": "^2.2.1",
 		"astro-rehype-relative-markdown-links": "^0.19.2",
 		"mermaid": "^12.4.0",
 		"sharp": "^0.35.3"
 	},
-	"private": true
+	"private": true,
+	"devDependencies": {
+		"puppeteer-core": "^26.2.0"
+	}
 }

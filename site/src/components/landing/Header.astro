@@ -9,8 +9,9 @@ const base = import.meta.env.BASE_URL;
 	<nav class="wrap">
 		<a class="brand" href={base}><Mark size={22} /> layer8</a>
 		<div class="links">
+			<a href="#concept">Panel, get, do</a>
+			<a href="#yours">Make it yours</a>
 			<a href="#how">How it works</a>
-			<a href="#features">Features</a>
 			<a href="#install">Install</a>
 			<a href={`${base}docs/`}>Docs</a>
 			<a class="icon" href="https://github.com/crashPopeye/layer8" aria-label="GitHub">
@@ -107,7 +108,7 @@ const base = import.meta.env.BASE_URL;
 		display: block;
 	}
 
-	@media (max-width: 720px) {
+	@media (max-width: 820px) {
 		.links a:not(.icon):not([href$='docs/']) {
 			display: none;
 		}
