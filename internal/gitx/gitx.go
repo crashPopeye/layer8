@@ -65,9 +65,10 @@ func Run(ctx context.Context, dir string, args ...string) (string, error) {
 }
 
 // RunEnv is Run with extra environment variables, returning stdout untrimmed.
+// Reads such as git status never lock the index, so they cannot fail a git command running beside them.
 func RunEnv(ctx context.Context, dir string, env []string, args ...string) (string, error) {
 	cmd := Command(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(cmd.Env, env...)
+	cmd.Env = append(append(cmd.Env, "GIT_OPTIONAL_LOCKS=0"), env...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -104,16 +105,28 @@ func RefExists(ctx context.Context, repo, ref string) bool {
 }
 
 // AddWorktree checks out branch at path, creating the branch from start unless start is empty.
+// When creating the branch fails halfway, the branch and folder it made are removed so it can be retried.
 func AddWorktree(ctx context.Context, repo, path, branch, start string) error {
+	defer Forget(path)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	args := []string{"worktree", "add", path, branch}
-	if start != "" {
-		args = []string{"worktree", "add", "--no-track", "-b", branch, path, start}
+	if start == "" {
+		_, err := Run(ctx, repo, "worktree", "add", path, branch)
+		return err
 	}
-	_, err := Run(ctx, repo, args...)
-	return err
+	ref := "refs/heads/" + branch
+	hadBranch := RefExists(ctx, repo, ref)
+	_, statErr := os.Lstat(path)
+	_, err := Run(ctx, repo, "worktree", "add", "--no-track", "-b", branch, path, start)
+	if err == nil || hadBranch || !RefExists(ctx, repo, ref) {
+		return err
+	}
+	if errors.Is(statErr, os.ErrNotExist) {
+		err = errors.Join(err, RemoveWorktree(ctx, repo, path))
+	}
+	_, branchErr := Run(ctx, repo, "branch", "-D", branch)
+	return errors.Join(err, branchErr)
 }
 
 // RemoveWorktree deletes the worktree at path, discarding its changes; the branch stays.

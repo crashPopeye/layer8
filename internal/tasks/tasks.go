@@ -490,7 +490,9 @@ func (s *Service) createSubtask(ctx context.Context, n tree.Node, args json.RawM
 		branch: strings.ReplaceAll(slug, "--", "-"), base: base, start: base, by: by})
 }
 
+// create inserts the task and checks out its worktree, finishing or undoing both even when the caller goes away.
 func (s *Service) create(ctx context.Context, nt newTask) (tree.Result, error) {
+	ctx = context.WithoutCancel(ctx)
 	worktree := filepath.Join(s.o.Home, "worktrees", nt.project, nt.slug)
 	var stage string
 	if list := s.stages(); len(list) > 0 {
@@ -509,12 +511,13 @@ func (s *Service) create(ctx context.Context, nt newTask) (tree.Result, error) {
 	s.db.ExecContext(ctx, `UPDATE tasks SET root_id = id WHERE id = ? AND root_id IS NULL`, id)
 	var repo string
 	s.db.QueryRowContext(ctx, `SELECT path FROM projects WHERE name = ?`, nt.project).Scan(&repo)
-	err = gitx.AddWorktree(ctx, repo, worktree, nt.branch, nt.start)
+	err = os.MkdirAll(s.artifactsDir(rootOf(nt.slug)), 0o755)
 	if err == nil {
-		err = os.MkdirAll(s.artifactsDir(rootOf(nt.slug)), 0o755)
+		err = gitx.AddWorktree(ctx, repo, worktree, nt.branch, nt.start)
 	}
 	if err != nil {
 		s.db.ExecContext(ctx, `DELETE FROM tasks WHERE id = ?`, id)
+		s.tree.Changed(Task{Slug: nt.slug, Project: nt.project}.parent())
 		return tree.Result{}, err
 	}
 	return tree.Result{
