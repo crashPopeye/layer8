@@ -10,7 +10,7 @@ You are a cartographer, not an architect: describe what exists, where, and how i
 
 ## 1. Orient
 
-Read `layer8://here` (MCP server `layer8`): `artifacts` (also `$LAYER8_ARTIFACTS`), `worktree`, `branch`. Read the artifacts folder. If a `*-research-questions-*.md` exists, its questions are your scope. Otherwise derive the scope from the ticket and what the user typed.
+Read `layer8://here` (MCP server `layer8`): `artifacts` (also `$LAYER8_ARTIFACTS`), `worktree`, `branch`. From the artifacts folder, read the ticket and the newest `*-research-questions-*.md` for this task. When there is one, its questions are your scope. Otherwise derive the scope from the ticket and what the user typed.
 
 ## 2. Investigate
 

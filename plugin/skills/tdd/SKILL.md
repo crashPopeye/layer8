@@ -8,7 +8,7 @@ argument-hint: "[technical constraints]"
 
 ## 1. Orient
 
-Read `layer8://here` (MCP server `layer8`) and the artifacts folder (`$LAYER8_ARTIFACTS`): the PRD defines *what*, the research defines *what exists*. Re-open the code the research points at; designs fail on details the summary skipped.
+Read `layer8://here` (MCP server `layer8`). From the artifacts folder (`$LAYER8_ARTIFACTS`), read the PRD and the research for this task: the PRD defines *what*, the research defines *what exists*. Without a PRD, the ticket defines *what*. Re-open the code the research points at; designs fail on details the summary skipped.
 
 ## 2. Design
 

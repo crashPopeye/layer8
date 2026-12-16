@@ -234,6 +234,7 @@ func (m *Manager) spawn(r *run) (harness.Proc, float64, error) {
 		MCPURL: m.o.MCPURL, MCPHeaders: map[string]string{"Authorization": "Bearer " + m.o.Token, "X-Layer8-Session": r.id8},
 		AllowedTools: allowed,
 		AppendSystemPrompt: fmt.Sprintf("You are running inside layer8 as session:%s in %s. The task tree's shared artifacts folder is %s ($LAYER8_ARTIFACTS). "+
+			"Every task in the tree writes there, so do not read it all: pick the files this step needs by name (`NN-<type>-<slug>.md`), and open others only when those refer to them or something is missing. "+
 			"Read the layer8://here MCP resource for your task and the actions you can apply with the layer8 do tool.", r.id8, t.Addr(), t.Artifacts),
 	}, &sink{m: m, r: r, harness: s.Harness})
 	return p, s.CostUSD, err

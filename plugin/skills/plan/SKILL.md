@@ -8,7 +8,7 @@ argument-hint: "[constraints on the split]"
 
 ## 1. Orient
 
-Read `layer8://here` (MCP server `layer8`): `slug`, `branch`, `artifacts` (also `$LAYER8_ARTIFACTS`) and its sub-tasks in `children`. Read every artifact: ticket, research, PRD, design. Verify against the code anything the plan depends on.
+Read `layer8://here` (MCP server `layer8`): `slug`, `branch`, `artifacts` (also `$LAYER8_ARTIFACTS`) and its sub-tasks in `children`. Read the ticket, research, PRD and newest design for this task. Verify against the code anything the plan depends on.
 
 ## 2. Split into pull requests
 

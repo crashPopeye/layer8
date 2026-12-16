@@ -10,7 +10,7 @@ You deepen the design discussion on your own. You do not answer its questions an
 
 ## 1. Orient
 
-Read `layer8://here` (MCP server `layer8`): `artifacts` (also `$LAYER8_ARTIFACTS`), `worktree`. Read every file in the artifacts folder in full. Your target is the newest `*-design-discussion-*.md`, or the file the user named.
+Read `layer8://here` (MCP server `layer8`): `artifacts` (also `$LAYER8_ARTIFACTS`), `worktree`. Your target is the newest `*-design-discussion-*.md` for this task, or the file the user named. Read it in full, with the ticket, research and PRD it builds on.
 
 When documents conflict, the newest wins: design discussion over research over ticket.
 
