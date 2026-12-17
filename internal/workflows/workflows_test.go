@@ -54,6 +54,7 @@ type env struct {
 	started  []tree.Addr
 	sessions map[string]tree.Addr
 	args     []map[string]string
+	raw      []json.RawMessage
 }
 
 func git(t *testing.T, dir string, args ...string) {
@@ -100,12 +101,13 @@ func build(t *testing.T, real bool) *env {
 func (e *env) fakeSessions() {
 	e.tree.Extend("task", tree.Action{Name: "start-session", Help: "fake",
 		Args: json.RawMessage(`{"type":"object","properties":{"prompt":{"type":"string"},"skill":{"type":"string"},
-			"harness":{"enum":["claude","codex"]},"model":{"type":"string"},"effort":{"type":"string"},"title":{"type":"string"}}}`),
+			"harness":{"enum":["claude","codex"]},"model":{"type":"string"},"effort":{"type":"string"},"title":{"type":"string"},
+			"pastes":{"type":"array","items":{"type":"object","properties":{"start":{"type":"integer"},"end":{"type":"integer"}}}}}}`),
 		Run: func(_ context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
 			id8 := fmt.Sprintf("%08d", len(e.started)+1)
 			var a map[string]string
 			json.Unmarshal(args, &a)
-			e.started, e.args = append(e.started, n.Addr), append(e.args, a)
+			e.started, e.args, e.raw = append(e.started, n.Addr), append(e.args, a), append(e.raw, args)
 			e.sessions[id8] = n.Addr
 			return tree.Result{Addr: tree.Addr("session:" + id8)}, nil
 		}})
@@ -369,6 +371,29 @@ func TestPromptAndHistory(t *testing.T) {
 	w, _ = e.workflow("task:feat")
 	if steps := w["steps"].([]workflows.StepRun); len(steps[1].Progress) != 0 || steps[0].Progress["task:feat"].Session != "00000003" {
 		t.Fatalf("a new run kept the old history: %+v", steps)
+	}
+}
+
+func TestPromptPastesGoToStepOne(t *testing.T) {
+	e := newEnv(t)
+	e.ok("user", "task:feat", "run-workflow", `{"workflow":"quick-fix","autopilot":true,"prompt":"see PASTE","pastes":[{"start":4,"end":9}]}`)
+	var a struct {
+		Prompt string
+		Pastes json.RawMessage
+	}
+	json.Unmarshal(e.raw[0], &a)
+	if a.Prompt != "see PASTE" || string(a.Pastes) != `[{"start":4,"end":9}]` {
+		t.Fatalf("step 1 start-session args = %s", e.raw[0])
+	}
+	e.ok("session:00000001", "here", "advance", `{}`)
+	if strings.Contains(string(e.raw[1]), "pastes") {
+		t.Fatalf("step 2 got the pastes: %s", e.raw[1])
+	}
+
+	e.ok("user", "task:feat", "stop-workflow", `{}`)
+	e.ok("user", "task:feat", "run-workflow", `{"workflow":"quick-fix","prompt":"no paste"}`)
+	if strings.Contains(string(e.raw[2]), "pastes") {
+		t.Fatalf("a run without pastes sent %s", e.raw[2])
 	}
 }
 

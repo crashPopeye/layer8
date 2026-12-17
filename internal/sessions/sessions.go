@@ -103,6 +103,7 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 					"text":{"type":"string"},
 					"files":{"type":"array","items":{"type":"string"},"description":"Paths the agent should read"},
 					"now":{"type":"boolean","description":"Deliver at once instead of after the running turn"},
+					` + pastesArg + `,
 					"images":{"type":"array","items":{"type":"object","required":["mediaType","data"],"properties":{"mediaType":{"type":"string"},"data":{"type":"string","description":"base64"}}}}}}`)},
 			{Name: "send-now", Help: "Deliver a queued message at once instead of after the running turn", When: statusIn("queued", "starting", "running", "waiting"), Run: m.sendNowAction,
 				Args: json.RawMessage(`{"type":"object","properties":{"message":{"type":"string","description":"The queued user message's id; defaults to the oldest"}}}`)},
@@ -127,6 +128,7 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 		When: func(n tree.Node) bool { return n.Fields["status"] == "active" },
 		Args: json.RawMessage(`{"type":"object","properties":{
 			"prompt":{"type":"string"},
+			` + pastesArg + `,
 			"skill":{"type":"string","description":"Skill or slash command to run, without the slash"},
 			"harness":{"enum":` + string(harnesses) + `},
 			"model":{"type":"string"},"effort":{"type":"string"},"permissionMode":{"type":"string"},
@@ -263,7 +265,10 @@ func (m *Manager) insert(ctx context.Context, query string, args ...any) (string
 }
 
 func (m *Manager) startSession(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
-	var a struct{ Prompt, Skill, Harness, Model, Effort, PermissionMode, Title string }
+	var a struct {
+		Prompt, Skill, Harness, Model, Effort, PermissionMode, Title string
+		Pastes                                                       []Paste
+	}
 	json.Unmarshal(args, &a)
 	d := m.o.Defaults()
 	a.Harness = cmp.Or(a.Harness, d["harness"], "claude")
@@ -279,6 +284,7 @@ func (m *Manager) startSession(ctx context.Context, n tree.Node, args json.RawMe
 	if a.Skill != "" {
 		text = strings.TrimSpace("/" + strings.TrimPrefix(a.Skill, "/") + " " + text)
 	}
+	pastes := checkPastes(text, shiftPastes(a.Prompt, text, a.Pastes))
 	firstLine, _, _ := strings.Cut(a.Prompt, "\n")
 	title := cmp.Or(a.Title, a.Skill, truncate(strings.TrimSpace(firstLine), 60), "Session")
 	slug := strings.ReplaceAll(n.Addr.Path(), "/", "--")
@@ -289,7 +295,7 @@ func (m *Manager) startSession(ctx context.Context, n tree.Node, args json.RawMe
 		return tree.Result{}, err
 	}
 	if text != "" {
-		if _, err := m.say(id8, harness.UserMessage{Text: text}, by); err != nil {
+		if _, err := m.say(id8, harness.UserMessage{Text: text}, pastes, by); err != nil {
 			return tree.Result{}, err
 		}
 	}
@@ -308,6 +314,7 @@ func (m *Manager) sayAction(ctx context.Context, n tree.Node, args json.RawMessa
 		Text   string
 		Files  []string
 		Images []struct{ MediaType, Data string }
+		Pastes []Paste
 		Now    bool
 	}
 	json.Unmarshal(args, &a)
@@ -319,7 +326,7 @@ func (m *Manager) sayAction(ctx context.Context, n tree.Node, args json.RawMessa
 		}
 		msg.Images = append(msg.Images, harness.Image{MediaType: img.MediaType, Data: data})
 	}
-	id, err := m.say(n.Addr.Path(), msg, by)
+	id, err := m.say(n.Addr.Path(), msg, checkPastes(a.Text, a.Pastes), by)
 	if err != nil {
 		return tree.Result{}, err
 	}
