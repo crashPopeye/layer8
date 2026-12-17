@@ -69,6 +69,12 @@ describe("reduce", () => {
     expect(answered.items.map((i) => isQueued(i, "running"))).toEqual([false, false, false, false]);
     expect(answered.items[2]).toMatchObject({ kind: "text", streaming: false });
   });
+
+  it("keeps where a user message's pastes are", () => {
+    const pastes = [{ start: 6, end: 11 }];
+    const t = reduceAll([ev("user", { id: "m1", text: "look: PASTE", pastes }, 1)]);
+    expect(t.items[0]).toMatchObject({ kind: "user", text: "look: PASTE", pastes });
+  });
 });
 
 describe("reduceAll", () => {
