@@ -239,3 +239,104 @@ it("closes the suggestions on Esc and keeps the input focused", async () => {
   await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
   expect(document.activeElement).toBe(box);
 });
+
+const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join("\n");
+const clip = (text: string) => ({ clipboardData: { files: [], getData: () => text } });
+
+async function composer(session = true) {
+  const client = uploads(...(session ? [{ target: "task:uploads", action: "start-session", args: { prompt: "Add rate limiting" } }] : []));
+  const addr = session ? (await client.getNode("task:uploads", 1)).children.find((c) => c.kind === "session")!.addr : null;
+  const doOps = vi.spyOn(client, "doOps");
+  render(
+    <ClientProvider client={client}>
+      <Composer task="task:uploads" session={addr} sessions={[]} />
+    </ClientProvider>,
+  );
+  const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
+  return { box, session: addr, doOps };
+}
+
+it("collapses a large paste into a label and keeps a small one as text", async () => {
+  const { box } = await composer();
+  expect(fireEvent.paste(box, clip(lines(3)))).toBe(true);
+  expect(box.value).toBe("");
+
+  expect(fireEvent.paste(box, clip(lines(11).replace(/\n/g, "\r\n")))).toBe(false);
+  expect(box.value).toBe("[Pasted text #1 +11 lines]");
+  expect(fireEvent.paste(box, clip("x".repeat(1200)))).toBe(false);
+  expect(box.value).toBe("[Pasted text #1 +11 lines][Pasted text #2 +1200 chars]");
+});
+
+it("removes a label whole with Backspace", async () => {
+  const { box } = await composer();
+  fireEvent.paste(box, clip(lines(11)));
+  expect(box.selectionStart).toBe(box.value.length);
+  fireEvent.keyDown(box, { key: "Backspace" });
+  expect(box.value).toBe("");
+});
+
+it("snaps the caret out of a label", async () => {
+  const { box } = await composer();
+  fireEvent.paste(box, clip(lines(11)));
+  box.setSelectionRange(3, 3);
+  fireEvent.select(box);
+  expect(box.selectionStart).toBe(0);
+});
+
+it("copies a label as its pasted text", async () => {
+  const { box } = await composer();
+  fireEvent.paste(box, clip(lines(11)));
+  box.setSelectionRange(0, box.value.length);
+  const setData = vi.fn();
+  expect(fireEvent.copy(box, { clipboardData: { setData } })).toBe(false);
+  expect(setData).toHaveBeenCalledWith("text/plain", lines(11));
+  expect(box.value).toBe("[Pasted text #1 +11 lines]");
+
+  expect(fireEvent.cut(box, { clipboardData: { setData } })).toBe(false);
+  expect(box.value).toBe("");
+});
+
+it("sends the pasted text and where it is, then numbers pastes from 1 again", async () => {
+  const { box, session, doOps } = await composer();
+  fireEvent.change(box, { target: { value: "look: ", selectionStart: 6 } });
+  box.setSelectionRange(6, 6);
+  fireEvent.paste(box, clip(lines(11)));
+  expect(box.value).toBe("look: [Pasted text #1 +11 lines]");
+  fireEvent.keyDown(box, { key: "Enter" });
+
+  const text = `look: ${lines(11)}`;
+  await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: session, action: "say", args: { text, pastes: [{ start: 6, end: text.length }] } }]));
+  await waitFor(() => expect(box.value).toBe(""));
+  fireEvent.paste(box, clip(lines(12)));
+  expect(box.value).toBe("[Pasted text #1 +12 lines]");
+});
+
+it("starts a new session with the pasted text as its prompt", async () => {
+  const { box, doOps } = await composer(false);
+  fireEvent.paste(box, clip(lines(11)));
+  fireEvent.click(screen.getByTitle("Start session (⏎)"));
+
+  await waitFor(() => expect(doOps.mock.calls.map(([[op]]) => op.action)).toContain("start-session"));
+  const op = doOps.mock.calls.find(([[op]]) => op.action === "start-session")![0][0];
+  expect(op.args).toMatchObject({ prompt: lines(11), pastes: [{ start: 0, end: lines(11).length }] });
+});
+
+it("still adds a pasted image", async () => {
+  const { box } = await composer();
+  const file = new File(["png"], "shot.png", { type: "image/png" });
+  expect(fireEvent.paste(box, { clipboardData: { files: [file], getData: () => "" } })).toBe(false);
+  expect(await screen.findByAltText("shot.png")).toBeTruthy();
+});
+
+it("passes the pastes to the armed workflow", async () => {
+  arm("task:uploads", { workflow: "quick-fix", autopilot: false });
+  const { box, doOps } = await composer(false);
+  fireEvent.paste(box, clip(lines(11)));
+  fireEvent.click(screen.getByTitle("Start session (⏎)"));
+
+  await waitFor(() =>
+    expect(doOps).toHaveBeenCalledWith([
+      { target: "task:uploads", action: "run-workflow", args: { workflow: "quick-fix", autopilot: false, prompt: lines(11), pastes: [{ start: 0, end: lines(11).length }] } },
+    ]),
+  );
+});
