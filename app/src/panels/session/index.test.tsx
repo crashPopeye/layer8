@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@t
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { mockClient } from "@/lib/mock";
-import { ClientProvider } from "@/lib/react";
+import { useVimKeys } from "@/lib/nav";
+import { ClientProvider, useNode } from "@/lib/react";
 import type { Client, L8Event } from "@/lib/types";
 import { SessionTab, useTranscript } from "./index";
 import type { SessionEvent } from "./model";
@@ -71,6 +72,59 @@ it("stays on the last message when its items grow after it pinned there", async 
   act(() => resized.forEach((cb) => cb()));
 
   expect(scroller.scrollTop).toBe(2400);
+});
+
+it("scrolls to the top with gg and pins to the last message again with G", async () => {
+  const client = mockClient([
+    { target: "app", action: "add-project", args: { path: "/src/api" } },
+    { target: "project:api", action: "create-task", args: { title: "Uploads", slug: "uploads" } },
+  ]);
+  const [r] = await client.doOps([{ target: "task:uploads", action: "start-session", args: { prompt: "Rate-limit uploads" } }]);
+  function Pane({ children }: { children: ReactNode }) {
+    useVimKeys();
+    const loaded = !!useNode("ui:settings", 0).node;
+    return (
+      <div data-nav-pane data-testid={loaded ? "loaded" : undefined}>
+        {children}
+      </div>
+    );
+  }
+  const { container, findByTestId } = render(
+    <ClientProvider client={client}>
+      <Pane>
+        <SessionTab session={r.addr} task="task:uploads" />
+      </Pane>
+    </ClientProvider>,
+  );
+  await findByTestId("loaded");
+  const scroller = await waitFor(() => {
+    const el = container.querySelector<HTMLElement>(".transcript");
+    if (!el) throw new Error("no transcript yet");
+    return el;
+  });
+  const grow = (height: number) => {
+    Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: height });
+    act(() => resized.forEach((cb) => cb()));
+  };
+  const press = (key: string) => {
+    scroller.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    fireEvent.scroll(scroller);
+  };
+  Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 300 });
+  grow(1200);
+  expect(scroller.scrollTop).toBe(1200);
+  scroller.focus();
+
+  press("g");
+  press("g");
+  expect(scroller.scrollTop).toBe(0);
+  grow(2400);
+  expect(scroller.scrollTop).toBe(0);
+
+  press("G");
+  expect(scroller.scrollTop).toBe(2400);
+  grow(3600);
+  expect(scroller.scrollTop).toBe(3600);
 });
 
 it("answers an approval with A only in a session in sight", async () => {

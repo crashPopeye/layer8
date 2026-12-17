@@ -246,7 +246,9 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
       <Header node={node} task={task} onMessage={setMessage} />
       <div
         ref={scroller}
-        className="transcript min-h-0 flex-1 overflow-auto px-3 py-2"
+        data-nav-scroll
+        tabIndex={-1}
+        className="transcript min-h-0 flex-1 overflow-auto px-3 py-2 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
         onScroll={(e) => {
           const el = e.currentTarget;
           // A pin's own scroll can come after the items grew (they are sized lazily), so it reads as a scroll up.

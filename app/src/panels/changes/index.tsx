@@ -164,7 +164,7 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
           {loading ? <Spinner className="text-current" /> : <RefreshCw />}
         </Button>
       </div>
-      <div ref={body} className="min-h-0 flex-1 overflow-auto">
+      <div ref={body} data-nav-scroll tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring">
         {error && <p className="p-2 text-bad">{error}</p>}
         {!diff && !error && <Loading className="p-2" />}
         {diff?.files.length === 0 && <p className="p-2 text-muted-foreground">No changes.</p>}

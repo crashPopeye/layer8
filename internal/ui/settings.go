@@ -19,7 +19,8 @@ type StatusBar struct {
 
 // Settings are the user's preferences: Defaults for new sessions (harness, model, effort, permissionMode),
 // Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
-// the task Shortcuts rules, the ordered task Stages, the marketplace Sources, and the plugins Installed from them by id.
+// the task Shortcuts rules, the ordered task Stages, the turn Sound, whether the VimKeys (j, k, h, l, gg, G, ⏎
+// outside text fields) are on, the marketplace Sources, and the plugins Installed from them by id.
 type Settings struct {
 	Defaults  map[string]string    `json:"defaults,omitempty"`
 	Keys      map[string]string    `json:"keys,omitempty"`
@@ -27,8 +28,14 @@ type Settings struct {
 	Shortcuts *[]Shortcut          `json:"shortcuts,omitempty"`
 	Stages    *[]string            `json:"stages,omitempty"`
 	Sound     *Sound               `json:"sound,omitempty"`
+	VimKeys   *bool                `json:"vimKeys,omitempty"`
 	Sources   []string             `json:"sources,omitempty"`
 	Installed map[string]Installed `json:"installed,omitempty"`
+}
+
+// vimKeys says whether the vim-style keys are on; they are until the user turns them off.
+func (st Settings) vimKeys() bool {
+	return st.VimKeys == nil || *st.VimKeys
 }
 
 // Shortcut is a rule that shows a shortcut on every task or session whose fields match When.
@@ -101,6 +108,8 @@ func (s *Service) settingsActions() []tree.Action {
 			Args: json.RawMessage(`{"type":"object","properties":{"stages":{"type":"array","items":{"type":"string"}}}}`)},
 		{Name: "set-sound", Help: "Turn the sound played when a session finishes its turn on or off, or pick another one", When: when, Run: s.setSound,
 			Args: json.RawMessage(`{"type":"object","properties":{"on":{"type":"boolean"},"name":{"enum":["chime","ding","pop","bell"]}}}`)},
+		{Name: "set-vim-keys", Help: "Turn the vim-style keys (j, k, h, l, gg, G, ⏎ outside text fields) on or off", When: when, Run: s.setVimKeys,
+			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},
 	}
 }
 
@@ -238,6 +247,21 @@ func (s *Service) setSound(_ context.Context, _ tree.Node, args json.RawMessage,
 		return nil
 	})
 	return tree.Result{Message: "sound updated"}, err
+}
+
+func (s *Service) setVimKeys(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	a, err := decode[struct{ On bool }](args)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	err = s.update(func(st *state) error {
+		st.Settings.VimKeys = &a.On
+		return nil
+	})
+	if a.On {
+		return tree.Result{Message: "vim keys turned on"}, err
+	}
+	return tree.Result{Message: "vim keys turned off"}, err
 }
 
 func orEmpty(ids *[]string) []string {

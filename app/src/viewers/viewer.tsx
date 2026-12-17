@@ -145,7 +145,9 @@ export function Viewer({
       )}
       <div
         ref={scroller}
-        className="absolute inset-0 overflow-auto"
+        data-nav-scroll
+        tabIndex={-1}
+        className="absolute inset-0 overflow-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
         onMouseUp={() => onSelectText?.(readSelection(scroller.current!, file.text))}
         onKeyUp={(e) => e.shiftKey && onSelectText?.(readSelection(scroller.current!, file.text))}
       >

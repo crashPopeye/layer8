@@ -1,5 +1,5 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
 import { SettingsDialog, setSettingsOpen } from "./Settings";
@@ -17,4 +17,20 @@ it("opens on the section it is asked for", async () => {
   );
   act(() => setSettingsOpen(true, "Keyboard shortcuts"));
   expect(await screen.findByText("Command palette")).toBeTruthy();
+});
+
+it("turns the vim-style keys off", async () => {
+  const client = mockClient();
+  const doOps = vi.spyOn(client, "doOps");
+  render(
+    <ClientProvider client={client}>
+      <SettingsDialog />
+    </ClientProvider>,
+  );
+  act(() => setSettingsOpen(true, "Keyboard shortcuts"));
+  const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Vim-style keys" });
+  await waitFor(() => expect(box.checked).toBe(true));
+  fireEvent.click(box);
+  expect(doOps).toHaveBeenCalledWith([{ target: "ui:settings", action: "set-vim-keys", args: { on: false } }]);
+  await waitFor(() => expect(box.checked).toBe(false));
 });

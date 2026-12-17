@@ -97,6 +97,23 @@ function SoundSettings() {
   );
 }
 
+/** The vim-style keys: on or off, and what they do. */
+function VimKeys() {
+  const run = useRun();
+  const on = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.vimKeys ?? true;
+  return (
+    <div className="mb-2 grid gap-1">
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={on} onChange={(e) => run("set-vim-keys", { on: e.target.checked })} />
+        Vim-style keys
+      </label>
+      <p className="text-muted-foreground">
+        Outside a text field: j/k scroll or move down and up, h/l go to the pane on the left and right, gg/G go to the top and bottom, ⏎ opens a row.
+      </p>
+    </div>
+  );
+}
+
 /** Every window shortcut with its key: click a key to record a new one, reset to go back to the built-in one. */
 function Shortcuts() {
   const run = useRun();
@@ -119,6 +136,7 @@ function Shortcuts() {
 
   return (
     <div className="grid content-start gap-1 text-[12px]">
+      <VimKeys />
       {shortcuts.map((s) => {
         const clash = shortcuts.find((o) => o.id !== s.id && keys[o.id] === keys[s.id]);
         return (

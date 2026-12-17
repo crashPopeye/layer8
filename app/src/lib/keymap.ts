@@ -56,6 +56,7 @@ export interface UiSettings {
   shortcuts?: Rule[];
   stages?: string[];
   sound?: Sound;
+  vimKeys?: boolean;
 }
 
 /** The key of every shortcut, following the bindings saved in ui:settings. */

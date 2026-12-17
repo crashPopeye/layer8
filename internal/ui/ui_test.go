@@ -326,6 +326,7 @@ func TestSettings(t *testing.T) {
 	delete(fields, "shortcuts")
 	delete(fields, "stages")
 	delete(fields, "sound")
+	delete(fields, "vimKeys")
 	b, _ := json.Marshal(fields)
 	want := `{"defaults":{"autopilot":"true","harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"},"statusBar":null}`
 	if string(b) != want {
@@ -448,4 +449,21 @@ func TestSound(t *testing.T) {
 		t.Fatalf("sound = %s", got)
 	}
 	e.fails("ui:settings", "set-sound", `{"name":"siren"}`, `must be one of "chime", "ding", "pop", "bell"`)
+}
+
+func TestVimKeys(t *testing.T) {
+	e := newEnv(t)
+	vimKeys := func() any { return e.fields("ui:settings")["vimKeys"] }
+	if got := vimKeys(); got != true {
+		t.Fatalf("default vimKeys = %v", got)
+	}
+	e.ok("ui:settings", "set-vim-keys", `{"on":false}`)
+	if got := vimKeys(); got != false {
+		t.Fatalf("vimKeys after off = %v", got)
+	}
+	e.ok("ui:settings", "set-vim-keys", `{"on":true}`)
+	if got := vimKeys(); got != true {
+		t.Fatalf("vimKeys after on = %v", got)
+	}
+	e.fails("ui:settings", "set-vim-keys", `{}`, "on")
 }

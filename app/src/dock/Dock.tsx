@@ -26,7 +26,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { editable } from "@/lib/editable";
+import { editable, overlayOpen } from "@/lib/editable";
 import { useKeys } from "@/lib/keymap";
 import { getFocus, setFocus, taskOf, useFocus } from "@/lib/focus";
 import { lastSession, rememberSession } from "@/lib/last-session";
@@ -209,12 +209,11 @@ export function focusActiveComposer() {
 }
 
 const interactive = "button, a, summary, [role=button], [role=menuitem], [role=option], [role=tab], [role=checkbox], [role=switch]";
-const overlay = "[role=dialog][data-state=open], [role=alertdialog][data-state=open], [role=menu][data-state=open]";
 
 /** ⏎ outside any input, control, dialog or menu goes to the active task's composer. */
 function onEnter(e: KeyboardEvent) {
   if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented || editable(e.target)) return;
-  if ((e.target instanceof Element && e.target.closest(interactive)) || document.querySelector(overlay)) return;
+  if ((e.target instanceof Element && e.target.closest(interactive)) || overlayOpen()) return;
   if (focusActiveComposer()) e.preventDefault();
 }
 
@@ -374,6 +373,18 @@ export function reopenTab() {
   const areas = areasOf(tab.id);
   const position = areas && { referenceGroup: groupFor(dock, placeIn(areas, dock.activeGroup ? areaOfGroup(dock.activeGroup) : "center")) };
   dock.addPanel({ ...tab, params: tab.params as Record<string, unknown> | undefined, ...(position && { position }) });
+}
+
+/** The content element of the shown tab of every visible grid group of the main window. */
+export function groupPanes(): HTMLElement[] {
+  return (dock?.groups ?? [])
+    .filter((g) => g.api.location.type === "grid" && g.api.isVisible)
+    .flatMap((g) => g.activePanel?.view.content.element ?? []);
+}
+
+/** The content element of the dock's active tab, or null. */
+export function activePane(): HTMLElement | null {
+  return dock?.activePanel?.view.content.element ?? null;
 }
 
 /** Activates the n-th tab of the title-bar strip, counting from 1. */
