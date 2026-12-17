@@ -1,55 +1,79 @@
 ---
-import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/funnel-display';
+import '@fontsource-variable/jetbrains-mono';
 import '../styles/landing.css';
-import Header from '../components/landing/Header.astro';
-import Hero from '../components/landing/Hero.astro';
-import LayerStory from '../components/landing/LayerStory.astro';
-import Concept from '../components/landing/Concept.astro';
-import Ask from '../components/landing/Ask.astro';
-import Flow from '../components/landing/Flow.astro';
-import Features from '../components/landing/Features.astro';
-import Install from '../components/landing/Install.astro';
-import Footer from '../components/landing/Footer.astro';
+import Mark from '../components/landing/Mark.astro';
+import PromptBox from '../components/landing/PromptBox.astro';
 
-import { getImage } from 'astro:assets';
-import shot from '../assets/shots/custom-panel.png';
-
-const card = await getImage({ src: shot, width: 1200, format: 'png' });
 const base = import.meta.env.BASE_URL;
+const repo = 'https://github.com/crashPopeye/layer8';
+const title = 'layer8: agents build, you have taste';
 const description =
-	'Run Claude Code and Codex from an interface you build. Every task gets its own branch and session, and every panel in the window is yours to change, or to ask an agent for.';
+	'The open-source coding environment you share with your agents. Run Claude Code and Codex side by side, each task on its own branch, and ask for the panels you want to work in.';
 ---
 
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>layer8 — the missing layer between your agents and you</title>
+		<title>{title}</title>
 		<meta name="description" content={description} />
-		<meta property="og:title" content="layer8" />
+		<meta name="theme-color" content="#f9c1ce" />
+		<meta property="og:title" content={title} />
 		<meta property="og:description" content={description} />
-		<meta property="og:image" content={new URL(card.src, Astro.site)} />
+		<meta property="og:image" content={new URL(`${base}og.png`, Astro.site)} />
 		<meta name="twitter:card" content="summary_large_image" />
 		<link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
 		<link rel="icon" href={`${base}favicon-32.png`} sizes="32x32" />
 		<link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />
-		<script is:inline>
-			document.documentElement.dataset.theme = localStorage.getItem('starlight-theme') === 'light' ? 'light' : 'dark';
-		</script>
 	</head>
 	<body>
-		<Header />
+		<canvas aria-hidden="true"></canvas>
+		<header>
+			<a class="brand" href={base}><Mark /> layer8</a>
+			<a href={`${base}docs/`}>Docs</a>
+			<a href={repo}>GitHub</a>
+		</header>
 		<main>
-			<Hero />
-			<Concept />
-			<Ask />
-			<Flow />
-			<Features />
-			<LayerStory />
-			<Install />
+			<section data-shot="apart">
+				<div class="copy">
+					<h1><span>Agents build.</span> <span>You have taste.</span></h1>
+					<p>layer8 is the coding environment you share with your agents. You prompt, they build, you review, it ships.</p>
+					<a class="button" href="#install">Install the app</a>
+				</div>
+			</section>
+
+			<section data-shot="build" data-scene="build">
+				<div class="copy">
+					<h2>They build.</h2>
+					<p>Claude Code and Codex, side by side, each task on its own branch.</p>
+				</div>
+			</section>
+
+			<section class="right" data-shot="taste" data-scene="taste">
+				<div class="copy">
+					<h2 class="large"><span>Too clever?</span> <span>Say so.</span></h2>
+					<p>They can write anything. You know what is worth shipping. Comment on the diff and it goes straight back to the agent.</p>
+				</div>
+			</section>
+
+			<section data-shot="bend">
+				<div class="copy">
+					<h2>Bend the loop.</h2>
+					<p>Want to work differently? Ask for a panel. An agent builds it and slots it in.</p>
+					<PromptBox />
+				</div>
+			</section>
+
+			<section class="end" id="install" data-shot="mark" data-scene="mark">
+				<h2>Get in the loop.</h2>
+				<a class="button" data-download href={`${repo}/releases/latest`}>Install the app</a>
+				<p>If macOS blocks the download, paste this in a terminal instead:</p>
+				<button type="button" class="command" data-copy>curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh</button>
+				<p>Open source, for macOS. Works with Claude Code and Codex.</p>
+			</section>
 		</main>
-		<Footer />
 		<script>
 			import { start } from '../scripts/landing';
 			start();
