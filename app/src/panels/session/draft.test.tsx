@@ -57,7 +57,7 @@ it("creates the task from the first message, starts its session and replaces the
   await waitFor(() => expect(doOps).toHaveBeenCalledTimes(2));
   const [[[create]], [[start]]] = doOps.mock.calls;
   expect(create).toEqual({ target: "project:api", action: "create-task", args: { prompt: "Reproduce the 0-byte upload crash\nwith a test" } });
-  expect(start.target).toMatch(/^task:reproduce-the-0-[a-z0-9]{4}$/);
+  expect(start.target).toMatch(/^task:reproduce-the-0-byte-upload-crash-[a-z0-9]{4}$/);
   expect(start).toMatchObject({ action: "start-session", args: { prompt: "Reproduce the 0-byte upload crash\nwith a test" } });
   await waitFor(() => expect(openSession).toHaveBeenCalledWith(expect.stringMatching(/^session:/), start.target, "draft:project:api"));
 });

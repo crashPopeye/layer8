@@ -71,11 +71,11 @@ Address: `project:<name>`. Names use letters, digits, `.`, `_` and `-`. Children
 
 | Action | Arguments | Available | Does |
 |---|---|---|---|
-| `create-task` | `title`; `prompt`; `slug`; `base` branch to start from, default `defaultBranch`; `branch` default the slug | always | creates a task with its own branch, worktree and artifacts folder. Starts from `origin/<base>` when that exists |
+| `create-task` | `title`; `prompt`; `slug`; `base` branch to start from, default `defaultBranch`; `branch` default the slug, behind the kind of work when both are generated from `prompt` | always | creates a task with its own branch, worktree and artifacts folder. Starts from `origin/<base>` when that exists |
 | `rename` | **`name`** | always | renames the project |
 | `remove` | none | always | archives its live tasks and removes it from layer8. The repository, branches and artifacts stay |
 
-With a `prompt` and no `title`, the first line names the task and a short title is generated from the prompt afterwards. `prompt` only names the task here; it does not start a session. Without a `slug`, the address is a few words of the title plus four random characters, such as `task:export-invoices-k3fq`.
+With a `prompt`, whatever you leave out of `title`, `slug` and `branch` is generated from it before the task is created, such as `Export invoices`, `export-invoices-k3fq` and `feature/export-invoices-k3fq`. `prompt` only names the task here; it does not start a session. Without a `prompt`, the branch is the slug, and a missing slug is the title's words plus four random characters.
 
 ## task
 

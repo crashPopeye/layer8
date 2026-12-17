@@ -74,9 +74,11 @@ Use a quick task for a question or an experiment that belongs to no repository. 
 
 ### Names
 
-Without a title, a task first takes the first line of your message, then a title of a few words that Claude (Haiku) writes from it. If `claude` isn't installed, the first line stays. A title you type yourself is kept.
+When you send the first message, Claude (Haiku) writes a title of a few words that says what the task is for, and picks the kind of work: `feature`, `fix`, `refactor`, `doc`, `test` or `chore`. A title you type yourself is kept. If `claude` isn't installed or doesn't answer within 10 seconds, the title is the first line of your message.
 
-The slug is the task's permanent id: it names the address, the branch and the folders. A generated one is up to three words of the title and four random characters, such as `fix-invoice-rounding-k3vq`.
+The slug is the task's permanent id: it names the address and the folders. A generated one is the title's words, up to 40 characters, and four random characters, such as `invoice-rounding-k3vq`.
+
+The branch is the kind of work and the slug, such as `fix/invoice-rounding-k3vq`. It is the slug alone when you choose the slug, when the kind is unknown, or when the repository already has a branch named like the kind, such as `fix`.
 
 To rename a task, double-click its title on the card, or right-click it and choose **rename**. Only the title changes.
 

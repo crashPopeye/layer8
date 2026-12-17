@@ -45,8 +45,8 @@ it("generates distinct slugs for tasks with the same title and reports what arch
   const client = mockClient([{ target: "app", action: "add-project", args: { path: "/src/api" } }]);
   const create = { target: "project:api", action: "create-task", args: { title: "Fix the bug in uploads" } };
   const [a, b] = await client.doOps([create, create]);
-  expect(a.addr).toMatch(/^task:fix-the-bug-[a-z0-9]{4}$/);
-  expect(b.addr).toMatch(/^task:fix-the-bug-[a-z0-9]{4}$/);
+  expect(a.addr).toMatch(/^task:fix-the-bug-in-uploads-[a-z0-9]{4}$/);
+  expect(b.addr).toMatch(/^task:fix-the-bug-in-uploads-[a-z0-9]{4}$/);
   expect(a.addr).not.toBe(b.addr);
 
   await client.doOps([

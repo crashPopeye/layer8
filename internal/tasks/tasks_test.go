@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -57,12 +56,7 @@ func git(t *testing.T, dir string, args ...string) string {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	return newTitledEnv(t, nil)
-}
-
-func newTitledEnv(t *testing.T, title func(context.Context, string) (string, error)) *env {
-	t.Helper()
-	return newEnvWith(t, tasks.Options{Title: title})
+	return newEnvWith(t, tasks.Options{})
 }
 
 func newEnvWith(t *testing.T, o tasks.Options) *env {
@@ -144,7 +138,7 @@ func TestTaskLifecycle(t *testing.T) {
 	generated := []struct{ title, re string }{
 		{"Fix: the bug!", `^task:fix-the-bug-[a-z0-9]{4}$`},
 		{"fix the bug", `^task:fix-the-bug-[a-z0-9]{4}$`},
-		{"Supercalifragilistic expialidocious words", `^task:supercalifragilistic-exp-[a-z0-9]{4}$`},
+		{"Supercalifragilistic expialidocious words", `^task:supercalifragilistic-expialidocious-[a-z0-9]{4}$`},
 		{"!!!", `^task:task-[a-z0-9]{4}$`},
 	}
 	seen := map[tree.Addr]bool{}
@@ -455,84 +449,65 @@ const prompt = "hey, so the upload endpoint crashes on 0-byte files. Can you rep
 
 const standIn = "hey, so the upload endpoint crashes on 0-byte files. Can you…"
 
-func titleOf(t *testing.T, e *env, addr tree.Addr) string {
-	t.Helper()
-	tk, err := e.svc.Lookup(t.Context(), addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tk.Title
+func named(kind, title string, err error) func(context.Context, string) (string, string, error) {
+	return func(context.Context, string) (string, string, error) { return kind, title, err }
 }
 
-func waitTitle(t *testing.T, e *env, addr tree.Addr, want string) {
-	t.Helper()
-	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		if titleOf(t, e, addr) == want {
-			return
-		}
-	}
-	t.Fatalf("title = %q, want %q", titleOf(t, e, addr), want)
-}
-
-func TestGeneratedTitle(t *testing.T) {
-	release := make(chan struct{})
-	e := newTitledEnv(t, func(context.Context, string) (string, error) {
-		<-release
-		return "\"Reproduce 0-byte upload crash\"\n", nil
-	})
-	addr := e.ok("project:api-gateway", "create-task", `{"prompt":`+strconv.Quote(prompt)+`}`).Addr
-
-	if got := titleOf(t, e, addr); got != standIn {
-		t.Fatalf("stand-in title = %q", got)
-	}
-	if !strings.HasPrefix(string(addr), "task:hey-so-the-") {
-		t.Fatalf("addr = %s", addr)
-	}
-	close(release)
-	waitTitle(t, e, addr, "Reproduce 0-byte upload crash")
-}
-
-func TestGivenTitleSkipsGeneration(t *testing.T) {
-	var calls atomic.Int32
-	e := newTitledEnv(t, func(context.Context, string) (string, error) { calls.Add(1); return "Generated", nil })
-	addr := e.ok("project:api-gateway", "create-task", `{"title":"Upload crash","prompt":`+strconv.Quote(prompt)+`}`).Addr
-
-	time.Sleep(50 * time.Millisecond)
-	if got := titleOf(t, e, addr); got != "Upload crash" || calls.Load() != 0 {
-		t.Fatalf("title = %q, calls = %d", got, calls.Load())
+func TestNamesFromPrompt(t *testing.T) {
+	uploads := named("fix", "Handle 0-byte uploads", nil)
+	for name, c := range map[string]struct {
+		name                func(context.Context, string) (string, string, error)
+		args                string
+		title, slug, branch string
+	}{
+		"generated":    {uploads, ``, `Handle 0-byte uploads`, `handle-0-byte-uploads-\w{4}`, `fix/handle-0-byte-uploads-\w{4}`},
+		"given title":  {uploads, `,"title":"Upload crash"`, `Upload crash`, `upload-crash-\w{4}`, `fix/upload-crash-\w{4}`},
+		"given slug":   {uploads, `,"slug":"eng-9"`, `Handle 0-byte uploads`, `eng-9`, `eng-9`},
+		"given branch": {uploads, `,"branch":"mine"`, `Handle 0-byte uploads`, `handle-0-byte-uploads-\w{4}`, `mine`},
+		"failed":       {named("", "", errors.New("claude: not found")), ``, regexp.QuoteMeta(standIn), `hey-so-the-upload-endpoint-crashes-on-0-\w{4}`, `hey-so-the-upload-endpoint-crashes-on-0-\w{4}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnvWith(t, tasks.Options{Name: c.name})
+			addr := e.ok("project:api-gateway", "create-task", `{"prompt":`+strconv.Quote(prompt)+c.args+`}`).Addr
+			tk, err := e.svc.Lookup(t.Context(), addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range [][2]string{{tk.Title, c.title}, {tk.Slug, c.slug}, {tk.Branch, c.branch}, {git(t, tk.Worktree, "branch", "--show-current"), c.branch}} {
+				if !regexp.MustCompile("^" + f[1] + "$").MatchString(f[0]) {
+					t.Errorf("got %q, want %q", f[0], f[1])
+				}
+			}
+			if _, suffix, ok := strings.Cut(tk.Branch, "/"); ok && suffix != tk.Slug {
+				t.Errorf("branch %q does not end in slug %q", tk.Branch, tk.Slug)
+			}
+		})
 	}
 }
 
-func TestRenameBeforeGeneratedTitleWins(t *testing.T) {
-	release, done := make(chan struct{}), make(chan struct{})
-	e := newTitledEnv(t, func(context.Context, string) (string, error) {
-		defer close(done)
-		<-release
-		return "Generated", nil
-	})
-	addr := e.ok("project:api-gateway", "create-task", `{"prompt":`+strconv.Quote(prompt)+`}`).Addr
+func TestGivenTitleAndSlugSkipNaming(t *testing.T) {
+	e := newEnvWith(t, tasks.Options{Name: func(context.Context, string) (string, string, error) {
+		t.Error("named a task that has a title and a slug")
+		return "", "", nil
+	}})
+	e.ok("project:api-gateway", "create-task", `{"title":"Upload crash","slug":"eng-9","prompt":"Fix it"}`)
+}
 
-	e.ok(addr, "rename", `{"title":"Mine"}`)
-	close(release)
-	<-done
-	time.Sleep(50 * time.Millisecond)
-	if got := titleOf(t, e, addr); got != "Mine" {
-		t.Fatalf("title = %q", got)
+func TestKindTakenByABranch(t *testing.T) {
+	e := newEnvWith(t, tasks.Options{Name: named("fix", "Handle 0-byte uploads", nil)})
+	git(t, e.repo, "branch", "fix")
+	addr := e.ok("project:api-gateway", "create-task", `{"prompt":"Fix it"}`).Addr
+	if got := e.get(addr).Fields["branch"]; got != addr.Path() {
+		t.Fatalf("branch = %q", got)
 	}
 }
 
-func TestFailedGenerationKeepsStandIn(t *testing.T) {
-	done := make(chan struct{})
-	e := newTitledEnv(t, func(context.Context, string) (string, error) {
-		defer close(done)
-		return "", errors.New("claude: not found")
-	})
-	addr := e.ok("project:api-gateway", "create-task", `{"prompt":`+strconv.Quote(prompt)+`}`).Addr
-
-	<-done
-	time.Sleep(50 * time.Millisecond)
-	if got := titleOf(t, e, addr); got != standIn {
-		t.Fatalf("title = %q", got)
+func TestSubtaskBranchExtendsParentBranch(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Uploads","slug":"uploads","branch":"fix/uploads"}`)
+	addr := e.ok("task:uploads", "create-subtask", `{"name":"pr1-store"}`).Addr
+	if f := e.get(addr).Fields; f["branch"] != "fix/uploads-pr1-store" || f["base"] != "fix/uploads" {
+		t.Fatalf("branch = %q, base = %q", f["branch"], f["base"])
 	}
 }
 

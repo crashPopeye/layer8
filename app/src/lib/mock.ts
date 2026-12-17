@@ -15,10 +15,10 @@ const actions: Record<string, Action> = {
     help: "Create a task with its own branch, worktree and artifacts folder",
     args: schema([], {
       title: { type: "string" },
-      prompt: { type: "string", description: "First message of the task; when title is empty it names the task and a short title is generated from it" },
-      slug: { type: "string", description: "Short id for the address, branch and folders, by default a few title words and four random characters" },
+      prompt: { type: "string", description: "First message of the task; a short title and the branch name are generated from it unless given" },
+      slug: { type: "string", description: "Short id for the address, branch and folders, by default the title's words and four random characters" },
       base: { type: "string", description: "Branch to start from, defaults to the project's default branch" },
-      branch: { type: "string", description: "Branch name, defaults to the slug" },
+      branch: { type: "string", description: "Branch name, such as fix/invoice-rounding; defaults to the slug, behind the kind of work (feature/, fix/, refactor/, doc/, test/ or chore/) when both are generated from prompt" },
     }),
   },
   "create-subtask": {
@@ -182,7 +182,8 @@ const slugify = (s: string) =>
     .slice(0, 48) || "task";
 
 const randomSlug = (title: string) => {
-  const prefix = slugify(title).split("-").slice(0, 3).join("-").slice(0, 24).replace(/-$/, "");
+  const words = slugify(title);
+  const prefix = words.length > 40 ? words.slice(0, 41).replace(/-[^-]*$/, "").slice(0, 40) : words;
   const suffix = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join("");
   return `${prefix}-${suffix}`;
 };
@@ -380,7 +381,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
           slug,
           title: args.name,
           project: t!.project,
-          branch: slug.replaceAll("--", "-"),
+          branch: `${t!.branch}-${slugify(args.name)}`,
           base,
           status: "active",
           stage: stages[0],

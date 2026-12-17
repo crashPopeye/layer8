@@ -30,8 +30,8 @@ type Options struct {
 	Apps config.Apps
 	// Open runs macOS open with args; nil runs /usr/bin/open.
 	Open func(ctx context.Context, args ...string) error
-	// Title summarises a task's first prompt into its title; nil keeps the prompt's first line.
-	Title func(ctx context.Context, prompt string) (string, error)
+	// Name returns the kind of work a task's first prompt describes, such as fix, and a short title for it; nil names tasks by the prompt's first line.
+	Name func(ctx context.Context, prompt string) (kind, title string, err error)
 	// Stages returns the user's ordered task statuses; nil means new tasks start without one.
 	Stages func() []string
 }
@@ -140,16 +140,16 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 		Name: "create-task", Help: "Create a task with its own branch, worktree and artifacts folder", Run: s.createTask,
 		Args: json.RawMessage(`{"type":"object","properties":{
 			"title":{"type":"string"},
-			"prompt":{"type":"string","description":"First message of the task; when title is empty it names the task and a short title is generated from it"},
-			"slug":{"type":"string","description":"Short id for the address, branch and folders; by default a few title words and four random characters"},
+			"prompt":{"type":"string","description":"First message of the task; a short title and the branch name are generated from it unless given"},
+			"slug":{"type":"string","description":"Short id for the address, branch and folders; by default the title's words and four random characters"},
 			"base":{"type":"string","description":"Branch to start from, defaults to the project's default branch"},
-			"branch":{"type":"string","description":"Branch name, defaults to the slug"}}}`),
+			"branch":{"type":"string","description":"Branch name, such as fix/invoice-rounding; defaults to the slug, behind the kind of work (feature/, fix/, refactor/, doc/, test/ or chore/) when both are generated from prompt"}}}`),
 	})
 	t.Extend("app", tree.Action{
 		Name: "quick-task", Help: "Create a task outside any project, in a scratch repository", Run: s.quickTask,
 		Args: json.RawMessage(`{"type":"object","properties":{
 			"title":{"type":"string","description":"Defaults to Quick session"},
-			"prompt":{"type":"string","description":"First message of the task; when title is empty it names the task and a short title is generated from it"},
+			"prompt":{"type":"string","description":"First message of the task; a short title and the branch name are generated from it unless given"},
 			"slug":{"type":"string"}}}`),
 	})
 	t.AddChildren("project", s.projectTasks)
@@ -396,48 +396,53 @@ type newTask struct {
 func (s *Service) createTask(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
 	var a struct{ Title, Prompt, Slug, Base, Branch string }
 	json.Unmarshal(args, &a)
-	title := cmp.Or(strings.TrimSpace(a.Title), truncate(firstLine(a.Prompt), 60), "Task")
+	title := strings.TrimSpace(a.Title)
+	var kind string
+	if strings.TrimSpace(a.Prompt) != "" && (title == "" || a.Slug == "" && a.Branch == "") {
+		var generated string
+		kind, generated = s.name(ctx, a.Prompt)
+		title = cmp.Or(title, generated, truncate(firstLine(a.Prompt), 60))
+	}
+	title = cmp.Or(title, "Task")
+	repo := n.Fields["path"].(string)
 	slug := slugify(a.Slug)
+	branch := cmp.Or(a.Branch, slug)
 	if a.Slug == "" {
 		var err error
 		if slug, err = s.newSlug(ctx, title); err != nil {
 			return tree.Result{}, err
 		}
+		branch = cmp.Or(a.Branch, branchName(ctx, repo, kind, slug))
 	}
-	repo := n.Fields["path"].(string)
 	base := cmp.Or(a.Base, n.Fields["defaultBranch"].(string))
 	start := base
 	if gitx.RefExists(ctx, repo, "origin/"+base) {
 		start = "origin/" + base
 	}
-	res, err := s.create(ctx, newTask{project: n.Title, slug: slug, title: title, branch: cmp.Or(a.Branch, slug), base: base, start: start, by: by})
-	if err == nil && s.o.Title != nil && strings.TrimSpace(a.Title) == "" && strings.TrimSpace(a.Prompt) != "" {
-		go s.retitle(Task{Slug: slug, Project: n.Title, Title: title}, a.Prompt)
-	}
-	return res, err
+	return s.create(ctx, newTask{project: n.Title, slug: slug, title: title, branch: branch, base: base, start: start, by: by})
 }
 
-// retitle replaces the stand-in title of t with one generated from prompt, unless the task was renamed meanwhile.
-func (s *Service) retitle(t Task, prompt string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+// name returns the kind of work prompt describes and a title for it, both empty when they cannot be generated.
+func (s *Service) name(ctx context.Context, prompt string) (kind, title string) {
+	if s.o.Name == nil {
+		return "", ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	title, err := s.o.Title(ctx, prompt)
-	title = truncate(strings.Trim(firstLine(title), " \t\"'`"), 80)
-	if err == nil && title == "" {
-		err = errors.New("empty title")
-	}
+	kind, title, err := s.o.Name(ctx, prompt)
 	if err != nil {
-		slog.Warn("task title", "task", t.Addr(), "err", err)
-		return
+		slog.Warn("name task", "err", err)
+		return "", ""
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE tasks SET title = ? WHERE slug = ? AND title = ?`, title, t.Slug, t.Title)
-	if err != nil {
-		slog.Warn("task title", "task", t.Addr(), "err", err)
-		return
+	return kind, truncate(title, 80)
+}
+
+// branchName returns kind/slug, or slug alone without a kind or when a branch named kind leaves no room for kind/ in repo.
+func branchName(ctx context.Context, repo, kind, slug string) string {
+	if kind == "" || gitx.RefExists(ctx, repo, "refs/heads/"+kind) || gitx.RefExists(ctx, repo, "refs/remotes/origin/"+kind) {
+		return slug
 	}
-	if n, _ := res.RowsAffected(); n == 1 {
-		s.tree.Changed(t.Addr(), t.parent())
-	}
+	return kind + "/" + slug
 }
 
 func firstLine(s string) string {
@@ -478,7 +483,7 @@ func (s *Service) createSubtask(ctx context.Context, n tree.Node, args json.RawM
 	if err != nil {
 		return tree.Result{}, err
 	}
-	slug := parent.Slug + "--" + slugify(a.Name)
+	name := slugify(a.Name)
 	base := parent.Branch
 	if a.Base != "" {
 		base = a.Base
@@ -486,8 +491,8 @@ func (s *Service) createSubtask(ctx context.Context, n tree.Node, args json.RawM
 			base = sibling.Branch
 		}
 	}
-	return s.create(ctx, newTask{project: parent.Project, parentID: parent.ID, slug: slug, title: a.Name,
-		branch: strings.ReplaceAll(slug, "--", "-"), base: base, start: base, by: by})
+	return s.create(ctx, newTask{project: parent.Project, parentID: parent.ID, slug: parent.Slug + "--" + name, title: a.Name,
+		branch: parent.Branch + "-" + name, base: base, start: base, by: by})
 }
 
 // create inserts the task and checks out its worktree, finishing or undoing both even when the caller goes away.
@@ -527,12 +532,15 @@ func (s *Service) create(ctx context.Context, nt newTask) (tree.Result, error) {
 	}, nil
 }
 
-// newSlug returns a short unique slug for a task titled title: its first words and four random characters.
+// newSlug returns a short unique slug for a task titled title: its words, at most 40 bytes, and four random characters.
 func (s *Service) newSlug(ctx context.Context, title string) (string, error) {
-	words := strings.SplitN(slugify(title), "-", 4)
-	prefix := strings.Join(words[:min(len(words), 3)], "-")
-	if len(prefix) > 24 {
-		prefix = strings.TrimRight(prefix[:24], "-")
+	prefix := slugify(title)
+	if len(prefix) > 40 {
+		end := strings.LastIndexByte(prefix[:41], '-')
+		if end < 0 {
+			end = 40
+		}
+		prefix = prefix[:end]
 	}
 	for range 8 {
 		slug := prefix + "-" + strings.ToLower(rand.Text()[:4])

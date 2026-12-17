@@ -27,13 +27,13 @@ Press ⌘N, or click **New task** in the sidebar. A draft opens. Nothing is crea
 4. Leave **Autopilot** off, so layer8 waits for you between the steps.
 5. Press ⏎.
 
-**You should see** a new task in the sidebar and a session at work in the center. The task starts with the first line of your message as its title, then gets a shorter one. Behind it:
+**You should see** a new task in the sidebar and a session at work in the center. Claude (Haiku) writes its title and picks its branch name from the purpose of your message, which takes a second or two. Behind it:
 
 | Created | Example |
 |---|---|
-| a branch, from the project's default branch | `invoice-totals-are-k3vq` |
-| a worktree | `~/.layer8/worktrees/billing-api/invoice-totals-are-k3vq/` |
-| an artifacts folder | `~/.layer8/tasks/invoice-totals-are-k3vq/` |
+| a branch, from the project's default branch | `fix/round-invoice-totals-half-even-k3vq` |
+| a worktree | `~/.layer8/worktrees/billing-api/round-invoice-totals-half-even-k3vq/` |
+| an artifacts folder | `~/.layer8/tasks/round-invoice-totals-half-even-k3vq/` |
 
 To choose the branch name yourself, set **Options → Slug** before you send.
 

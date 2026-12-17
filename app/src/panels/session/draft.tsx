@@ -148,7 +148,7 @@ export function DraftTask({ project }: { project: Addr }) {
               <Field label="Title" hint="Leave empty to name it from your message." placeholder="From your first message" value={title} onChange={(e) => setTitle(e.target.value)} />
               <Field
                 label="Slug"
-                hint="Names the branch and worktree. Leave empty for a generated short id."
+                hint="Names the branch and worktree. Leave empty to generate them, such as fix/invoice-rounding-k3vq."
                 placeholder="Generated"
                 className="h-7 font-mono text-[12px]"
                 value={slug}

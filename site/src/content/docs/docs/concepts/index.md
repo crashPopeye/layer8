@@ -62,8 +62,8 @@ A task is one piece of work. Creating it makes:
 
 | What | Default |
 |---|---|
-| A slug, used in the address and folder names | Up to three title words and four random characters, such as `fix-invoice-rounding-x7q2` |
-| A branch | The slug |
+| A slug, used in the address and folder names | The title's words and four random characters, such as `invoice-rounding-x7q2` |
+| A branch | The kind of work and the slug, such as `fix/invoice-rounding-x7q2`, when created from a message; otherwise the slug |
 | A worktree | `~/.layer8/worktrees/<project>/<slug>/` |
 | An artifacts folder | `~/.layer8/tasks/<slug>/` |
 
