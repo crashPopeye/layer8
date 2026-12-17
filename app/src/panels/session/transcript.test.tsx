@@ -24,6 +24,32 @@ it("offers to send a queued message now", () => {
   expect(screen.queryByRole("button", { name: "Send now" })).toBeNull();
 });
 
+it("shows a sent paste as its label and opens it on click", () => {
+  const pasted = Array.from({ length: 12 }, (_, i) => `row ${i + 1}`).join("\n");
+  const text = `look at this:\n${pasted}\nthanks`;
+  const item = { kind: "user" as const, key: "e5", text, pastes: [{ start: 14, end: 14 + pasted.length }] };
+  render(<ItemView item={item} answer={vi.fn()} pending={new Set()} />);
+  const toggle = screen.getByRole("button", { name: "[Pasted text #1 +12 lines]" });
+  expect(screen.queryByText(/row 12/)).toBeNull();
+  expect(screen.getByText(/look at this:/)).toBeTruthy();
+
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(screen.getByText(/row 12/).textContent).toBe(pasted);
+
+  fireEvent.click(toggle);
+  expect(screen.queryByText(/row 12/)).toBeNull();
+});
+
+it("shows a message without pastes as plain text", () => {
+  const item = { kind: "user" as const, key: "e6", text: "just\nthis" };
+  const { container } = render(<ItemView item={item} answer={vi.fn()} pending={new Set()} />);
+  const p = container.querySelector("p")!;
+  expect(p.textContent).toBe("just\nthis");
+  expect(p.className).toBe("whitespace-pre-wrap select-text");
+  expect(screen.queryByRole("button")).toBeNull();
+});
+
 it("asks the agent's questions and hands back the answers", () => {
   const answer = vi.fn();
   const input = {

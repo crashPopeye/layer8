@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { Code } from "@/viewers/code";
 import { editDiff, toolLabel, toolSummary, type ApprovalItem, type Item, type ToolItem, type WorkItem } from "./model";
+import { label, segments, type Paste } from "./paste";
 
 const MarkdownView = lazy(() => import("@/viewers/markdown").then((m) => ({ default: m.MarkdownView })));
 
@@ -183,6 +184,36 @@ function Approval({ item, answer, live }: { item: ApprovalItem; answer: Answer; 
   );
 }
 
+/** One sent paste: its label, which opens the pasted text under it. */
+function Pasted({ n, text }: { n: number; text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-expanded={open}
+        title={open ? "Hide the pasted text" : "Show the pasted text"}
+        className="rounded border px-1 font-mono text-[12px] text-muted-foreground hover:text-foreground"
+        onClick={() => setOpen(!open)}
+      >
+        {label(n, text)}
+      </button>
+      {open && <span className="my-1 block max-h-72 overflow-auto rounded-md border px-2 py-1 whitespace-pre-wrap select-text">{text}</span>}
+    </>
+  );
+}
+
+/** A user message's text, with each paste shown as its label. */
+function UserText({ text, pastes }: { text: string; pastes?: Paste[] }) {
+  const parts = segments(text, pastes);
+  if (!parts.some((p) => "n" in p)) return <p className="whitespace-pre-wrap select-text">{text}</p>;
+  return (
+    <div className="whitespace-pre-wrap select-text">
+      {parts.map((p, i) => ("n" in p ? <Pasted key={i} n={p.n} text={p.text} /> : <span key={i}>{p.text}</span>))}
+    </div>
+  );
+}
+
 function Result({ data }: { data: Record<string, any> }) {
   const u = data.usage ?? {};
   const parts = [
@@ -232,7 +263,7 @@ export const ItemView = memo(function ItemView({
               from {item.by}
             </button>
           )}
-          <p className="whitespace-pre-wrap select-text">{item.text}</p>
+          <UserText text={item.text} pastes={item.pastes} />
           {about && <p className="mt-1 text-[12px] text-muted-foreground">{about}</p>}
           {(item.files?.length || item.images?.length || queued) && (
             <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">

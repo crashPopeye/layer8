@@ -1,4 +1,5 @@
 import type { SessionEvent } from "@/lib/types";
+import type { Paste } from "./paste";
 
 export type { SessionEvent };
 
@@ -8,7 +9,7 @@ export interface Image {
 }
 
 export type Item =
-  | { kind: "user"; key: string; id?: string; delivered?: boolean; text: string; files?: string[]; images?: Image[]; by?: string }
+  | { kind: "user"; key: string; id?: string; delivered?: boolean; text: string; files?: string[]; images?: Image[]; pastes?: Paste[]; by?: string }
   | { kind: "text" | "thinking"; key: string; text: string; streaming?: boolean }
   | ToolItem
   | ApprovalItem
@@ -134,7 +135,7 @@ export function reduceAll(events: SessionEvent[], t: Transcript = empty): Transc
         else patchLast(list([]), (it) => it.kind === "approval" && it.id === data.approval, { decision: data.decision, always: data.always });
         break;
       case "user":
-        list([]).push(fresh({ kind: "user", key, id: data.id, text: data.text ?? "", files: data.files, images: data.images, by: data.by }));
+        list([]).push(fresh({ kind: "user", key, id: data.id, text: data.text ?? "", files: data.files, images: data.images, pastes: data.pastes, by: data.by }));
         break;
       case "system":
         if (!Array.isArray(data.commands)) break;
