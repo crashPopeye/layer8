@@ -93,7 +93,7 @@ Outside a text field, vim-style keys move around the window. They act on the pan
 
 The panes go in screen order: from left to right, and from top to bottom in a split column. `h` and `l` stop at the first and the last pane. ⏎ on a row that is already open moves to the message box, as before. In the conversation, `gg` goes to the first message shown: click **Show … earlier** for older ones.
 
-The keys do nothing while a field, a dialog or a menu has the focus, in the terminal, or in an HTML artifact. Click outside to use them again. Turn them off in **Settings › Keyboard shortcuts › Vim-style keys**, or with `layer8 do ui:settings set-vim-keys on=false`.
+The keys do nothing while a field, a dialog or a menu has the focus, in the terminal, or in an HTML artifact. Click outside to use them again. Turn them off in **Settings › Keyboard shortcuts › Vim-style keys**, or with `layer8 do ui:settings set-vim-keys on:=false`.
 
 ## Built-in panels
 
@@ -252,7 +252,7 @@ When a workflow has the same name as the project, new tasks there start with it 
 
 ### Keyboard shortcuts
 
-Every command in [Keys](#keys). Click a key and press the new one, which must include ⌘, ⌃ or ⌥. Two commands on the same key are flagged, and **reset** restores the built-in key. **Vim-style keys** turns the [vim-style keys](#move-with-the-keyboard) on or off.
+Every command in [Keys](#keys). Click a key and press the new one, which must include ⌘, ⌃ or ⌥. Two commands on the same key are flagged, and **reset** restores the built-in key. **Vim-style keys** turns the [vim-style keys](#move-with-the-keyboard) on or off, and **Vim mode in the message box** turns on [vim editing](sessions.md#vim-mode) in the composer.
 
 ### Task shortcuts
 

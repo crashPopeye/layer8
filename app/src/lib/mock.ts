@@ -43,6 +43,11 @@ const actions: Record<string, Action> = {
     help: "Turn the vim-style keys (j, k, h, l, gg, G, ⏎ outside text fields) on or off",
     args: { type: "object", required: ["on"], properties: { on: { type: "boolean" } } },
   },
+  "set-vim-editor": {
+    name: "set-vim-editor",
+    help: "Turn vim mode in the message box on or off",
+    args: { type: "object", required: ["on"], properties: { on: { type: "boolean" } } },
+  },
   reopen: { name: "reopen", help: "Make the task active again, restoring its worktree" },
   archive: {
     name: "archive",
@@ -216,6 +221,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
   const runs = new Map<string, Run>();
   let stages = defaultStages;
   let vimKeys = ui.vimKeys ?? true;
+  let vimEditor = ui.vimEditor ?? false;
 
   function subProgress(sub: Summary, done: boolean) {
     const session = sessions.children(sub.addr).at(-1)?.addr.slice("session:".length) ?? "";
@@ -273,7 +279,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
     }
     if (kind === "workflow" && workflows[path]) return { addr, kind, title: path, fields: { steps: workflows[path] }, children: [], actions: [] };
     if (addr === "ui:settings")
-      return { addr, kind: "ui", title: "settings", fields: { ...ui, vimKeys, stages }, children: [], actions: [actions["set-stages"], actions["set-vim-keys"]] };
+      return { addr, kind: "ui", title: "settings", fields: { ...ui, vimKeys, vimEditor, stages }, children: [], actions: [actions["set-stages"], actions["set-vim-keys"], actions["set-vim-editor"]] };
     if (addr === "usage") return { addr, kind: "usage", title: "usage", fields: mockUsage(), children: [], actions: [] };
     const session = kind === "session" ? sessions.get(addr) : undefined;
     if (session) return session;
@@ -435,6 +441,10 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
         if (typeof args.on !== "boolean") return { ok: false, addr: n.addr, message: "set-vim-keys: args.on is required" };
         vimKeys = args.on;
         return ok(vimKeys ? "vim keys turned on" : "vim keys turned off");
+      case "set-vim-editor":
+        if (typeof args.on !== "boolean") return { ok: false, addr: n.addr, message: "set-vim-editor: args.on is required" };
+        vimEditor = args.on;
+        return ok(vimEditor ? "vim mode in the message box turned on" : "vim mode in the message box turned off");
       case "refresh-pr":
         return mockPRs[t!.slug] ? ok(`refreshed PR #${mockPRs[t!.slug].number}`) : ok(`no pull request from ${t!.branch}`);
       case "open":

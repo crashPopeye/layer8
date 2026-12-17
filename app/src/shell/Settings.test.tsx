@@ -34,3 +34,19 @@ it("turns the vim-style keys off", async () => {
   expect(doOps).toHaveBeenCalledWith([{ target: "ui:settings", action: "set-vim-keys", args: { on: false } }]);
   await waitFor(() => expect(box.checked).toBe(false));
 });
+
+it("turns vim mode in the message box on", async () => {
+  const client = mockClient();
+  const doOps = vi.spyOn(client, "doOps");
+  render(
+    <ClientProvider client={client}>
+      <SettingsDialog />
+    </ClientProvider>,
+  );
+  act(() => setSettingsOpen(true, "Keyboard shortcuts"));
+  const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Vim mode in the message box" });
+  expect(box.checked).toBe(false);
+  fireEvent.click(box);
+  expect(doOps).toHaveBeenCalledWith([{ target: "ui:settings", action: "set-vim-editor", args: { on: true } }]);
+  await waitFor(() => expect(box.checked).toBe(true));
+});

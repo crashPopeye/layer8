@@ -114,6 +114,21 @@ function VimKeys() {
   );
 }
 
+/** Vim mode in the message box: on or off, and how to leave it. */
+function VimEditor() {
+  const run = useRun();
+  const on = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.vimEditor ?? false;
+  return (
+    <div className="mb-2 grid gap-1">
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={on} onChange={(e) => run("set-vim-editor", { on: e.target.checked })} />
+        Vim mode in the message box
+      </label>
+      <p className="text-muted-foreground">Esc goes to normal mode; Esc again leaves the box.</p>
+    </div>
+  );
+}
+
 /** Every window shortcut with its key: click a key to record a new one, reset to go back to the built-in one. */
 function Shortcuts() {
   const run = useRun();
@@ -137,6 +152,7 @@ function Shortcuts() {
   return (
     <div className="grid content-start gap-1 text-[12px]">
       <VimKeys />
+      <VimEditor />
       {shortcuts.map((s) => {
         const clash = shortcuts.find((o) => o.id !== s.id && keys[o.id] === keys[s.id]);
         return (

@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { arm } from "@/lib/armed";
 import { mockClient } from "@/lib/mock";
+import { nodeStore } from "@/lib/node-store";
 import { ClientProvider } from "@/lib/react";
 import { Composer, subtaskName } from "./composer";
 
@@ -339,4 +340,130 @@ it("passes the pastes to the armed workflow", async () => {
       { target: "task:uploads", action: "run-workflow", args: { workflow: "quick-fix", autopilot: false, prompt: lines(11), pastes: [{ start: 0, end: lines(11).length }] } },
     ]),
   );
+});
+
+describe("vim mode", () => {
+  async function vim() {
+    Element.prototype.scrollIntoView ??= () => {};
+    const client = mockClient(
+      [
+        { target: "app", action: "add-project", args: { path: "/src/api" } },
+        { target: "project:api", action: "create-task", args: { title: "Uploads", slug: "uploads" } },
+        { target: "task:uploads", action: "start-session", args: { prompt: "Add rate limiting" } },
+      ],
+      { vimEditor: true },
+    );
+    const session = (await client.getNode("task:uploads", 1)).children.find((c) => c.kind === "session")!.addr;
+    const doOps = vi.spyOn(client, "doOps");
+    render(
+      <ClientProvider client={client}>
+        <Composer task="task:uploads" session={session} sessions={[]} />
+      </ClientProvider>,
+    );
+    await waitFor(() => expect(nodeStore(client).get("ui:settings", 0).node).toBeTruthy());
+    await screen.findByTitle("Interrupt (Esc Esc)");
+    const box = screen.getByLabelText("Message") as HTMLTextAreaElement;
+    box.focus();
+    const type = (value: string) => {
+      fireEvent.change(box, { target: { value, selectionStart: value.length } });
+      box.setSelectionRange(value.length, value.length);
+    };
+    const interrupts = () => doOps.mock.calls.filter(([ops]) => ops.some((op) => op.action === "interrupt"));
+    return { box, session, doOps, type, interrupts };
+  }
+
+  it("starts in insert mode, and Esc then x deletes a character", async () => {
+    const { box, type } = await vim();
+    type("abc");
+    expect(screen.queryByText("NORMAL")).toBeNull();
+    fireEvent.keyDown(box, { key: "Escape" });
+
+    expect(document.activeElement).toBe(box);
+    expect(screen.getByText("NORMAL")).toBeTruthy();
+    expect([box.selectionStart, box.selectionEnd]).toEqual([2, 3]);
+    expect(fireEvent.keyDown(box, { key: "x" })).toBe(false);
+    await waitFor(() => expect(box.value).toBe("ab"));
+    expect([box.selectionStart, box.selectionEnd]).toEqual([1, 2]);
+  });
+
+  it("selects with v and shows the mode", async () => {
+    const { box, type } = await vim();
+    type("foo bar");
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.keyDown(box, { key: "0" });
+    fireEvent.keyDown(box, { key: "v" });
+    fireEvent.keyDown(box, { key: "e" });
+    expect(screen.getByText("VISUAL")).toBeTruthy();
+    expect([box.selectionStart, box.selectionEnd]).toEqual([0, 3]);
+    fireEvent.keyDown(box, { key: "d" });
+    await waitFor(() => expect(box.value).toBe(" bar"));
+    expect(screen.getByText("NORMAL")).toBeTruthy();
+  });
+
+  it("leaves on Esc in normal mode, and a third Esc interrupts", async () => {
+    const { box, session, type, interrupts } = await vim();
+    type("abc");
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(document.activeElement).not.toBe(box);
+    expect(interrupts()).toEqual([]);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    await waitFor(() => expect(interrupts()).toEqual([[[{ target: session, action: "interrupt", args: undefined }]]]));
+  });
+
+  it("starts in insert mode again when the box takes the focus back", async () => {
+    const { box, type } = await vim();
+    type("abc");
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByText("NORMAL")).toBeNull();
+    box.focus();
+    expect(fireEvent.keyDown(box, { key: "x" })).toBe(true);
+    expect(box.selectionStart).toBe(box.selectionEnd);
+  });
+
+  it("sends on ⏎ in normal mode", async () => {
+    const { box, session, doOps, type } = await vim();
+    type("Use a token bucket");
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.keyDown(box, { key: "Enter" });
+
+    await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: session, action: "say", args: { text: "Use a token bucket" } }]));
+  });
+
+  it("lets ⌘⏎ send now in normal mode", async () => {
+    const { box, session, doOps, type } = await vim();
+    type("Use a token bucket");
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.keyDown(box, { key: "Enter", metaKey: true });
+
+    await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: session, action: "say", args: { text: "Use a token bucket", now: true } }]));
+  });
+
+  it("shows the / and @ lists only in insert mode", async () => {
+    const { box, type } = await vim();
+    type("/");
+    await screen.findByRole("listbox");
+    fireEvent.keyDown(box, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    expect(screen.queryByText("NORMAL")).toBeNull();
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.getByText("NORMAL")).toBeTruthy();
+
+    fireEvent.change(box, { target: { value: "x @", selectionStart: 3 } });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.keyDown(box, { key: "A" });
+    expect(await screen.findByRole("listbox")).toBeTruthy();
+  });
+
+  it("pastes before the block in normal mode", async () => {
+    const { box, type } = await vim();
+    type("ac");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(fireEvent.paste(box, clip("b"))).toBe(false);
+    await waitFor(() => expect(box.value).toBe("abc"));
+    expect(screen.getByText("NORMAL")).toBeTruthy();
+    expect([box.selectionStart, box.selectionEnd]).toEqual([1, 2]);
+  });
 });

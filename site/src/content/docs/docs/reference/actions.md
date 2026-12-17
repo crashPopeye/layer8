@@ -360,6 +360,8 @@ Panel ids are listed in [The window](../guides/panels.md#built-in-panels). Two m
 | `shortcuts` | the shortcut rules |
 | `stages` | your task statuses, in order |
 | `sound` | `{on, name}` |
+| `vimKeys` | whether the vim-style keys work outside text fields |
+| `vimEditor` | whether the message box has vim mode |
 
 | Action | Arguments | Does |
 |---|---|---|
@@ -369,6 +371,8 @@ Panel ids are listed in [The window](../guides/panels.md#built-in-panels). Two m
 | `set-shortcuts` | `shortcuts` array of `{label, on, when?, url?, panel?}` | replaces the rules; leave it out to restore the default |
 | `set-stages` | `stages` array of names | replaces the list; leave it out to restore the default |
 | `set-sound` | `on` boolean; `name` `chime`, `ding`, `pop` or `bell` | changes the end-of-turn sound |
+| `set-vim-keys` | **`on`** boolean | turns the vim-style keys outside text fields on or off |
+| `set-vim-editor` | **`on`** boolean | turns vim mode in the message box on or off |
 
 ### ui:marketplace
 

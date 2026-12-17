@@ -50,6 +50,8 @@ Change these in the window or with `layer8 do`, rather than in the file. They ap
 | `settings.shortcuts` | one rule: the task's link | `layer8 do ui:settings set-shortcuts 'shortcuts:=[…]'` |
 | `settings.stages` | `["Todo", "In progress", "In review", "Done"]` | `layer8 do ui:settings set-stages 'stages:=["Backlog","Building","Shipped"]'` |
 | `settings.sound` | `{"on": true, "name": "chime"}` | `layer8 do ui:settings set-sound name=bell` |
+| `settings.vimKeys` | `true` | `layer8 do ui:settings set-vim-keys on:=false` |
+| `settings.vimEditor` | `false` | `layer8 do ui:settings set-vim-editor on:=true` |
 | `settings.sources` | `[]` | `layer8 do ui:marketplace add-source source=owner/repo` |
 | `settings.installed` | `{}` | `layer8 do ui:marketplace install source=owner/repo id=<plugin id>` |
 

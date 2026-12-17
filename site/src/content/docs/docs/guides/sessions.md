@@ -46,7 +46,7 @@ When the message starts a workflow, these settings are not used. Each step takes
 | ⏎ | send |
 | ⇧⏎ | start a new line |
 | ⌘⏎ | send now, into the turn that is running |
-| Esc | leave the message box |
+| Esc | leave the message box (in [vim mode](#vim-mode), go to normal mode first) |
 | Esc Esc | interrupt the agent |
 
 ⏎ anywhere outside a field or a button puts the cursor back in the message box. Paste or pick images, or drop files on the window to attach their paths.
@@ -56,6 +56,30 @@ Outside the message box, `j` and `k` scroll the conversation, and `gg` and `G` g
 In a new task's draft, `@` can't complete files yet: the task has no worktree until you send.
 
 The menu on the right of the composer picks who receives the message: one of the task's sessions, or a **New session**.
+
+### Vim mode
+
+The message box can edit like vim. Turn it on in **Settings › Keyboard shortcuts › Vim mode in the message box**, or with `layer8 do ui:settings set-vim-editor on:=true`. It is off by default.
+
+The box starts in insert mode each time it takes the focus, so you type as usual. Esc goes to normal mode: the character under the cursor shows as a block, and the composer shows **NORMAL**.
+
+| Mode | Keys |
+|---|---|
+| normal: moves | `h` `l` `j` `k` (and the arrow keys), `w` `b` `e`, `0` `^` `$`, `gg` `G` |
+| normal: to insert | `i` `a` `I` `A` `o` `O` |
+| normal: edits | `x`, `D`, `C`, `p` `P`, `u` (undo), ⌃r (redo) |
+| normal: operators | `d`, `c`, `y`, followed by a move (`dw`, `c$`, `yb`, `dj`, `dG`…), or doubled for the whole line (`dd` `cc` `yy`) |
+| normal: counts | a number before a move, an edit or an operator, or between an operator and its move: `3w`, `2dd`, `d3w`, `3x`, `2p` |
+| normal: visual | `v` (characters), `V` (lines) |
+| visual, visual line | the moves above extend the selection; `d` or `x` deletes, `c` changes, `y` copies; `v`, `V` switch or leave; Esc leaves |
+| insert | every key types, as before; Esc goes to normal mode |
+
+- Esc in normal mode leaves the box. So from insert mode, Esc Esc Esc interrupts the agent.
+- ⏎ sends in insert and normal mode. ⌘⏎ sends now in every mode.
+- Keys with ⌘, ⌃ or ⌥ keep their meaning in every mode, so ⌘K, ⌘C and ⌘V work as before. In normal mode, ⌘V pastes before the cursor.
+- `y`, `d`, `c` and `x` keep the text in the box's own register for `p` and `P`. They do not touch the clipboard.
+- `j`, `k`, `0`, `$` and `dd` work on the lines of the text, not on lines that only wrap on screen.
+- The `/` and `@` lists only open in insert mode.
 
 ### Queue, or send now
 

@@ -18,6 +18,7 @@ import { useClient, useNode } from "@/lib/react";
 import { whenInSight } from "@/lib/sight";
 import type { Addr, Client, Result, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { initial, normalCaret, press, refocus, selection, type Buffer, type EditorState, type Mode } from "@/lib/vim-edit";
 import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
 import { apply, rank, trigger, type MenuItem } from "./menu";
@@ -35,6 +36,9 @@ interface Capabilities {
 
 /** How long after the first Esc a second one interrupts, in milliseconds. */
 const escWindow = 600;
+
+/** The label the composer shows for each vim mode but insert. */
+const modeLabel: Record<Mode, string> = { insert: "", normal: "NORMAL", visual: "VISUAL", "visual-line": "VISUAL LINE" };
 
 const capsCache = new Map<string, Promise<Capabilities>>();
 
@@ -81,7 +85,7 @@ export function subtaskName(prompt: string): string {
   return words.slice(0, 4).join("-") || "session";
 }
 
-/** Writes to a session of the task or starts a new one: ⏎ sends, ⌘⏎ sends now into a running turn, ⇧⏎ breaks the line, `/` and `@` complete, Esc leaves the input and Esc twice interrupts. With create, task is a project and the first message creates the task the session starts in. */
+/** Writes to a session of the task or starts a new one: ⏎ sends, ⌘⏎ sends now into a running turn, ⇧⏎ breaks the line, `/` and `@` complete, Esc leaves the input and Esc twice interrupts. With ui:settings.vimEditor on, the box has vim modes: Esc goes from insert to normal mode, and Esc in normal mode leaves it. With create, task is a project and the first message creates the task the session starts in. */
 export function Composer({
   task,
   session,
@@ -108,7 +112,16 @@ export function Composer({
   const [files, setFiles] = useState<string[]>([]);
   const [held, setHeld] = useState<Held[]>([]);
   const pasteNo = useRef(0);
-  const defaults = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.defaults;
+  const ui = useNode("ui:settings", 0).node?.fields as UiSettings | undefined;
+  const defaults = ui?.defaults;
+  const vimOn = !!ui?.vimEditor;
+  // The vim engine's state, and the buffer it last showed, so a key in visual mode knows which end is the caret.
+  const vim = useRef<EditorState>(initial());
+  const shown = useRef<Buffer | null>(null);
+  const [mode, setMode] = useState<Mode>("insert");
+  const vimMode: Mode = vimOn ? mode : "insert";
+  /** The engine's mode now, which React state only shows after the next render. */
+  const engineMode = (): Mode => (vimOn ? vim.current.mode : "insert");
   const [edits, setEdits] = useState<Partial<Settings>>({});
   const { harness = "claude", model = "", effort = "", permissionMode = "" } = defaults ?? {};
   const draft: Settings = { harness, model, effort, permissionMode, ...edits };
@@ -126,7 +139,8 @@ export function Composer({
   }, []);
   const picker = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const nextCaret = useRef<number | null>(null);
+  /** The caret, or the selection, to set once the next text renders. */
+  const nextCaret = useRef<number | [number, number] | null>(null);
   const lastEsc = useRef(0);
   const created = useRef<Result | null>(null);
 
@@ -144,7 +158,7 @@ export function Composer({
   }, [client, task, settings.harness]);
 
   const t = trigger(text, caret);
-  const open = t && t.start !== dismissed ? t : null;
+  const open = vimMode === "insert" && t && t.start !== dismissed ? t : null;
   useEffect(() => {
     if (open?.char !== "@" || worktree) return;
     if (create) return setWorktree([]);
@@ -170,7 +184,8 @@ export function Composer({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
     if (nextCaret.current !== null) {
-      el.setSelectionRange(nextCaret.current, nextCaret.current);
+      const at = nextCaret.current;
+      el.setSelectionRange(...(typeof at === "number" ? ([at, at] as const) : at));
       nextCaret.current = null;
     }
   }, [text]);
@@ -247,6 +262,9 @@ export function Composer({
     setBusy(false);
     if (!ok) return;
     edit("", 0);
+    const v = vim.current;
+    vim.current = { ...v, undo: [], redo: [], insertStart: v.mode === "insert" ? { text: "", caret: 0 } : undefined };
+    shown.current = null;
     setImages([]);
     setFiles([]);
     setHeld([]);
@@ -278,7 +296,56 @@ export function Composer({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  /** Runs a key through the vim engine; says whether it took it. */
+  function vimKey(e: KeyboardEvent<HTMLTextAreaElement>): boolean {
+    const el = e.currentTarget;
+    const state = vim.current;
+    // An open `/` or `@` list takes its keys first, and Esc closes it before it goes to normal mode.
+    if (state.mode === "insert" && open) return false;
+    let buffer: Buffer = { text, caret: el.selectionStart };
+    const last = shown.current;
+    if (state.mode !== "insert" && last && last.text === text) {
+      const [s, end] = selection(last, state.mode);
+      buffer = el.selectionStart === s && el.selectionEnd === end ? last : { ...buffer, anchor: last.anchor };
+    }
+    const r = press(e.nativeEvent, buffer, state);
+    if (!r.handled) return false;
+    e.preventDefault();
+    vim.current = r.state;
+    setMode(r.state.mode);
+    if (r.leave) {
+      el.blur();
+      lastEsc.current = Date.now();
+      return true;
+    }
+    if (r.send) {
+      send();
+      return true;
+    }
+    shown.current = r.buffer;
+    const range = selection(r.buffer, r.state.mode);
+    if (r.buffer.text !== text) {
+      nextCaret.current = range;
+      edit(r.buffer.text, r.buffer.caret);
+    } else {
+      el.setSelectionRange(...range);
+      setCaret(r.buffer.caret);
+    }
+    return true;
+  }
+
+  /** The box starts in insert mode each time it takes the focus, with the block of normal mode gone. */
+  function onFocus() {
+    const el = box.current;
+    if (!vimOn || !el) return;
+    if (vim.current.mode !== "insert") el.setSelectionRange(el.selectionStart, el.selectionStart);
+    vim.current = refocus(vim.current, { text, caret: el.selectionStart });
+    shown.current = null;
+    setMode("insert");
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (vimOn && vimKey(e)) return;
     if (open && items.length) {
       const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (move) {
@@ -328,19 +395,43 @@ export function Composer({
       return addImages(e.clipboardData.files);
     }
     const pasted = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
-    if (!collapses(pasted)) return;
+    const collapse = collapses(pasted);
+    const m = engineMode();
+    // Outside insert mode the paste is ours: in normal mode it goes before the block instead of replacing it.
+    if (!collapse && m === "insert") return;
     e.preventDefault();
-    const n = ++pasteNo.current;
-    const h = { n, label: label(n, pasted), text: pasted };
-    const next = replace(text, held, e.currentTarget.selectionStart, e.currentTarget.selectionEnd, h.label);
-    setHeld([...held, h]);
-    nextCaret.current = next.caret;
+    const { selectionStart: start, selectionEnd: end } = e.currentTarget;
+    let insert = pasted;
+    if (collapse) {
+      const n = ++pasteNo.current;
+      const h = { n, label: label(n, pasted), text: pasted };
+      setHeld([...held, h]);
+      insert = h.label;
+    }
+    const next = replace(text, held, start, m === "normal" ? start : end, insert);
+    if (m === "insert") nextCaret.current = next.caret;
+    else {
+      vim.current = { ...vim.current, mode: "normal", pending: "", undo: [...vim.current.undo, { text, caret: start }], redo: [] };
+      shown.current = { text: next.text, caret: normalCaret(next.text, next.caret - 1) };
+      nextCaret.current = selection(shown.current, "normal");
+      setMode("normal");
+    }
     edit(next.text, next.caret);
   }
 
   /** Keeps the caret and the selection edges out of labels. */
   function onSelect(e: SyntheticEvent<HTMLTextAreaElement>) {
     const el = e.currentTarget;
+    const m = engineMode();
+    if (m !== "insert") {
+      // A click in normal mode leaves a bare caret: show the block under it.
+      if (m === "normal" && el.selectionStart === el.selectionEnd) {
+        shown.current = { text: el.value, caret: normalCaret(el.value, el.selectionStart) };
+        const [s, end] = selection(shown.current, "normal");
+        if (s !== el.selectionStart || end !== el.selectionEnd) el.setSelectionRange(s, end);
+      }
+      return setCaret(el.selectionStart);
+    }
     const start = snap(text, held, el.selectionStart);
     const end = snap(text, held, el.selectionEnd);
     if (start !== el.selectionStart || end !== el.selectionEnd) el.setSelectionRange(start, end, el.selectionDirection);
@@ -440,6 +531,8 @@ export function Composer({
         onChange={(e) => edit(e.target.value, e.target.selectionStart)}
         onSelect={onSelect}
         onKeyDown={onKeyDown}
+        onFocus={onFocus}
+        onBlur={() => setMode("insert")}
         onPaste={onPaste}
         onCopy={(e) => onCopy(e)}
         onCut={(e) => onCopy(e, true)}
@@ -497,6 +590,11 @@ export function Composer({
           <BranchChip task={taskNode} fresh={target ? null : fresh} onFresh={setFresh} onOpen={openIn} />
         )}
         <span className="ml-auto flex items-center gap-1">
+          {vimMode !== "insert" && (
+            <span className="px-1.5 font-mono text-[10px] font-medium tracking-wide text-muted-foreground" aria-live="polite">
+              {modeLabel[vimMode]}
+            </span>
+          )}
           {!create && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
