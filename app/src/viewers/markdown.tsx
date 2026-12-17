@@ -37,6 +37,7 @@ function Mermaid({ text }: { text: string }) {
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
+          suppressErrorRendering: true,
           theme: document.documentElement.dataset.theme === "light" ? "default" : "dark",
         });
         return (await mermaid.render(id, text)).svg;
