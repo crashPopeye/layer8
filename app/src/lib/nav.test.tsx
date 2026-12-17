@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mockClient } from "./mock";
-import { scrollerOf, scrollPane, step, useVimKeys, vimTarget } from "./nav";
+import { items, movePane, moveItem, openItem, order, scrollerOf, scrollPane, step, useVimKeys, vimTarget } from "./nav";
 import { ClientProvider, useNode } from "./react";
 import type { Client } from "./types";
 
@@ -152,5 +152,121 @@ describe("useVimKeys", () => {
     scroller.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(false);
     expect(scroller.scrollTop).toBe(0);
+  });
+});
+
+describe("order", () => {
+  it("goes left to right, then top to bottom", () => {
+    expect(order([{ left: 500, top: 0 }, { left: 0, top: 0 }])).toEqual([1, 0]);
+    // A column split in two: same left, two tops.
+    expect(order([{ left: 500, top: 300 }, { left: 0, top: 0 }, { left: 500, top: 0 }])).toEqual([1, 2, 0]);
+  });
+
+  it("counts lefts 2 px apart as one column", () => {
+    expect(order([{ left: 502, top: 300 }, { left: 500, top: 0 }])).toEqual([1, 0]);
+  });
+});
+
+describe("items", () => {
+  it("skips rows under inert", () => {
+    const $ = html(`<div id="pane"><div inert><div data-nav-item></div></div><div id="a" data-nav-item></div></div>`);
+    expect(items($("#pane"))).toEqual([$("#a")]);
+  });
+});
+
+describe("moveItem", () => {
+  const list = () =>
+    html(`<div id="pane">
+      <div id="a" data-nav-item tabindex="-1"></div>
+      <div id="b" data-nav-item tabindex="-1" aria-selected="true"></div>
+      <div id="c" data-nav-item tabindex="-1"></div>
+    </div>`);
+
+  it("starts at the selected row when no row has the focus", () => {
+    const $ = list();
+    expect(moveItem($("#pane"), "down")).toBe(true);
+    expect(document.activeElement).toBe($("#b"));
+    moveItem($("#pane"), "down");
+    expect(document.activeElement).toBe($("#c"));
+  });
+
+  it("stays at the last row", () => {
+    const $ = list();
+    $("#c").focus();
+    expect(moveItem($("#pane"), "down")).toBe(false);
+    expect(document.activeElement).toBe($("#c"));
+  });
+
+  it("goes to the first and the last row", () => {
+    const $ = list();
+    $("#b").focus();
+    moveItem($("#pane"), "top");
+    expect(document.activeElement).toBe($("#a"));
+    moveItem($("#pane"), "up");
+    expect(document.activeElement).toBe($("#a"));
+    moveItem($("#pane"), "bottom");
+    expect(document.activeElement).toBe($("#c"));
+  });
+});
+
+describe("openItem", () => {
+  const clicks = (el: HTMLElement) => {
+    let n = 0;
+    el.addEventListener("click", () => n++);
+    return () => n;
+  };
+
+  it("clicks a row that is not selected", () => {
+    const $ = html(`<div id="row" data-nav-item tabindex="-1"></div>`);
+    const n = clicks($("#row"));
+    expect(openItem($("#row"))).toBe(true);
+    expect(n()).toBe(1);
+  });
+
+  it("leaves a selected row, and a button that ⏎ already clicks", () => {
+    const $ = html(`<div id="sel" data-nav-item aria-selected="true"></div><button id="btn" data-nav-item></button>
+      <div id="row" data-nav-item><button id="inner"></button></div>`);
+    const counts = [clicks($("#sel")), clicks($("#btn")), clicks($("#row"))];
+    expect(openItem($("#sel"))).toBe(false);
+    expect(openItem($("#btn"))).toBe(false);
+    expect(openItem($("#inner"))).toBe(false);
+    expect(counts.map((n) => n())).toEqual([0, 0, 0]);
+  });
+});
+
+describe("movePane", () => {
+  /** Gives el a box of 200 × 400 px at left. */
+  const at = (el: HTMLElement, left: number) => {
+    el.getBoundingClientRect = () => ({ left, top: 0, width: 200, height: 400, right: left + 200, bottom: 400, x: left, y: 0, toJSON() {} });
+    return el;
+  };
+
+  it("moves the focus to the pane on the right and back, and stops at the first pane", () => {
+    // In document order the right pane comes first: the order is the screen's.
+    const $ = html(`<div id="right" data-nav-pane><div id="s" data-nav-scroll tabindex="-1"></div></div>
+      <div id="left" data-nav-pane>
+        <div id="a" data-nav-item tabindex="-1"></div><div id="b" data-nav-item tabindex="-1"></div>
+      </div>`);
+    at($("#right"), 300);
+    at($("#left"), 0);
+    $("#b").focus();
+    expect(movePane("right")).toBe(true);
+    expect(document.activeElement).toBe($("#s"));
+    expect(movePane("right")).toBe(false);
+    expect(movePane("left")).toBe(true);
+    // Back on the row it left.
+    expect(document.activeElement).toBe($("#b"));
+    expect(movePane("left")).toBe(false);
+    expect(document.activeElement).toBe($("#b"));
+  });
+
+  it("skips a pane with no size, and focuses a pane with nothing in it", () => {
+    const $ = html(`<div id="left" data-nav-pane><div id="a" data-nav-item tabindex="-1"></div></div>
+      <div id="hidden" data-nav-pane></div><div id="right" data-nav-pane></div>`);
+    at($("#left"), 0);
+    at($("#right"), 300);
+    $("#a").focus();
+    expect(movePane("right")).toBe(true);
+    expect(document.activeElement).toBe($("#right"));
   });
 });

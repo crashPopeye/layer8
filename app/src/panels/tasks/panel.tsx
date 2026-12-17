@@ -123,6 +123,8 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
       <ContextMenuTrigger asChild disabled={archiving}>
         <div
           role="treeitem"
+          data-nav-item
+          tabIndex={-1}
           aria-selected={selected}
           aria-disabled={archiving}
           onClick={() => show(item.addr)}
@@ -130,7 +132,7 @@ function TreeRow({ item, depth, open, onToggle }: { item: TreeItem; depth: numbe
           onMouseLeave={() => setHover(false)}
           style={indent(depth)}
           className={cn(
-            "group flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted",
+            "group flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted outline-none focus-visible:ring-1 focus-visible:ring-ring",
             project && "mt-2 text-[11px] text-muted-foreground",
             selected && "bg-muted text-foreground",
             archiving && "pointer-events-none opacity-60",
@@ -202,6 +204,8 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
       <ContextMenuTrigger asChild disabled={archiving}>
         <div
           role="treeitem"
+          data-nav-item
+          tabIndex={-1}
           aria-selected={selected}
           aria-disabled={archiving}
           onClick={() => show(session.addr, task)}
@@ -209,7 +213,7 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
           onMouseLeave={() => setHover(false)}
           style={indent(depth)}
           className={cn(
-            "flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted",
+            "flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted outline-none focus-visible:ring-1 focus-visible:ring-ring",
             selected && "bg-muted text-foreground",
             archiving && "pointer-events-none opacity-60",
           )}
@@ -256,7 +260,7 @@ export function TasksPanel() {
   return (
     <div className="flex h-full flex-col">
       <SidebarMenu />
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto p-2" role="tree">
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto p-2" role="tree" data-nav-pane>
         <div className="flex items-center gap-1 px-1.5 text-[11px] text-muted-foreground">
           <span className="flex-1">Tasks</span>
           <Button variant="ghost" size="icon-xs" title="Archived tasks" onClick={() => openPanel("archived")}>

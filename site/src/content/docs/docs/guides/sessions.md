@@ -51,6 +51,8 @@ When the message starts a workflow, these settings are not used. Each step takes
 
 ⏎ anywhere outside a field or a button puts the cursor back in the message box. Paste or pick images, or drop files on the window to attach their paths.
 
+Outside the message box, `j` and `k` scroll the conversation, and `gg` and `G` go to its top and its bottom. See [Move with the keyboard](panels.md#move-with-the-keyboard).
+
 In a new task's draft, `@` can't complete files yet: the task has no worktree until you send.
 
 The menu on the right of the composer picks who receives the message: one of the task's sessions, or a **New session**.

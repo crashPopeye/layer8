@@ -58,10 +58,13 @@ function FolderList({
     return (
       <div key={p}>
         <button
+          data-nav-item
+          tabIndex={-1}
+          aria-current={picked === p || undefined}
           onClick={e.dir ? toggle : () => onPick(p)}
           style={{ paddingLeft: 6 + depth * 12 }}
           className={cn(
-            "flex w-full items-center gap-1.5 rounded-md py-0.5 pr-2 text-left hover:bg-muted",
+            "flex w-full items-center gap-1.5 rounded-md py-0.5 pr-2 text-left hover:bg-muted outline-none focus-visible:ring-1 focus-visible:ring-ring",
             picked === p && "bg-muted font-semibold",
           )}
         >

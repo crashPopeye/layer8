@@ -176,6 +176,21 @@ describe("Enter outside an input", () => {
     input.remove();
   });
 
+  it("focuses the composer from a selected list row, and leaves an unselected one to the vim keys", async () => {
+    const row = document.body.appendChild(document.createElement("div"));
+    row.dataset.navItem = "";
+    row.tabIndex = -1;
+    row.focus();
+    enter(row);
+    await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(row);
+
+    row.setAttribute("aria-selected", "true");
+    enter(row);
+    await waitFor(() => expect(document.activeElement).toBe(composer()));
+    row.remove();
+  });
+
   it("does nothing while a dialog is open", async () => {
     const dialog = document.body.appendChild(document.createElement("div"));
     dialog.setAttribute("role", "dialog");

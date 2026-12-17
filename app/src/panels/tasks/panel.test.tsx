@@ -5,6 +5,7 @@ import type { Client } from "@/lib/types";
 import { getFocus, setFocus } from "@/lib/focus";
 import { demoSeed, mockClient } from "@/lib/mock";
 import { tracked } from "@/lib/pending";
+import { useVimKeys } from "@/lib/nav";
 import { ClientProvider } from "@/lib/react";
 import { registerBadge } from "./badges";
 import { TasksPanel } from "./panel";
@@ -17,9 +18,15 @@ afterEach(() => {
   act(() => setFocus("app"));
 });
 
+function VimKeys() {
+  useVimKeys();
+  return null;
+}
+
 async function renderPanel(client: Client = mockClient(demoSeed)) {
   render(
     <ClientProvider client={tracked(client)}>
+      <VimKeys />
       <TasksPanel />
     </ClientProvider>,
   );
@@ -31,6 +38,28 @@ it("opens a session from its row in one click", async () => {
   const session = await renderPanel();
   fireEvent.click(await screen.findByText("Implement"));
   expect(getFocus()).toBe(session.addr);
+});
+
+it("moves over the rows with j and opens one with ⏎, once", async () => {
+  await renderPanel();
+  await screen.findByText("Implement");
+  const rows = [...document.querySelectorAll<HTMLElement>("[role=tree] [data-nav-item]")];
+  fireEvent.click(rows[0]);
+  rows[0].focus();
+  const before = getFocus();
+  await waitFor(() => expect(rows[0].getAttribute("aria-selected")).toBe("true"));
+
+  fireEvent.keyDown(rows[0], { key: "j" });
+  expect(document.activeElement).toBe(rows[1]);
+  expect(getFocus()).toBe(before);
+
+  let clicks = 0;
+  rows[1].addEventListener("click", () => clicks++);
+  fireEvent.keyDown(rows[1], { key: "Enter" });
+  await waitFor(() => expect(rows[1].getAttribute("aria-selected")).toBe("true"));
+  expect(getFocus()).not.toBe(before);
+  fireEvent.keyDown(rows[1], { key: "Enter" });
+  expect(clicks).toBe(1);
 });
 
 it("hides a collapsed task's sessions and remembers the choice", async () => {

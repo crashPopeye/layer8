@@ -56,7 +56,9 @@ function FileList({ addr }: { addr: Addr }) {
       {diff?.files.map((f) => (
         <button
           key={f.path}
-          className="flex w-full items-center gap-2 px-2 py-0.5 text-left font-mono text-[11px] hover:bg-muted"
+          data-nav-item
+          tabIndex={-1}
+          className="flex w-full items-center gap-2 px-2 py-0.5 text-left font-mono text-[11px] hover:bg-muted outline-none focus-visible:ring-1 focus-visible:ring-ring"
           onClick={() => openDiff(addr, f.path)}
         >
           <span className={statusTone[f.status]}>{statusLetter[f.status]}</span>

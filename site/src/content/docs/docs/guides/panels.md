@@ -80,6 +80,21 @@ layer8 do ui:layout open-panel panel=pr position=center
 
 Splitting, stacking and popping out have no command of their own. Arrange the window once, save it as a [layout](#layouts), and switch to it from anywhere.
 
+## Move with the keyboard
+
+Outside a text field, vim-style keys move around the window. They act on the pane that has the focus, else on the active tab. A pane is the sidebar's tree, or the shown tab of a pane in the centre or the right column.
+
+| Key | In a list (sidebar, Artifacts, Changes, Files, PR) | Elsewhere (a conversation, an artifact, a diff) |
+|---|---|---|
+| `j` / `k` | moves down or up one row | scrolls down or up |
+| `gg` / `G` | goes to the first or the last row | goes to the top or the bottom |
+| `h` / `l` | goes to the pane on the left or the right | the same |
+| ⏎ | opens the row | moves to the message box |
+
+The panes go in screen order: from left to right, and from top to bottom in a split column. `h` and `l` stop at the first and the last pane. ⏎ on a row that is already open moves to the message box, as before. In the conversation, `gg` goes to the first message shown: click **Show … earlier** for older ones.
+
+The keys do nothing while a field, a dialog or a menu has the focus, in the terminal, or in an HTML artifact. Click outside to use them again. Turn them off in **Settings › Keyboard shortcuts › Vim-style keys**, or with `layer8 do ui:settings set-vim-keys on=false`.
+
 ## Built-in panels
 
 Open a panel from **+**, from ⌘K, or with `layer8 do ui:layout open-panel panel=<id>`.
@@ -237,7 +252,7 @@ When a workflow has the same name as the project, new tasks there start with it 
 
 ### Keyboard shortcuts
 
-Every command in [Keys](#keys). Click a key and press the new one, which must include ⌘, ⌃ or ⌥. Two commands on the same key are flagged, and **reset** restores the built-in key.
+Every command in [Keys](#keys). Click a key and press the new one, which must include ⌘, ⌃ or ⌥. Two commands on the same key are flagged, and **reset** restores the built-in key. **Vim-style keys** turns the [vim-style keys](#move-with-the-keyboard) on or off.
 
 ### Task shortcuts
 
@@ -320,6 +335,7 @@ Write modifiers in the order ⌘ ⌃ ⌥ ⇧. These keys are fixed:
 |---|---|
 | A, D | allow or deny the oldest pending tool call of the open session |
 | ↵ | moves to the message box of the active task's tab |
+| `h` `j` `k` `l` `gg` `G` ↵ | outside a text field, move between panes and rows, and scroll: see [Move with the keyboard](#move-with-the-keyboard) |
 | Esc | leaves the message box; twice interrupts the turn |
 | C | comments on the selected text of an artifact |
 

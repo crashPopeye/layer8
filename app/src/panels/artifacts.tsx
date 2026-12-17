@@ -122,8 +122,14 @@ export function ArtifactList() {
           <ContextMenu key={f.addr}>
             <ContextMenuTrigger asChild>
               <button
+                data-nav-item
+                tabIndex={-1}
+                aria-current={f.addr === focus || undefined}
                 onClick={() => openArtifact(f.addr)}
-                className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted", f.addr === focus && "bg-muted font-semibold")}
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                  f.addr === focus && "bg-muted font-semibold",
+                )}
               >
                 <Icon className="size-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate">{f.title}</span>

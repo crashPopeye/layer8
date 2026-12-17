@@ -152,6 +152,7 @@ function SubPRs({ prs, root }: { prs: PRRef[]; root: Addr }) {
             key={r.addr}
             role="button"
             tabIndex={0}
+            data-nav-item
             className="flex cursor-default items-center gap-2 rounded-md px-1 py-0.5 hover:bg-muted"
             style={{ paddingLeft: `${0.25 + (segments(r.addr) - segments(root) - 1) * 0.75}rem` }}
             onClick={() => show(r.addr)}

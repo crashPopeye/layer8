@@ -209,11 +209,13 @@ export function focusActiveComposer() {
 }
 
 const interactive = "button, a, summary, [role=button], [role=menuitem], [role=option], [role=tab], [role=checkbox], [role=switch]";
+// A list row the vim keys moved to and that is not open yet: ⏎ opens it (lib/nav) instead.
+const unopenedRow = '[data-nav-item]:not([aria-selected="true"])';
 
-/** ⏎ outside any input, control, dialog or menu goes to the active task's composer. */
+/** ⏎ outside any input, control, unopened list row, dialog or menu goes to the active task's composer. */
 function onEnter(e: KeyboardEvent) {
   if (e.key !== "Enter" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented || editable(e.target)) return;
-  if ((e.target instanceof Element && e.target.closest(interactive)) || overlayOpen()) return;
+  if ((e.target instanceof Element && e.target.closest(`${interactive}, ${unopenedRow}`)) || overlayOpen()) return;
   if (focusActiveComposer()) e.preventDefault();
 }
 
