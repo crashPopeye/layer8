@@ -1,82 +1,76 @@
 ---
-import '@fontsource-variable/funnel-display';
-import '@fontsource-variable/jetbrains-mono';
-import '../styles/landing.css';
-import Mark from '../components/landing/Mark.astro';
-import PromptBox from '../components/landing/PromptBox.astro';
+import Approval from '../components/landing/Approval.astro';
+import Cell from '../components/landing/Cell.astro';
+import Diff from '../components/landing/Diff.astro';
+import Icon from '../components/landing/Icon.astro';
+import Plan from '../components/landing/Plan.astro';
+import Story from '../components/landing/Story.astro';
+import TaskRow from '../components/landing/TaskRow.astro';
+import Wishes from '../components/landing/Wishes.astro';
+import Landing from '../layouts/Landing.astro';
 
-const base = import.meta.env.BASE_URL;
-const repo = 'https://github.com/crashPopeye/layer8';
-const title = 'layer8: agents build, you have taste';
-const description =
-	'The open-source coding environment you share with your agents. Run Claude Code and Codex side by side, each task on its own branch, and ask for the panels you want to work in.';
+const tasks = [
+	{ name: 'Usage-based billing', state: 'working', note: 'writing code' },
+	{ name: 'Dark mode on settings', state: 'working', note: 'running tests' },
+	{ name: 'Keep ?next= after login', state: 'waiting', note: 'approve' },
+	{ name: 'Webhook retries', state: 'working', note: 'planning' },
+	{ name: 'Speed up search', state: 'done', note: '#87' },
+	{ name: 'Rate limit guide', state: 'done', note: 'merged' },
+	{ name: 'Audit log export', state: 'idle', note: 'idle' },
+] as const;
 ---
 
-<!doctype html>
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>{title}</title>
-		<meta name="description" content={description} />
-		<meta name="theme-color" content="#f9c1ce" />
-		<meta property="og:title" content={title} />
-		<meta property="og:description" content={description} />
-		<meta property="og:image" content={new URL(`${base}og.png`, Astro.site)} />
-		<meta name="twitter:card" content="summary_large_image" />
-		<link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
-		<link rel="icon" href={`${base}favicon-32.png`} sizes="32x32" />
-		<link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />
-	</head>
-	<body>
-		<canvas aria-hidden="true"></canvas>
-		<header>
-			<a class="brand" href={base}><Mark /> layer8</a>
-			<a href={`${base}docs/`}>Docs</a>
-			<a href={repo}>GitHub</a>
-		</header>
-		<main>
-			<section data-shot="apart">
-				<div class="copy">
-					<h1><span>Agents build.</span> <span>You have taste.</span></h1>
-					<p>layer8 is the coding environment you share with your agents. You prompt, they build, you review, it ships.</p>
+<Landing
+	title="layer8: agents build, you have taste"
+	description="The open-source coding environment for running a whole team of coding agents, and shipping only what you'd sign."
+	closing="Get in the loop."
+>
+	<div class="hero">
+		<div class="wrap">
+			<div class="top">
+				<h1>Agents build.<br />You have taste.</h1>
+				<div class="side">
+					<p class="lead">Run a whole team of coding agents.<br />Ship only what you’d sign.</p>
 					<a class="button" href="#install">Install the app</a>
 				</div>
-			</section>
+			</div>
+			<Story />
+			<div class="facts"><span>Uses the agents you already pay for</span><span>Runs on your machine</span><span>Follows your own workflows</span></div>
+		</div>
+	</div>
 
-			<section data-shot="build" data-scene="build">
-				<div class="copy">
-					<h2>They build.</h2>
-					<p>Claude Code and Codex, side by side, each task on its own branch.</p>
-				</div>
-			</section>
+	<div class="wrap">
+		<section>
+			<h2>Start five things. <span>Every task gets its own branch, so agents never trip over each other.</span></h2>
+			<div class="grid g21">
+				<Cell name="Agents" href="agents/">
+					<div slot="view" class="box tree roomy">{tasks.map((task, i) => <div class="r" style={`--at:${i * 110}`}><TaskRow {...task} /></div>)}</div>
+					As many as you can keep up with, across all your projects.
+				</Cell>
+				<Cell name="Approvals" href="agents/">
+					<div slot="view" class="lower">
+						<div class="r" style="--at:150"><Approval at={1500} /></div>
+						<div class="step r" style="--at:2000"><span class="ok"><Icon name="check" /></span><b>Allowed.</b> Back to work.</div>
+					</div>
+					An agent that needs you says so, then waits.
+				</Cell>
+			</div>
+		</section>
 
-			<section class="right" data-shot="taste" data-scene="taste">
-				<div class="copy">
-					<h2 class="large"><span>Too clever?</span> <span>Say so.</span></h2>
-					<p>They can write anything. You know what is worth shipping. Comment on the diff and it goes straight back to the agent.</p>
-				</div>
-			</section>
+		<section>
+			<h2>Be picky. <span>Say what you want changed, right where you see it.</span></h2>
+			<div class="grid g11" style="--h:17.5rem">
+				<Cell name="Plans" href="review/"><Plan slot="view" />Fix the idea before it turns into code.</Cell>
+				<Cell name="Diffs" href="review/">
+					<div slot="view" class="box"><Diff comment="Move this next to the tax rounding." at={400} /></div>
+					Comment on a line. It goes back to the agent that wrote it.
+				</Cell>
+			</div>
+		</section>
 
-			<section data-shot="bend">
-				<div class="copy">
-					<h2>Bend the loop.</h2>
-					<p>Want to work differently? Ask for a panel. An agent builds it and slots it in.</p>
-					<PromptBox />
-				</div>
-			</section>
-
-			<section class="end" id="install" data-shot="mark" data-scene="mark">
-				<h2>Get in the loop.</h2>
-				<a class="button" data-download href={`${repo}/releases/latest`}>Install the app</a>
-				<p>If macOS blocks the download, paste this in a terminal instead:</p>
-				<button type="button" class="command" data-copy>curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh</button>
-				<p>Open source, for macOS. Works with Claude Code and Codex.</p>
-			</section>
-		</main>
-		<script>
-			import { start } from '../scripts/landing';
-			start();
-		</script>
-	</body>
-</html>
+		<section>
+			<h2>Missing something? Ask. <span>Describe a panel and an agent builds it into your window.</span></h2>
+			<Wishes />
+		</section>
+	</div>
+</Landing>

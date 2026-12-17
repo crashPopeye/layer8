@@ -1,0 +1,16 @@
+---
+/** An agent asking to run a command. Allow is pressed `at` milliseconds in. */
+interface Props {
+	at: number;
+}
+---
+
+<div class="ask">
+	<div><b>Allow Bash?</b> <span class="q">Run the billing tests</span></div>
+	<div class="m">go test ./internal/billing/...</div>
+	<div class="row">
+		<span class="ui go press" style={`--at:${Astro.props.at}`}>Allow <span class="m">A</span></span>
+		<span class="ui">Always</span>
+		<span class="ui">Deny <span class="m">D</span></span>
+	</div>
+</div>

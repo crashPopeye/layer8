@@ -1,0 +1,19 @@
+---
+/** One task in the sidebar: its state, its name and a short note. */
+interface Props {
+	name: string;
+	state: 'working' | 'waiting' | 'done' | 'idle';
+	note?: string;
+	selected?: boolean;
+	mono?: boolean;
+}
+
+const { name, state, note, selected, mono } = Astro.props;
+const tone = { working: '', waiting: 'hot', done: 'ok', idle: '' }[state];
+---
+
+<div class:list={['t', { sel: selected }]}>
+	{state === 'working' ? <i class="spin" /> : <i class:list={['dot', { live: state === 'waiting', ok: state === 'done' }]} />}
+	<span class:list={['n', { m: mono }]}>{name}</span>
+	{note && <span class:list={['tag', tone]}>{note}</span>}
+</div>

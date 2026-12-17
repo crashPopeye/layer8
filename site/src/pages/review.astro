@@ -1,0 +1,75 @@
+---
+import Cell from '../components/landing/Cell.astro';
+import Diff from '../components/landing/Diff.astro';
+import Glance from '../components/landing/Glance.astro';
+import Icon from '../components/landing/Icon.astro';
+import Plan from '../components/landing/Plan.astro';
+import Landing from '../layouts/Landing.astro';
+
+const artifacts = [{ name: '01-ticket.md' }, { name: '02-research-billing.md' }, { name: '03-plan-billing.md', comments: '1 comment' }, { name: '04-mockup-usage.html' }];
+const checks = [{ name: 'build', passed: true }, { name: 'test', passed: false }, { name: 'lint', passed: true }];
+---
+
+<Landing
+	title="Review in layer8"
+	description="Comment on an agent's plan or on any line of its code, and send it straight back."
+	closing="Be picky."
+>
+	<div class="wrap">
+		<div class="sub tall glow">
+			<div class="tilt" aria-hidden="true">
+				<div class="box"><Diff comment="Move this next to the tax rounding so both share it." context tests /></div>
+			</div>
+			<div>
+				<h1>Your taste,<br />line by line.</h1>
+				<p class="lead">Agents write a lot of code. layer8 makes it quick to say what is not good enough.</p>
+				<a class="button" href="#install">Install the app</a>
+			</div>
+		</div>
+
+		<section>
+			<h2>Read the plan first. <span>The cheapest bug to fix is the one nobody has written yet.</span></h2>
+			<div class="grid g12" style="--h:16.5rem">
+				<Cell name="Artifacts">
+					<div slot="view" class="box files">
+						{artifacts.map(({ name, comments }, i) => (
+							<div class="step r" style={`--at:${i * 120}`}><Icon name="file" />{comments ? <b>{name}</b> : name}{comments && <span class="tag hot">{comments}</span>}</div>
+						))}
+					</div>
+					Research, plans and mockups stay with the task.
+				</Cell>
+				<Cell name="Comments"><Plan slot="view" />Select a sentence, press C, say what you think.</Cell>
+			</div>
+		</section>
+
+		<section>
+			<h2>Then read the code. <span>Send every comment at once. The agent answers each one.</span></h2>
+			<div class="grid g21" style="--h:18rem">
+				<Cell name="The diff">
+					<div slot="view" class="box"><Diff comment="Move this next to the tax rounding." at={400} /></div>
+					Side by side or unified, committed or not.
+				</Cell>
+				<Cell name="Red checks">
+					<div slot="view">
+						<div class="box r" style="--at:200">
+							{checks.map(({ name, passed }) => <div class="check"><span class={passed ? 'ok' : 'bad'}><Icon name={passed ? 'check' : 'cross'} /></span>{name}</div>)}
+						</div>
+						<div class="fix r" style="--at:700"><span class="ui go press" style="--at:1500">Fix CI</span></div>
+						<div class="step r" style="--at:2000"><i class="spin" /><b>Reading the failed log</b></div>
+					</div>
+					One click puts an agent on the failure.
+				</Cell>
+			</div>
+		</section>
+
+		<Glance
+			title="Through to merge"
+			items={[
+				['pr', 'Open the pull request', 'An agent writes the description from the diff.'],
+				['chat', 'Answer reviewers', 'Hand the open threads to an agent.'],
+				['branch', 'Stacked pull requests', 'Review small pieces, in order.'],
+				['check', 'Live checks', 'Follow CI without leaving the window.'],
+			]}
+		/>
+	</div>
+</Landing>

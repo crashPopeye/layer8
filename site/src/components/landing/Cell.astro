@@ -1,0 +1,17 @@
+---
+/** A feature: a piece of the interface, its name, one sentence, and a link to its page. */
+import Icon from './Icon.astro';
+
+interface Props {
+	name: string;
+	href?: string;
+}
+
+const { name, href } = Astro.props;
+---
+
+<div class="cell">
+	<div class="view" data-play aria-hidden="true"><slot name="view" /></div>
+	<div class="txt"><h3>{name}.</h3> <slot /></div>
+	{href && <a class="go-to" href={href} aria-label={`More about ${name.toLowerCase()}`}><Icon name="arrow" /></a>}
+</div>

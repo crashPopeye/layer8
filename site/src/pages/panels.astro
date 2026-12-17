@@ -1,0 +1,52 @@
+---
+import Glance from '../components/landing/Glance.astro';
+import Wishes from '../components/landing/Wishes.astro';
+import Landing from '../layouts/Landing.astro';
+
+const read = `branch: fix-invoice-rounding
+stage: In progress
+actions:
+  set-stage {stage}
+  start-session {prompt?, harness?, …}
+  run-workflow {workflow, autopilot?, …}
+  …`;
+---
+
+<Landing
+	title="Panels in layer8"
+	description="Describe the panel you want and an agent builds it into your window."
+	closing="Make it yours."
+>
+	<div class="wrap">
+		<div class="sub glow">
+			<h1>Say what’s missing.<span>Watch it appear.</span></h1>
+			<p class="lead">Describe a panel in plain words. An agent writes it as one small file and opens it in your window.</p>
+			<a class="button" href="#install">Install the app</a>
+		</div>
+		<Wishes />
+
+		<section>
+			<h2>Two verbs. That’s the whole API. <span>You, your agents and your panels all use the same ones.</span></h2>
+			<div class="grid g11">
+				<div class="cell">
+					<pre class="code"><span class="hot">$</span> <b>layer8 get task:fix-invoice-rounding</b>{`\n${read}`}</pre>
+					<div class="txt"><h3>get.</h3> Read anything, and see what you can do with it.</div>
+				</div>
+				<div class="cell">
+					<pre class="code"><span class="hot">$</span> <b>{'layer8 do task:fix-invoice-rounding \\\n    set-stage stage="In review"'}</b>{'\n'}<span class="ok">ok</span>{' task:fix-invoice-rounding:\n   status set to "In review"'}</pre>
+					<div class="txt"><h3>do.</h3> Change it. The window updates right away.</div>
+				</div>
+			</div>
+		</section>
+
+		<Glance
+			title="Make it yours"
+			items={[
+				['grid', 'Layouts', 'Split, dock and save the way you work.'],
+				['tools', 'Themes', 'Light, dark, or your own colors.'],
+				['flow', 'Plugins', 'Share a panel as a single JavaScript file.'],
+				['term', 'Scripts', 'Drive everything from your terminal.'],
+			]}
+		/>
+	</div>
+</Landing>

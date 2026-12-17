@@ -1,0 +1,57 @@
+---
+/** Three panels you could ask for. Choosing one shows it. */
+import Icon from './Icon.astro';
+
+const wishes = [
+	{ ask: 'Show me every pull request that waits for me', file: 'review-queue' },
+	{ ask: 'Give me mission control for my agents', file: 'mission-control' },
+	{ ask: 'Put a status switch on the task I have open', file: 'status-switch' },
+];
+const pulls = [
+	{ name: 'Speed up search', number: '#87', tone: 'ok', state: 'acme-web, checks passed', action: 'Mark done' },
+	{ name: 'Fix invoice rounding', number: '#128', tone: 'bad', state: 'billing-api, checks failed', action: 'Let an agent fix it' },
+	{ name: 'pr2-api', number: '#132', tone: 'hot', state: 'billing-api, checks running' },
+];
+const agents = [
+	{ name: 'Dark mode on settings', doing: 'Which color for the toggle?', context: 72, waiting: true },
+	{ name: 'Usage-based billing', doing: 'Writing the monthly rollup', context: 46 },
+	{ name: 'Webhook retries', doing: 'Running the tests', context: 31 },
+];
+const statuses = ['Todo', 'In progress', 'In review', 'Done'];
+---
+
+<div class="ask-panel" data-wishes>
+	<div class="left">
+		{wishes.map(({ ask }, i) => <button type="button" class="wish" data-choice aria-pressed={i === 0 ? 'true' : 'false'}>{ask}<Icon name="arrow" /></button>)}
+	</div>
+	<div class="right" aria-hidden="true">
+		<div class="scene" data-view="0">
+			<div class="ptab"><Icon name="pr" /> Review queue</div>
+			{pulls.map((pull, i) => (
+				<div class="card r" style={`--at:${150 * (i + 1)}`}>
+					<div class="l"><span class={pull.tone}><Icon name="pr" /></span><b>{pull.name}</b><span class="tag">{pull.number}</span></div>
+					<div class="q">{pull.state}</div>
+					{pull.action && <div><span class="ui go">{pull.action}</span></div>}
+				</div>
+			))}
+			<div class="made"><Icon name="file" /> ~/.layer8/plugins/{wishes[0].file}.js</div>
+		</div>
+		<div class="scene" data-view="1">
+			<div class="ptab"><Icon name="grid" /> Mission control</div>
+			{agents.map((agent, i) => (
+				<div class="card r" style={`--at:${150 * (i + 1)}`}>
+					<div class="l"><b>{agent.name}</b><span class:list={['tag', { hot: agent.waiting }]}>{agent.waiting ? 'needs you' : 'working'}</span></div>
+					<div class="q">{agent.doing}</div>
+					<div class="meter" style={`--w:${agent.context}%`}><i /></div>
+				</div>
+			))}
+			<div class="made"><Icon name="file" /> ~/.layer8/plugins/{wishes[1].file}.js</div>
+		</div>
+		<div class="scene" data-view="2">
+			<div class="ptab"><Icon name="flow" /> Status</div>
+			<div class="card r" style="--at:150"><b>Fix invoice rounding</b><div class="q m">task:fix-invoice-rounding</div></div>
+			{statuses.map((status, i) => <div class:list={['ui', 'status', 'r', { go: status === 'In review' }]} style={`--at:${300 + i * 110}`}>{status}</div>)}
+			<div class="made"><Icon name="file" /> ~/.layer8/plugins/{wishes[2].file}.js</div>
+		</div>
+	</div>
+</div>

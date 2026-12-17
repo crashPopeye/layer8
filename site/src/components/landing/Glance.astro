@@ -1,0 +1,16 @@
+---
+/** A short list of smaller features. */
+import Icon, { type IconName } from './Icon.astro';
+
+interface Props {
+	title: string;
+	items: [icon: IconName, name: string, text: string][];
+}
+
+const { title, items } = Astro.props;
+---
+
+<div class="glance">
+	<h2>{title}</h2>
+	<ul>{items.map(([icon, name, text]) => <li><Icon name={icon} /><b>{name}</b>{text}</li>)}</ul>
+</div>

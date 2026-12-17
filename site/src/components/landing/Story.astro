@@ -1,0 +1,138 @@
+---
+/** The layer8 window, playing one task from prompt to pull request in four chapters. */
+import Approval from './Approval.astro';
+import Diff from './Diff.astro';
+import Icon from './Icon.astro';
+import TaskRow from './TaskRow.astro';
+import Typed from './Typed.astro';
+
+const chapters = [
+	{ name: 'You prompt', ms: 5200 },
+	{ name: 'They build', ms: 8200 },
+	{ name: 'You review', ms: 7600 },
+	{ name: 'It ships', ms: 6200 },
+];
+const checks = [
+	{ name: 'build', took: '48s' },
+	{ name: 'test', took: '1m 12s' },
+	{ name: 'lint', took: '21s' },
+	{ name: 'e2e', took: '2m 05s' },
+];
+const request = 'Invoice totals should round half-even, not half-up';
+---
+
+<div data-story>
+	<div class="chapters">
+		{chapters.map(({ name, ms }, i) => <button type="button" data-choice aria-pressed={i === 0 ? 'true' : 'false'} style={`--time:${ms}ms`}>{name}<i /></button>)}
+		<button type="button" class="playback" data-playback="pause" aria-label="Pause">
+			<Icon name="pause" /><Icon name="play" /><Icon name="again" />
+		</button>
+	</div>
+	<div class="win" role="img" aria-label="The layer8 window. You describe a bug, an agent fixes it on its own branch, you comment on the diff, and the pull request passes its checks.">
+		<div class="bar"><b /><b /><b /><span class="tab"><Icon name="chat" /> Fix invoice rounding</span><span class="kbd k">⌘K</span></div>
+
+		<div class="sidebar tree">
+			<div class="p"><Icon name="folder" /> billing-api</div>
+			<div class="asides">
+				<div data-view="0"><div class="r" style="--at:4200"><TaskRow name="Fix invoice rounding" state="working" note="new" selected /></div></div>
+				<div data-view="1"><TaskRow name="Fix invoice rounding" state="working" selected /></div>
+				<div data-view="2"><TaskRow name="Fix invoice rounding" state="waiting" note="in review" selected /></div>
+				<div data-view="3"><TaskRow name="Fix invoice rounding" state="done" note="#128" selected /></div>
+			</div>
+			<TaskRow name="Usage-based billing" state="working" note="1/3" />
+			<TaskRow name="Webhook retries" state="idle" note="idle" />
+			<div class="p"><Icon name="folder" /> acme-web</div>
+			<TaskRow name="Dark mode on settings" state="working" />
+			<TaskRow name="Speed up search" state="done" note="#87" />
+			<TaskRow name="Keep ?next= after login" state="waiting" note="approve" />
+			<div class="p"><Icon name="folder" /> handbook</div>
+			<TaskRow name="Rate limit guide" state="done" note="merged" />
+		</div>
+
+		<div class="canvas">
+			<div class="scene prompt" data-view="0">
+				<div class="display">What are we building?</div>
+				<div class="composer">
+					<p><Typed text={request} at={500} pace={52} /></p>
+					<div class="chips">
+						<span><Icon name="folder" /> billing-api</span>
+						<span><Icon name="flow" /> quick-fix</span>
+						<b class="send press" style="--at:3800"><Icon name="up" /></b>
+					</div>
+				</div>
+			</div>
+
+			<div class="scene" data-view="1">
+				<div class="say">{request}</div>
+				<div class="step r" style="--at:400"><Icon name="file" /><b>Read</b> <span class="m">internal/billing/invoice.go</span></div>
+				<div class="step r" style="--at:1200"><Icon name="tools" /><b>Edit</b> <span class="m">invoice.go</span> <span class="m ok">+6</span> <span class="m bad">−1</span></div>
+				<div class="box diff r" style="--at:1600">
+					<div class="d"><u>24</u><u />{'  return math.Round(total*100) / 100'}</div>
+					<div class="a"><u /><u>24</u>{'  return roundHalfEven(total)'}</div>
+				</div>
+				<div class="step r" style="--at:2600"><Icon name="term" /><b>Bash</b> <span class="m">go test ./internal/billing/...</span></div>
+				<div class="swap answer">
+					<div class="x" style="--at:5700"><div class="r" style="--at:3400"><Approval at={5200} /></div></div>
+					<div>
+						<div class="step r" style="--at:5900"><span class="ok"><Icon name="check" /></span><b>12 tests passed</b></div>
+						<p class="r" style="--at:6600">Totals now round <b>half-even</b>: <code>10.125</code> becomes <code>10.12</code>. Ready for you to read.</p>
+					</div>
+				</div>
+			</div>
+
+			<div class="scene flush" data-view="2">
+				<Diff comment="Move this next to the tax rounding so both share it." at={900} context />
+				<div class="sendrow r" style="--at:4300">
+					<div class="swap">
+						<span class="x" style="--at:5300"><span class="ui go press" style="--at:4950">Send 1 comment to implement</span></span>
+						<span class="step r" style="--at:5300"><i class="spin" /><b>implement</b> is on it</span>
+					</div>
+				</div>
+			</div>
+
+			<div class="scene pull" data-view="3">
+				<div class="display">Round invoice totals half-even</div>
+				<div class="q sum"><span class="ok"><Icon name="pr" /></span> #128 into main <span class="m ok">+31</span> <span class="m bad">−4</span></div>
+				<div class="box">
+					{checks.map(({ name, took }, i) => (
+						<div class="check">
+							<span class="swap">
+								<i class="spin x" style={`--at:${900 + i * 800}`} />
+								<span class="ok c" style={`--at:${900 + i * 800}`}><Icon name="check" /></span>
+							</span>
+							<span>{name}</span><span class="tag">{took}</span>
+						</div>
+					))}
+				</div>
+				<div class="check passed r" style="--at:4100"><span class="ok"><Icon name="check" /></span> All checks passed. Ready to merge.</div>
+			</div>
+		</div>
+
+		<div class="aside asides">
+			<div data-view="0">
+				<div class="ptab">Workflow</div>
+				<div class="r" style="--at:1200">quick-fix</div>
+				<div class="step r" style="--at:1600"><Icon name="flow" /><b>implement</b></div>
+				<div class="step r" style="--at:1900"><Icon name="flow" /><b>describe-pr</b></div>
+			</div>
+			<div data-view="1">
+				<div class="ptab"><Icon name="branch" /> Its own branch</div>
+				<div class="m">fix-invoice-rounding</div>
+				<div class="step r" style="--at:1600"><span class="m hot">M</span> invoice.go</div>
+				<div class="step r" style="--at:2300"><span class="m ok">A</span> invoice_test.go</div>
+			</div>
+			<div data-view="2">
+				<div class="ptab">Changes</div>
+				<div class="step"><span class="m hot">M</span> invoice.go <span class="tag">+6 −1</span></div>
+				<div class="step"><span class="m ok">A</span> invoice_test.go <span class="tag">+16</span></div>
+			</div>
+			<div data-view="3">
+				<div class="ptab">Review threads</div>
+				<div class="step r" style="--at:700"><span class="ok"><Icon name="check" /></span> Share the rounding</div>
+				<div class="step r" style="--at:1300"><span class="ok"><Icon name="check" /></span> Add a test for 0.005</div>
+			</div>
+		</div>
+
+		<div class="foot"><span>⌘K everything</span><span>⌘N new task</span><span>A/D allow or deny</span><span class="end">3 running, 2 waiting for you</span></div>
+	</div>
+</div>

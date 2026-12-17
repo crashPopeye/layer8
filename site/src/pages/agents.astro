@@ -1,0 +1,72 @@
+---
+import Approval from '../components/landing/Approval.astro';
+import Branches from '../components/landing/Branches.astro';
+import Cell from '../components/landing/Cell.astro';
+import Glance from '../components/landing/Glance.astro';
+import Icon from '../components/landing/Icon.astro';
+import TaskRow from '../components/landing/TaskRow.astro';
+import Landing from '../layouts/Landing.astro';
+
+const steps = [
+	{ name: 'research', state: 'done' },
+	{ name: 'plan', state: 'done' },
+	{ name: 'implement', state: 'working' },
+	{ name: 'describe-pr', state: 'next' },
+];
+const stack = [
+	{ name: 'pr1-schema', state: 'done', note: 'done' },
+	{ name: 'pr2-api', state: 'working', note: 'running' },
+	{ name: 'pr3-ui', state: 'idle', note: 'next' },
+] as const;
+---
+
+<Landing
+	title="Agents in layer8"
+	description="Run many coding agents at once. Each task gets its own branch and its own copy of the code."
+	closing="Start five things."
+>
+	<div class="wrap">
+		<div class="sub glow">
+			<h1>Many agents.<span>Zero collisions.</span></h1>
+			<p class="lead">Each task gets a branch and its own copy of the code. Start the next one while the last one runs.</p>
+			<a class="button" href="#install">Install the app</a>
+			<Branches />
+		</div>
+
+		<section>
+			<h2>Bigger than one prompt? <span>A workflow takes it from research to pull request, one fresh session at a time.</span></h2>
+			<div class="flow" data-play>
+				{steps.map(({ name, state }, i) => (
+					<>
+						{i > 0 && <Icon name="arrow" />}
+						<div class="r" style={`--at:${i * 250}`}>
+							{state === 'working' ? <i class="spin" /> : <span class={state === 'done' ? 'ok' : 'q'}><Icon name={state === 'done' ? 'check' : 'flow'} /></span>}
+							{name}
+						</div>
+					</>
+				))}
+			</div>
+			<div class="grid g111" style="--h:10.5rem">
+				<Cell name="Autopilot">
+					<div slot="view" class="box autopilot"><b>Autopilot</b><span class="switch" /><p class="q">The next step starts as soon as this one is done.</p></div>
+					Let it run, or stop after each step to read.
+				</Cell>
+				<Cell name="Stacks">
+					<div slot="view" class="box tree stack">{stack.map((pull, i) => <div class="r" style={`--at:${i * 200}`}><TaskRow {...pull} mono /></div>)}</div>
+					A big change is split into small pull requests, built in order.
+				</Cell>
+				<Cell name="Approvals"><Approval slot="view" at={1400} />Press A or D. Only you can answer.</Cell>
+			</div>
+		</section>
+
+		<Glance
+			title="Also in the box"
+			items={[
+				['key', 'Your own logins', 'Runs the agents already set up on your machine, as you.'],
+				['moon', 'Close the window', 'Agents keep working in the background.'],
+				['term', 'A real terminal', 'Open a shell in any task’s branch.'],
+				['flow', 'Your own workflows', 'Chain skills in the editor, or write them in YAML.'],
+			]}
+		/>
+	</div>
+</Landing>

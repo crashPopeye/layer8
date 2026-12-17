@@ -1,0 +1,49 @@
+---
+/** The invoice rounding diff, with a comment under line 27. The comment types itself in when `at` is set. */
+import Typed from './Typed.astro';
+
+interface Props {
+	comment: string;
+	at?: number;
+	context?: boolean;
+	tests?: boolean;
+}
+
+type Line = [kind: 'n' | 'a' | 'd', before: number | '', after: number | '', code: string];
+
+const { comment, at, context, tests } = Astro.props;
+const above: Line[] = [
+	['n', 22, 22, '    total += float64(line.Quantity) * line.Price'],
+	['n', 23, 23, '  }'],
+];
+const change: Line[] = [
+	['d', 24, '', '  return math.Round(total*100) / 100'],
+	['a', '', 24, '  return roundHalfEven(total)'],
+	['a', '', 25, '}'],
+	['a', '', 26, ''],
+	['a', '', 27, 'func roundHalfEven(amount float64) float64 {'],
+];
+const below: Line[] = [
+	['a', '', 28, '  return math.RoundToEven(amount*100) / 100'],
+	['n', 25, 29, '}'],
+];
+const test: Line[] = [
+	['a', '', 1, 'func TestTotalRoundsHalfEven(t *testing.T) {'],
+	['a', '', 2, '  for _, c := range []struct{ price, want float64 }{'],
+	['a', '', 3, '    {10.125, 10.12},'],
+	['a', '', 4, '    {10.135, 10.14},'],
+];
+const before = context ? [...above, ...change] : change;
+---
+
+<div class="diff">
+	<div class="h">internal/billing/invoice.go</div>
+	{before.map(([kind, a, b, code]) => <div class={kind}><u>{a}</u><u>{b}</u>{code}</div>)}
+	<div class:list={['note', { r: at !== undefined }]} style={`--at:${at}`}>
+		<div class="who">You, line 27</div>
+		{at === undefined ? comment : <Typed text={comment} at={at + 400} />}
+	</div>
+	{below.map(([kind, a, b, code]) => <div class={kind}><u>{a}</u><u>{b}</u>{code}</div>)}
+	{tests && <div class="h">internal/billing/invoice_test.go</div>}
+	{tests && test.map(([kind, a, b, code]) => <div class={kind}><u>{a}</u><u>{b}</u>{code}</div>)}
+</div>

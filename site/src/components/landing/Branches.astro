@@ -1,0 +1,32 @@
+---
+/** Four tasks leaving main, each on its own branch, with how far each one is. */
+const tasks = [
+	{ name: 'Fix invoice rounding', status: '#128, ready', end: 960 },
+	{ name: 'Usage-based billing', status: '3 stacked pull requests', end: 860 },
+	{ name: 'Dark mode on settings', status: 'waiting for you', end: 640 },
+	{ name: 'Webhook retries', status: 'running tests', end: 760 },
+].map((task, i) => {
+	const x = 300 - i * 80;
+	const y = 90 * (i + 1);
+	return { ...task, x, y, at: i * 220, path: `M${x} 20C${x + 60} 20 ${x + 30} ${y} ${x + 110} ${y}` };
+});
+---
+
+<div class="branches">
+	<svg class="lanes" data-play viewBox="0 0 1200 400" role="img" aria-label="Four tasks branching from main, each at its own stage">
+		<path d="M0 20H1200"></path>
+		<text x="0" y="6" class="s">main</text>
+		{tasks.map(({ name, status, end, x, y, at, path }) => (
+			<>
+				<path d={`${path}H1200`} />
+				<path class="run" pathLength="1" style={`--at:${at}`} d={`${path}H${end}`} />
+				<text class="r" style={`--at:${at + 500}`} x={x + 120} y={y - 14}>{name}</text>
+				<g class="r" style={`--at:${at + 1500}`}>
+					<circle cx={end} cy={y} r="5" />
+					<circle class="halo" cx={end} cy={y} r="11" />
+					<text class="s" x={end + 24} y={y - 12}>{status}</text>
+				</g>
+			</>
+		))}
+	</svg>
+</div>

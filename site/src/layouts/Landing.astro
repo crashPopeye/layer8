@@ -1,0 +1,74 @@
+---
+/** The frame every product page shares: navigation, the install section and the footer. */
+import '@fontsource-variable/inter';
+import '@fontsource-variable/funnel-display';
+import '@fontsource-variable/jetbrains-mono';
+import '../styles/landing.css';
+import Mark from '../components/landing/Mark.astro';
+
+interface Props {
+	title: string;
+	description: string;
+	closing: string;
+}
+
+const { title, description, closing } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const repo = 'https://github.com/crashPopeye/layer8';
+const pages = [
+	{ name: 'Agents', href: `${base}agents/` },
+	{ name: 'Review', href: `${base}review/` },
+	{ name: 'Panels', href: `${base}panels/` },
+];
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>{title}</title>
+		<meta name="description" content={description} />
+		<meta name="theme-color" content="#070506" />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:image" content={new URL(`${base}og.png`, Astro.site)} />
+		<meta name="twitter:card" content="summary_large_image" />
+		<link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+		<link rel="icon" href={`${base}favicon-32.png`} sizes="32x32" />
+		<link rel="apple-touch-icon" href={`${base}apple-touch-icon.png`} />
+		<noscript><style is:inline>.r, .c { opacity: 1 !important }</style></noscript>
+	</head>
+	<body>
+		<nav class="nav" aria-label="Main">
+			<div class="wrap">
+				<a class="brand" href={base}><Mark /> layer8</a>
+				{pages.map(({ name, href }) => <a href={href} aria-current={Astro.url.pathname.startsWith(href) ? 'page' : undefined}>{name}</a>)}
+				<span class="gap"></span>
+				<a class="opt" href={`${base}docs/`}>Docs</a>
+				<a class="opt" href={repo}>GitHub</a>
+				<a class="button opt" href="#install">Install</a>
+			</div>
+		</nav>
+		<main><slot /></main>
+		<section class="close" id="install">
+			<h2>{closing}</h2>
+			<a class="button" data-download href={`${repo}/releases/latest`}>Install the app</a>
+			<p>Free and open source, for macOS. Works with Claude Code and Codex.</p>
+			<p class="blocked">If macOS blocks the download, paste this in a terminal instead:</p>
+			<button type="button" class="command" data-copy>curl -fsSL https://crashpopeye.github.io/layer8/install.sh | sh</button>
+		</section>
+		<footer class="footer">
+			<div class="wrap">
+				<a href={base} aria-label="layer8"><Mark /></a>
+				<div><b>Product</b><ul>{pages.map(({ name, href }) => <li><a href={href}>{name}</a></li>)}</ul></div>
+				<div><b>Learn</b><ul><li><a href={`${base}docs/start/quick-start/`}>Quick start</a></li><li><a href={`${base}docs/`}>Docs</a></li></ul></div>
+				<div><b>Open source</b><ul><li><a href={repo}>GitHub</a></li><li><a href={`${repo}/releases`}>Releases</a></li></ul></div>
+			</div>
+		</footer>
+		<script>
+			import { start } from '../scripts/landing';
+			start();
+		</script>
+	</body>
+</html>

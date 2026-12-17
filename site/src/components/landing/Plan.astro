@@ -1,0 +1,14 @@
+---
+/** A plan an agent wrote, with a comment on one of its sentences. */
+import Typed from './Typed.astro';
+---
+
+<div class="box plan">
+	<div class="display">Usage-based billing</div>
+	<p class="q">Record every billable event once, roll events up per month, and bill from the rollup.</p>
+	<p><mark>The rollup runs hourly</mark> <span class="q">and is safe to run twice.</span></p>
+	<div class="note r" style="--at:500">
+		<div class="who">You</div>
+		<Typed text="Daily is enough for the first version." at={900} />
+	</div>
+</div>

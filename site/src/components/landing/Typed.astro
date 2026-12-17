@@ -1,0 +1,12 @@
+---
+/** Text that types itself in, starting `at` milliseconds after its scene does. */
+interface Props {
+	text: string;
+	at: number;
+	pace?: number;
+}
+
+const { text, at, pace = 40 } = Astro.props;
+---
+
+<span>{[...text].map((letter, i) => <span class="c" style={`--at:${at + i * pace}`}>{letter}</span>)}</span>
