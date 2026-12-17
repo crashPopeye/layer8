@@ -111,6 +111,16 @@ func (s *Service) deleteArtifact(ctx context.Context, n tree.Node, _ json.RawMes
 	return tree.Result{Message: "deleted " + string(n.Addr)}, nil
 }
 
+func artifactExists(n tree.Node) bool { return n.Fields["exists"] == true }
+
+func (s *Service) revealArtifact(ctx context.Context, n tree.Node, _ json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	file := n.Fields["path"].(string)
+	if err := s.o.Open(ctx, "-R", file); err != nil {
+		return tree.Result{}, err
+	}
+	return tree.Result{Message: "revealed " + file + " in Finder"}, nil
+}
+
 // listArtifacts returns the files in a tree's artifacts folder, skipping dot files.
 func (s *Service) listArtifacts(root string) ([]tree.Summary, error) {
 	list := []tree.Summary{}

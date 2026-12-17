@@ -115,7 +115,9 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 			{Name: "done", Help: "Mark the task done; its worktree stays", When: statusIn("active"), Run: s.setStatus("done")},
 			{Name: "reopen", Help: "Make the task active again, restoring its worktree", When: reopenable, Run: s.reopen},
 			{Name: "archive", Help: "Archive the task and its sub-tasks, removing their worktrees and keeping branches and artifacts", When: statusIn("active", "done"), Run: s.archive},
-			{Name: "open", Help: "Open the worktree in the terminal, the editor or Finder", When: statusIn("active", "done"), Run: s.open,
+			{Name: "open", Help: "Open the worktree in the terminal, the editor or Finder", When: statusIn("active", "done"), Run: s.open("worktree"),
+				Args: json.RawMessage(`{"type":"object","required":["target"],"properties":{"target":{"enum":["terminal","editor","finder"]}}}`)},
+			{Name: "open-folder", Help: "Open the task folder, where artifacts are stored, in the terminal, the editor or Finder", When: statusIn("active", "done"), Run: s.open("artifacts"),
 				Args: json.RawMessage(`{"type":"object","required":["target"],"properties":{"target":{"enum":["terminal","editor","finder"]}}}`)},
 			{Name: "rename", Help: "Change the task's title; its slug, branch and worktree stay", When: statusIn("active", "done"), Run: s.rename,
 				Args: json.RawMessage(`{"type":"object","required":["title"],"properties":{"title":{"type":"string","minLength":1}}}`)},
@@ -133,7 +135,8 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 		Actions: []tree.Action{
 			{Name: "write", Help: "Replace the artifact's content, creating it if needed", Run: s.writeArtifact,
 				Args: json.RawMessage(`{"type":"object","required":["content"],"properties":{"content":{"type":"string"}}}`)},
-			{Name: "delete", Help: "Delete the artifact", When: func(n tree.Node) bool { return n.Fields["exists"] == true }, Run: s.deleteArtifact},
+			{Name: "delete", Help: "Delete the artifact", When: artifactExists, Run: s.deleteArtifact},
+			{Name: "reveal", Help: "Show the artifact in Finder", When: artifactExists, Run: s.revealArtifact},
 		},
 	})
 	t.Extend("project", tree.Action{
@@ -638,17 +641,20 @@ func (s *Service) archive(ctx context.Context, n tree.Node, _ json.RawMessage, _
 	}, nil
 }
 
-func (s *Service) open(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
-	var a struct{ Target string }
-	json.Unmarshal(args, &a)
-	dir := n.Fields["worktree"].(string)
-	argv := map[string][]string{
-		"terminal": {"-a", s.o.Apps.Terminal, dir},
-		"editor":   {"-a", s.o.Apps.Editor, dir},
-		"finder":   {dir},
-	}[a.Target]
-	if err := s.o.Open(ctx, argv...); err != nil {
-		return tree.Result{}, err
+// open returns an action that opens the folder in the task's field with the target app.
+func (s *Service) open(field string) func(context.Context, tree.Node, json.RawMessage, tree.Actor) (tree.Result, error) {
+	return func(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+		var a struct{ Target string }
+		json.Unmarshal(args, &a)
+		dir := n.Fields[field].(string)
+		argv := map[string][]string{
+			"terminal": {"-a", s.o.Apps.Terminal, dir},
+			"editor":   {"-a", s.o.Apps.Editor, dir},
+			"finder":   {dir},
+		}[a.Target]
+		if err := s.o.Open(ctx, argv...); err != nil {
+			return tree.Result{}, err
+		}
+		return tree.Result{Message: "opened " + dir + " in " + a.Target}, nil
 	}
-	return tree.Result{Message: "opened " + dir + " in " + a.Target}, nil
 }

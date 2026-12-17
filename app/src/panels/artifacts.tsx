@@ -2,11 +2,13 @@ import { FileCode, FileImage, FileText, Globe, MessageSquarePlus } from "lucide-
 import { useMemo, useRef, useState } from "react";
 import { openArtifact } from "@/dock/Dock";
 import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Loading } from "@/components/ui/spinner";
 import { commentsOf, marksOf } from "@/comments/model";
 import { CommentBox, CommentList, SendComments, useCShortcut } from "@/comments/ui";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useClient, useNode } from "@/lib/react";
+import { runAction } from "@/lib/run-action";
 import type { Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Viewer, type TextSelection } from "@/viewers/viewer";
@@ -98,8 +100,9 @@ export function ArtifactTab({ addr, task }: { addr: Addr; task: Addr }) {
   );
 }
 
-/** The focused task tree's artifacts with their open comment counts; a click opens one as a tab. */
+/** The focused task tree's artifacts with their open comment counts; a click opens one as a tab, a right click offers to reveal it in Finder. */
 export function ArtifactList() {
+  const client = useClient();
   const focus = useFocus();
   const task = taskOf(focus);
   const { node } = useNode(task ?? "app", 0);
@@ -116,15 +119,22 @@ export function ArtifactList() {
       {files.map((f) => {
         const Icon = iconOf(f.title);
         return (
-          <button
-            key={f.addr}
-            onClick={() => openArtifact(f.addr)}
-            className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted", f.addr === focus && "bg-muted font-semibold")}
-          >
-            <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate">{f.title}</span>
-            {counts.get(f.addr) && <span className="ml-auto rounded-full bg-primary/15 px-1.5 text-[11px] text-primary">{counts.get(f.addr)}</span>}
-          </button>
+          <ContextMenu key={f.addr}>
+            <ContextMenuTrigger asChild>
+              <button
+                onClick={() => openArtifact(f.addr)}
+                className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted", f.addr === focus && "bg-muted font-semibold")}
+              >
+                <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate">{f.title}</span>
+                {counts.get(f.addr) && <span className="ml-auto rounded-full bg-primary/15 px-1.5 text-[11px] text-primary">{counts.get(f.addr)}</span>}
+              </button>
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              <ContextMenuItem onSelect={() => openArtifact(f.addr)}>Open</ContextMenuItem>
+              <ContextMenuItem onSelect={() => runAction(client, f.addr, { name: "reveal" })}>Reveal in Finder</ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenu>
         );
       })}
       {node?.addr !== task && <Loading />}

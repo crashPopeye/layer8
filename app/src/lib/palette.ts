@@ -42,6 +42,8 @@ export interface Item {
 
 const labels: Record<string, string> = {
   open: "Open worktree in…",
+  "open-folder": "Open task folder in…",
+  reveal: "Reveal in Finder",
   "open-pr": "Open pull request",
   "refresh-pr": "Refresh pull request",
   done: "Mark done",

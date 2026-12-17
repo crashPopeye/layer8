@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { closeActive, Dock, focusPanel, newDraft, newSession, newTerminal, reopenTab, toggleTerminal } from "@/dock/Dock";
-import { newSubtask, newTask } from "@/lib/commands";
+import { newSubtask, newTask, openTaskFolder } from "@/lib/commands";
 import { quickProject } from "@/panels/tasks/tree";
 import { match, shortcuts, useKeys } from "@/lib/keymap";
 import { registerCommand } from "@/lib/palette";
@@ -37,6 +37,7 @@ export function App() {
       settings: () => setSettingsOpen(true),
       "new-terminal": newTerminal,
       "toggle-terminal": () => toggleTerminal(),
+      "open-task-folder": () => openTaskFolder(client),
       "close-tab": closeActive,
       "reopen-tab": reopenTab,
       ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`tab-${n}`, () => focusPanel(n)])),

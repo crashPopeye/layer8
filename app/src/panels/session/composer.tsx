@@ -212,6 +212,12 @@ export function Composer({
     return r;
   }
 
+  function openIn(where: string) {
+    if (where === "layer8") return run(task, "open-terminal");
+    if (where === "task-folder") return run(task, "open-folder", { target: "terminal" });
+    return run(task, "open", { target: where });
+  }
+
   async function send(now = false) {
     const { text: body, pastes } = expand(text.trim(), held);
     if (busy || (!body && !images.length && !files.length)) return;
@@ -488,7 +494,7 @@ export function Composer({
         <span className="mx-1 h-4 w-px bg-border" />
         <ModelControl settings={settings} models={caps?.models ?? []} harnesses={target ? [] : harnesses} onChange={change} />
         {taskNode && !create && (
-          <BranchChip task={taskNode} fresh={target ? null : fresh} onFresh={setFresh} onOpen={(where) => (where === "layer8" ? run(task, "open-terminal") : run(task, "open", { target: where }))} />
+          <BranchChip task={taskNode} fresh={target ? null : fresh} onFresh={setFresh} onOpen={openIn} />
         )}
         <span className="ml-auto flex items-center gap-1">
           {!create && (

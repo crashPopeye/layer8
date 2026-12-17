@@ -1,4 +1,4 @@
-import { ChevronDown, Code, Folder, GitBranch, GitBranchPlus, SquareTerminal } from "lucide-react";
+import { ChevronDown, Code, Folder, FolderOpen, GitBranch, GitBranchPlus, SquareTerminal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +37,7 @@ const openTargets = [
   ["finder", "Reveal in Finder", Folder],
 ] as const;
 
-/** The task's branch chip: ahead/behind/dirty at a glance, a menu to open the worktree (`layer8` for a terminal in the app), and for a new session where it runs. */
+/** The task's branch chip: ahead/behind/dirty at a glance, a menu to open the worktree (`layer8` for a terminal in the app) or the task folder (`task-folder`), and for a new session where it runs. */
 export function BranchChip({
   task,
   onOpen,
@@ -52,6 +52,7 @@ export function BranchChip({
   const s = branchStatus(task);
   const canOpen = task.actions.some((a) => a.name === "open");
   const canTerminal = task.actions.some((a) => a.name === "open-terminal");
+  const canOpenFolder = task.actions.some((a) => a.name === "open-folder");
   const canFork = fresh !== null && task.actions.some((a) => a.name === "create-subtask");
   if (!s.branch) return null;
   const title = [`${s.branch} on ${s.base}`, `${s.ahead} ahead, ${s.behind} behind`, `${s.dirty} uncommitted`].join(" · ");
@@ -83,6 +84,11 @@ export function BranchChip({
               <Icon /> {label}
             </DropdownMenuItem>
           ))}
+        {canOpenFolder && (
+          <DropdownMenuItem onSelect={() => onOpen("task-folder")}>
+            <FolderOpen /> Open task folder in terminal app
+          </DropdownMenuItem>
+        )}
         {canFork && (
           <>
             {canOpen && <div role="separator" className="-mx-1 my-1 h-px bg-border" />}

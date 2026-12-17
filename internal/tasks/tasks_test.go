@@ -125,7 +125,7 @@ func TestTaskLifecycle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.home, "tasks", "eng-482")); err != nil {
 		t.Fatal("artifacts folder missing")
 	}
-	if got := names(root); got != "create-subtask done archive open rename set-link set-stage add-shortcut" {
+	if got := names(root); got != "create-subtask done archive open open-folder rename set-link set-stage add-shortcut" {
 		t.Fatalf("actions = %q", got)
 	}
 	if p := e.get("project:api-gateway"); len(p.Children) != 1 || p.Children[0].Addr != "task:eng-482" || !slices.ContainsFunc(p.Actions, func(a tree.Action) bool { return a.Name == "create-task" }) {
@@ -173,12 +173,13 @@ func TestTaskLifecycle(t *testing.T) {
 
 	e.ok("task:eng-482/pr1-store", "open", `{"target":"editor"}`)
 	e.ok("task:eng-482/pr1-store", "open", `{"target":"finder"}`)
-	if want := [][]string{{"-a", "Cursor", t1.Worktree}, {t1.Worktree}}; !slices.EqualFunc(e.opened, want, slices.Equal) {
+	e.ok("task:eng-482/pr1-store", "open-folder", `{"target":"terminal"}`)
+	if want := [][]string{{"-a", "Cursor", t1.Worktree}, {t1.Worktree}, {"-a", "iTerm", t1.Artifacts}}; !slices.EqualFunc(e.opened, want, slices.Equal) {
 		t.Fatalf("opened = %v", e.opened)
 	}
 
 	e.ok("task:eng-482/pr1-store", "done", "")
-	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive open rename set-link set-stage add-shortcut" {
+	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive open open-folder rename set-link set-stage add-shortcut" {
 		t.Fatalf("done actions = %q", got)
 	}
 	r = e.ok("task:eng-482", "archive", "")
@@ -282,8 +283,12 @@ func TestArtifacts(t *testing.T) {
 	os.WriteFile(filepath.Join(e.home, "tasks", "eng-1", ".hidden"), []byte("x"), 0o644)
 
 	a := e.get("artifact:eng-1/notes/05-plan.md")
-	if a.Fields["size"] != int64(6) || a.Fields["type"] != "text/markdown" || names(a) != "write delete" {
+	if a.Fields["size"] != int64(6) || a.Fields["type"] != "text/markdown" || names(a) != "write delete reveal" {
 		t.Fatalf("artifact = %+v", a)
+	}
+	e.ok(a.Addr, "reveal", "")
+	if want := []string{"-R", a.Fields["path"].(string)}; len(e.opened) != 1 || !slices.Equal(e.opened[0], want) {
+		t.Fatalf("opened = %v, want %v", e.opened, want)
 	}
 	data, _ := os.ReadFile(a.Fields["path"].(string))
 	if string(data) != "# Plan" {

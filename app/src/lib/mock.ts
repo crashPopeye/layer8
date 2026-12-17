@@ -53,12 +53,18 @@ const actions: Record<string, Action> = {
     help: "Open the worktree in the terminal, the editor or Finder",
     args: schema(["target"], { target: { enum: ["terminal", "editor", "finder"] } }),
   },
+  "open-folder": {
+    name: "open-folder",
+    help: "Open the task folder, where artifacts are stored, in the terminal, the editor or Finder",
+    args: schema(["target"], { target: { enum: ["terminal", "editor", "finder"] } }),
+  },
   write: {
     name: "write",
     help: "Replace the artifact's content, creating it if needed",
     args: schema(["content"], { content: { type: "string" } }),
   },
   delete: { name: "delete", help: "Delete the artifact" },
+  reveal: { name: "reveal", help: "Show the artifact in Finder" },
   "run-workflow": {
     name: "run-workflow",
     help: "Run a workflow on this task, starting its first step",
@@ -139,8 +145,8 @@ const setStage = (stages: string[]): Action => ({
 });
 
 const taskActions: Record<string, string[]> = {
-  active: ["create-subtask", "done", "archive", "open", "rename", "set-stage", "refresh-pr"],
-  done: ["reopen", "archive", "open", "rename", "set-stage"],
+  active: ["create-subtask", "done", "archive", "open", "open-folder", "rename", "set-stage", "refresh-pr"],
+  done: ["reopen", "archive", "open", "open-folder", "rename", "set-stage"],
   archived: ["reopen"],
 };
 
@@ -309,7 +315,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
           type: mediaType(rel),
           url: `/api/artifact?addr=${encodeURIComponent(addr)}`,
         });
-      return { addr, kind, title: rel, fields, children: [], actions: a ? [actions.write, actions.delete] : [actions.write] };
+      return { addr, kind, title: rel, fields, children: [], actions: a ? [actions.write, actions.delete, actions.reveal] : [actions.write] };
     }
     throw new Error(`not found: ${addr}`);
   }
@@ -422,6 +428,10 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
         return mockPRs[t!.slug] ? ok(`refreshed PR #${mockPRs[t!.slug].number}`) : ok(`no pull request from ${t!.branch}`);
       case "open":
         return ok(`opened ${n.fields!.worktree} in ${args.target}`);
+      case "open-folder":
+        return ok(`opened ${n.fields!.artifacts} in ${args.target}`);
+      case "reveal":
+        return ok(`revealed ${n.fields!.path} in Finder`);
       case "write":
         artifacts.set(n.addr.slice("artifact:".length), { content: args.content, modified: new Date().toISOString() });
         return ok(`wrote ${args.content.length} bytes to ${n.addr}`);

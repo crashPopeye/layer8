@@ -19,6 +19,7 @@ const task: Node = {
   children: [],
   actions: [
     { name: "open", help: "" },
+    { name: "open-folder", help: "" },
     { name: "create-subtask", help: "" },
   ],
 };
@@ -35,6 +36,10 @@ it("shows the branch with ahead, behind and dirty counts, and opens the worktree
   expect(screen.queryByText("New session runs in")).toBeNull();
   fireEvent.click(screen.getByRole("menuitem", { name: "Open in terminal app" }));
   expect(onOpen).toHaveBeenCalledWith("terminal");
+
+  openMenu();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Open task folder in terminal app" }));
+  expect(onOpen).toHaveBeenCalledWith("task-folder");
 });
 
 it("lets a new session run in a new sub-task worktree", () => {
