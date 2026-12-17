@@ -56,8 +56,8 @@ func (r *run) idleLive() bool {
 }
 
 // say records a user turn and delivers it, starting or queueing a process when the session has none.
-// It returns the message id.
-func (m *Manager) say(id8 string, msg harness.UserMessage, by tree.Actor) (string, error) {
+// pastes go on the recorded event only: the agent gets msg as is. It returns the message id.
+func (m *Manager) say(id8 string, msg harness.UserMessage, pastes []Paste, by tree.Actor) (string, error) {
 	msg.ID = uuid.NewString()
 	data := map[string]any{"id": msg.ID, "text": msg.Text, "by": by.String()}
 	if len(msg.Files) > 0 {
@@ -69,6 +69,9 @@ func (m *Manager) say(id8 string, msg harness.UserMessage, by tree.Actor) (strin
 			images = append(images, map[string]any{"mediaType": img.MediaType, "data": img.Data})
 		}
 		data["images"] = images
+	}
+	if len(pastes) > 0 {
+		data["pastes"] = pastes
 	}
 	m.record(id8, harness.EventUser, data)
 	m.mu.Lock()

@@ -399,6 +399,66 @@ func TestInterruptDeniesPendingApprovals(t *testing.T) {
 	e.waitStatus(s, "idle")
 }
 
+// userEvents returns the data of the session's stored user events, as the app reads them.
+func (e *env) userEvents(s tree.Addr) []map[string]any {
+	e.t.Helper()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/sessions/"+s.Path()+"/events", nil)
+	req.SetPathValue("id8", s.Path())
+	e.m.ServeEvents(rec, req)
+	var body struct {
+		Events []struct {
+			Type string
+			Data map[string]any
+		}
+	}
+	json.Unmarshal(rec.Body.Bytes(), &body)
+	var list []map[string]any
+	for _, ev := range body.Events {
+		if ev.Type == string(harness.EventUser) {
+			list = append(list, ev.Data)
+		}
+	}
+	return list
+}
+
+func TestSayStoresPastesOnTheUserEvent(t *testing.T) {
+	e := newEnv(t, sessions.Options{})
+	s, p := e.start(`{"prompt":"a"}`)
+	p.take(t)
+	e.ok(s, "say", `{"text":"look: 0123456789 thanks","pastes":[{"start":6,"end":16},{"start":3,"end":8},{"start":20,"end":99}]}`)
+	if msg := p.take(t); msg.Text != "look: 0123456789 thanks" {
+		t.Fatalf("agent got %q, want the text as sent", msg.Text)
+	}
+	users := e.userEvents(s)
+	if len(users) != 2 {
+		t.Fatalf("user events = %v", users)
+	}
+	if _, ok := users[0]["pastes"]; ok {
+		t.Fatalf("a message without pastes stored %v", users[0])
+	}
+	got, _ := json.Marshal(users[1]["pastes"])
+	if string(got) != `[{"end":16,"start":6},{"end":23,"start":20}]` {
+		t.Fatalf("stored pastes = %s", got)
+	}
+}
+
+func TestStartSessionShiftsPastesPastTheSkill(t *testing.T) {
+	e := newEnv(t, sessions.Options{})
+	s, p := e.start(`{"skill":"layer8:plan","prompt":"  PASTE then","pastes":[{"start":2,"end":7}]}`)
+	if msg := p.take(t); msg.Text != "/layer8:plan PASTE then" {
+		t.Fatalf("agent got %q", msg.Text)
+	}
+	users := e.userEvents(s)
+	got, _ := json.Marshal(users[0]["pastes"])
+	if string(got) != `[{"end":18,"start":13}]` {
+		t.Fatalf("stored pastes = %s", got)
+	}
+	if text := users[0]["text"].(string); text[13:18] != "PASTE" {
+		t.Fatalf("range points at %q", text[13:18])
+	}
+}
+
 func TestOneResultCanAnswerSeveralMessages(t *testing.T) {
 	e := newEnv(t, sessions.Options{})
 	s, p := e.start(`{"prompt":"a"}`)

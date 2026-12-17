@@ -69,7 +69,8 @@ func (s *Service) registerRuns() {
 			Args: json.RawMessage(`{"type":"object","required":["workflow"],"properties":{
 				"workflow":{"type":"string","description":"Workflow name, from the workflow:<name> children of app"},
 				"autopilot":{"type":"boolean","description":"Start each next step as soon as the previous one finishes, instead of waiting for next-step"},
-				"prompt":{"type":"string","description":"First message for step 1's session, sent after /<skill>"}}}`)},
+				"prompt":{"type":"string","description":"First message for step 1's session, sent after /<skill>"},
+				"pastes":{"type":"array","items":{"type":"object","required":["start","end"],"properties":{"start":{"type":"integer"},"end":{"type":"integer"}}},"description":"Pasted spans of the prompt, in UTF-16 code units, shown collapsed in the transcript"}}}`)},
 		tree.Action{Name: "advance", Help: "Mark the current workflow step finished here; called by a workflow skill when its work is done", Run: s.advance,
 			When: workflowStatus(stateRunning),
 			Args: json.RawMessage(`{"type":"object","properties":{"step":{"type":"string","description":"Step expected to be current; nothing happens if another step is"}}}`)},
@@ -222,6 +223,7 @@ func (s *Service) runWorkflow(ctx context.Context, n tree.Node, args json.RawMes
 		Workflow  string
 		Autopilot bool
 		Prompt    string
+		Pastes    json.RawMessage
 	}
 	json.Unmarshal(args, &a)
 	w, err := s.find(a.Workflow)
@@ -244,7 +246,7 @@ func (s *Service) runWorkflow(ctx context.Context, n tree.Node, args json.RawMes
 	if err := s.enterStep(ctx, r); err != nil {
 		return tree.Result{}, err
 	}
-	msg, err := s.proceed(ctx, r, by, a.Prompt)
+	msg, err := s.proceed(ctx, r, by, first{Prompt: a.Prompt, Pastes: a.Pastes})
 	if err != nil {
 		return tree.Result{}, err
 	}
@@ -317,9 +319,16 @@ func (s *Service) subtasks(ctx context.Context, slug string) ([]*entry, error) {
 	return list, rows.Err()
 }
 
+// first is the first message of a workflow's step 1, given to run-workflow.
+// Pastes stays raw JSON: start-session checks it.
+type first struct {
+	Prompt string
+	Pastes json.RawMessage
+}
+
 // startReady starts every pending entry whose predecessor is done, in stack order:
 // a session for a skill step, or the action itself, which finishes the entry, for an action step.
-func (s *Service) startReady(ctx context.Context, r *run, by tree.Actor, prompt string) string {
+func (s *Service) startReady(ctx context.Context, r *run, by tree.Actor, f first) string {
 	st := r.step()
 	var started []string
 	for more := true; more; {
@@ -328,7 +337,7 @@ func (s *Service) startReady(ctx context.Context, r *run, by tree.Actor, prompt 
 			if e.State != statePending || (e.After != "" && r.entry(e.After) != nil && r.entry(e.After).State != stateDone) {
 				continue
 			}
-			res := s.tree.Do(ctx, by, []tree.Op{st.op(taskAddr(e.Task), prompt)})[0]
+			res := s.tree.Do(ctx, by, []tree.Op{st.op(taskAddr(e.Task), f)})[0]
 			switch {
 			case !res.OK:
 				e.State, e.Error = stateFailed, res.Message
@@ -352,27 +361,24 @@ func (s *Service) startReady(ctx context.Context, r *run, by tree.Actor, prompt 
 	return msg
 }
 
-// op is the operation that starts st on target.
-func (st Step) op(target tree.Addr, prompt string) tree.Op {
+// op is the operation that starts st on target, with f as the session's first message.
+func (st Step) op(target tree.Addr, f first) tree.Op {
 	if st.Action != "" {
 		args, _ := json.Marshal(st.Args)
 		return tree.Op{Target: target, Action: st.Action, Args: args}
 	}
-	args, _ := json.Marshal(map[string]string{"skill": st.Skill, "harness": st.Harness, "model": st.Model, "effort": st.Effort, "title": st.Name, "prompt": prompt})
-	return tree.Op{Target: target, Action: "start-session", Args: compact(args)}
-}
-
-// compact drops empty string fields so start-session applies its own defaults.
-func compact(args []byte) json.RawMessage {
-	var m map[string]string
-	json.Unmarshal(args, &m)
-	for k, v := range m {
-		if v == "" {
-			delete(m, k)
+	// Empty fields are left out so start-session applies its own defaults.
+	args := map[string]any{}
+	for k, v := range map[string]string{"skill": st.Skill, "harness": st.Harness, "model": st.Model, "effort": st.Effort, "title": st.Name, "prompt": f.Prompt} {
+		if v != "" {
+			args[k] = v
 		}
 	}
-	out, _ := json.Marshal(m)
-	return out
+	if len(f.Pastes) > 0 && string(f.Pastes) != "null" {
+		args["pastes"] = f.Pastes
+	}
+	out, _ := json.Marshal(args)
+	return tree.Op{Target: target, Action: "start-session", Args: out}
 }
 
 func countState(r *run, state string) int {
@@ -390,12 +396,12 @@ func (s *Service) finish(ctx context.Context, r *run, done []*entry, by tree.Act
 	for _, e := range done {
 		e.State = stateDone
 	}
-	return s.proceed(ctx, r, by, "")
+	return s.proceed(ctx, r, by, first{})
 }
 
 // proceed starts what can start now, and moves the run on when the whole step is done.
-func (s *Service) proceed(ctx context.Context, r *run, by tree.Actor, prompt string) (string, error) {
-	msg := s.startReady(ctx, r, by, prompt)
+func (s *Service) proceed(ctx context.Context, r *run, by tree.Actor, f first) (string, error) {
+	msg := s.startReady(ctx, r, by, f)
 	if n := countState(r, stateDone); n < len(r.Entries) {
 		if n > 0 {
 			msg += fmt.Sprintf(": %d of %d done", n, len(r.Entries))
@@ -412,7 +418,7 @@ func (s *Service) proceed(ctx context.Context, r *run, by tree.Actor, prompt str
 		if err := s.enterStep(ctx, r); err != nil {
 			return "", err
 		}
-		next, err := s.proceed(ctx, r, by, "")
+		next, err := s.proceed(ctx, r, by, first{})
 		return fmt.Sprintf("step %s done; autopilot: %s", finished, next), err
 	default:
 		r.Status = stateWaiting
@@ -481,7 +487,7 @@ func (s *Service) nextStep(ctx context.Context, n tree.Node, _ json.RawMessage, 
 	if err := s.enterStep(ctx, r); err != nil {
 		return tree.Result{}, err
 	}
-	msg, err := s.proceed(ctx, r, by, "")
+	msg, err := s.proceed(ctx, r, by, first{})
 	if err != nil {
 		return tree.Result{}, err
 	}
