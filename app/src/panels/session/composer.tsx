@@ -1,6 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { ArrowUp, AtSign, ChevronDown, ImagePlus, Paperclip, Square, X, Zap } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type SyntheticEvent } from "react";
 import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -21,6 +21,7 @@ import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
 import { apply, rank, trigger, type MenuItem } from "./menu";
 import type { Image } from "./model";
+import { collapses, copyText, erase, expand, label, replace, snap, spans, type Held } from "./paste";
 import { ModelControl, type Model, type Settings } from "./settings";
 import { draftTab } from "@/dock/content";
 import { openSession } from "@/dock/Dock";
@@ -104,6 +105,8 @@ export function Composer({
   const [caret, setCaret] = useState(0);
   const [images, setImages] = useState<(Image & { name: string })[]>([]);
   const [files, setFiles] = useState<string[]>([]);
+  const [held, setHeld] = useState<Held[]>([]);
+  const pasteNo = useRef(0);
   const defaults = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.defaults;
   const [edits, setEdits] = useState<Partial<Settings>>({});
   const { harness = "claude", model = "", effort = "", permissionMode = "" } = defaults ?? {};
@@ -205,15 +208,16 @@ export function Composer({
   }
 
   async function send(now = false) {
-    const body = text.trim();
+    const { text: body, pastes } = expand(text.trim(), held);
     if (busy || (!body && !images.length && !files.length)) return;
     setBusy(true);
     setError(null);
-    const say = {
-      text: body,
+    const pasted = pastes.length ? { pastes } : {};
+    const attachments = {
       ...(files.length && { files }),
       ...(images.length && { images: images.map(({ mediaType, data }) => ({ mediaType, data })) }),
     };
+    const say = { text: body, ...pasted, ...attachments };
     let ok: boolean;
     if (target) ok = (await run(target, "say", now ? { ...say, now } : say)).ok;
     else {
@@ -223,10 +227,10 @@ export function Composer({
       const started = !home.ok
         ? home
         : armed
-          ? await run(home.addr, "run-workflow", { ...armed, prompt: body })
-          : await run(home.addr, "start-session", attached ? { ...opts, title: body.split("\n")[0].slice(0, 60) || "Session" } : { ...opts, prompt: body });
+          ? await run(home.addr, "run-workflow", { ...armed, prompt: body, ...pasted })
+          : await run(home.addr, "start-session", attached ? { ...opts, title: body.split("\n")[0].slice(0, 60) || "Session" } : { ...opts, prompt: body, ...pasted });
       if (armed && started.ok) arm(task, null);
-      ok = started.ok && (!attached || (await run(started.addr, "say", armed ? { ...say, text: "" } : say)).ok);
+      ok = started.ok && (!attached || (await run(started.addr, "say", armed ? { ...attachments, text: "" } : say)).ok);
       if (started.ok) openSession(started.addr, home.addr, create ? draftTab(task).id : undefined);
     }
     setBusy(false);
@@ -234,6 +238,8 @@ export function Composer({
     edit("", 0);
     setImages([]);
     setFiles([]);
+    setHeld([]);
+    pasteNo.current = 0;
   }
 
   async function createOnce(body: string) {
@@ -284,6 +290,15 @@ export function Composer({
       lastEsc.current = Date.now();
       return;
     }
+    if ((e.key === "Backspace" || e.key === "Delete") && !e.altKey && !e.metaKey && !e.ctrlKey && !e.nativeEvent.isComposing) {
+      const r = erase(text, held, e.currentTarget.selectionStart, e.currentTarget.selectionEnd, e.key);
+      if (r) {
+        e.preventDefault();
+        nextCaret.current = r.caret;
+        edit(r.text, r.caret);
+      }
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       send(running && (e.metaKey || e.ctrlKey));
@@ -296,11 +311,41 @@ export function Composer({
     return imgs.length;
   }
 
-  function onPaste(e: ClipboardEvent) {
+  function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
     if ([...e.clipboardData.files].some((x) => x.type.startsWith("image/"))) {
       e.preventDefault();
-      addImages(e.clipboardData.files);
+      return addImages(e.clipboardData.files);
     }
+    const pasted = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n");
+    if (!collapses(pasted)) return;
+    e.preventDefault();
+    const n = ++pasteNo.current;
+    const h = { n, label: label(n, pasted), text: pasted };
+    const next = replace(text, held, e.currentTarget.selectionStart, e.currentTarget.selectionEnd, h.label);
+    setHeld([...held, h]);
+    nextCaret.current = next.caret;
+    edit(next.text, next.caret);
+  }
+
+  /** Keeps the caret and the selection edges out of labels. */
+  function onSelect(e: SyntheticEvent<HTMLTextAreaElement>) {
+    const el = e.currentTarget;
+    const start = snap(text, held, el.selectionStart);
+    const end = snap(text, held, el.selectionEnd);
+    if (start !== el.selectionStart || end !== el.selectionEnd) el.setSelectionRange(start, end, el.selectionDirection);
+    setCaret(el.selectionStart);
+  }
+
+  /** Copy and cut give the pasted text of each label in the selection. */
+  function onCopy(e: ClipboardEvent<HTMLTextAreaElement>, cut = false) {
+    const { selectionStart: start, selectionEnd: end } = e.currentTarget;
+    if (!spans(text, held).some((s) => s.start < end && s.end > start)) return;
+    e.preventDefault();
+    e.clipboardData.setData("text/plain", copyText(text, held, start, end));
+    if (!cut) return;
+    const next = replace(text, held, start, end, "");
+    nextCaret.current = next.caret;
+    edit(next.text, next.caret);
   }
 
   function onDrop(e: DragEvent) {
@@ -383,9 +428,11 @@ export function Composer({
               : "Describe the task for a new session — / for skills, @ for files"
         }
         onChange={(e) => edit(e.target.value, e.target.selectionStart)}
-        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+        onSelect={onSelect}
         onKeyDown={onKeyDown}
         onPaste={onPaste}
+        onCopy={(e) => onCopy(e)}
+        onCut={(e) => onCopy(e, true)}
         className="block max-h-60 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 leading-relaxed outline-none placeholder:text-muted-foreground/70"
       />
       {(images.length > 0 || files.length > 0) && (
