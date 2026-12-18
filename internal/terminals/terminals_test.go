@@ -19,7 +19,7 @@ import (
 	"github.com/crashPopeye/layer8/internal/tree"
 )
 
-func TestOpenAttachReplayExitClose(t *testing.T) {
+func TestOpenAttachReplayExit(t *testing.T) {
 	f := setup(t)
 	r := f.do("task:eng-482", "open-terminal")
 	if !r.OK || r.Addr.Kind() != "terminal" {
@@ -28,7 +28,7 @@ func TestOpenAttachReplayExitClose(t *testing.T) {
 	if len(f.ui) != 1 || f.ui[0] != `ui {"addr":"`+string(r.Addr)+`","verb":"focus"}` {
 		t.Fatalf("ui events = %v", f.ui)
 	}
-	tr, dir, do := f.tree, f.dir, f.do
+	tr, dir := f.tree, f.dir
 	task, _ := tr.Get(t.Context(), tree.Actor{Kind: "user"}, "task:eng-482", 1)
 	if len(task.Children) != 1 || task.Children[0].Addr != r.Addr || task.Children[0].Status != "running" {
 		t.Fatalf("task children = %+v", task.Children)
@@ -56,24 +56,39 @@ func TestOpenAttachReplayExitClose(t *testing.T) {
 		t.Fatalf("replay = %q, %v", replay, err)
 	}
 	c.Write(ctx, websocket.MessageBinary, []byte("exit 3\n"))
-	for {
-		if _, _, err := c.Read(ctx); err != nil {
-			if websocket.CloseStatus(err) != websocket.StatusNormalClosure {
-				t.Fatalf("after exit: %v", err)
-			}
-			break
-		}
+	readToClose(t, ctx, c)
+	f.assertGone(t, r.Addr)
+	if c, _, err := websocket.Dial(ctx, url, nil); err == nil {
+		c.CloseNow()
+		t.Fatal("dial after exit succeeded")
 	}
-	n, _ := tr.Get(t.Context(), tree.Actor{Kind: "user"}, r.Addr, 0)
-	if n.Fields["status"] != "exited" || n.Fields["exitCode"] != 3 {
-		t.Fatalf("after exit = %+v", n.Fields)
-	}
+}
 
-	if res := do(r.Addr, "close"); !res.OK {
+func TestCloseRunning(t *testing.T) {
+	f := setup(t)
+	a := f.do("task:eng-482", "open-terminal").Addr
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	c := f.start(t, ctx, a)
+	if res := f.do(a, "close"); !res.OK {
 		t.Fatalf("close = %+v", res)
 	}
-	if _, err := tr.Get(t.Context(), tree.Actor{Kind: "user"}, r.Addr, 0); !errors.Is(err, tree.ErrNotFound) {
-		t.Fatalf("after close err = %v", err)
+	readToClose(t, ctx, c)
+	f.assertGone(t, a)
+}
+
+func TestExitAnyCodeRemoves(t *testing.T) {
+	for _, cmd := range []string{"exit 0", "exit 1"} {
+		t.Run(cmd, func(t *testing.T) {
+			f := setup(t)
+			a := f.do("task:eng-482", "open-terminal").Addr
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			c := f.start(t, ctx, a)
+			c.Write(ctx, websocket.MessageBinary, []byte(cmd+"\n"))
+			readToClose(t, ctx, c)
+			f.assertGone(t, a)
+		})
 	}
 }
 
@@ -157,6 +172,44 @@ func setup(t *testing.T) *fixture {
 
 func (f *fixture) url(a tree.Addr) string {
 	return "ws" + strings.TrimPrefix(f.srv.URL, "http") + "/api/terminals/" + a.Path() + "/ws"
+}
+
+// start attaches to terminal a, starts its shell, and waits until it runs commands.
+func (f *fixture) start(t *testing.T, ctx context.Context, a tree.Addr) *websocket.Conn {
+	t.Helper()
+	c, _, err := websocket.Dial(ctx, f.url(a), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.CloseNow() })
+	c.Write(ctx, websocket.MessageText, []byte(`{"cols":80,"rows":24}`))
+	c.Write(ctx, websocket.MessageBinary, []byte("echo rea''dy\n"))
+	readUntil(t, ctx, c, "ready")
+	return c
+}
+
+// assertGone checks that terminal a no longer exists and its task lists no terminal.
+func (f *fixture) assertGone(t *testing.T, a tree.Addr) {
+	t.Helper()
+	if _, err := f.tree.Get(t.Context(), tree.Actor{Kind: "user"}, a, 0); !errors.Is(err, tree.ErrNotFound) {
+		t.Fatalf("get %s err = %v, want not found", a, err)
+	}
+	if task, _ := f.tree.Get(t.Context(), tree.Actor{Kind: "user"}, "task:eng-482", 1); len(task.Children) != 0 {
+		t.Fatalf("task children = %+v", task.Children)
+	}
+}
+
+// readToClose reads until the server closes the connection, and fails unless it closed with 1000.
+func readToClose(t *testing.T, ctx context.Context, c *websocket.Conn) {
+	t.Helper()
+	for {
+		if _, _, err := c.Read(ctx); err != nil {
+			if websocket.CloseStatus(err) != websocket.StatusNormalClosure {
+				t.Fatalf("read: %v", err)
+			}
+			return
+		}
+	}
 }
 
 // readUntil reads output until it contains want.

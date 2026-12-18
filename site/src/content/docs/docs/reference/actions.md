@@ -193,14 +193,14 @@ Only you can answer approvals, in the window. `allow` and `deny` from the CLI, a
 
 ## terminal
 
-Address: `terminal:<id>`. The daemon runs the shell, so it keeps going when you hide it or close the window. Terminals do not survive a restart of the daemon.
+Address: `terminal:<id>`. The daemon runs the shell, so it keeps going when you hide it or close the window. Terminals do not survive a restart of the daemon. A terminal goes away when its process ends.
 
 | Field | Content |
 |---|---|
 | `task` | the task it belongs to |
 | `cwd` | the folder it started in |
-| `status` | `running` or `exited` |
-| `exitCode` | once it has exited |
+| `status` | `running`, or `exited` when its shell could not start |
+| `exitCode` | when `status` is `exited` |
 
 | Action | Arguments | Available | Does |
 |---|---|---|---|

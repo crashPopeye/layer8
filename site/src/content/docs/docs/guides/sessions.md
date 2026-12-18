@@ -146,7 +146,7 @@ A fork copies the conversation, not the files: both sessions work in the same wo
 
 ## Terminals
 
-Press ⌘J to show or hide a terminal under the session, in the task's worktree. ⌃\` opens another one. Hiding the pane leaves its terminals running, and so does closing the window.
+Press ⌘J to show or hide a terminal under the session, in the task's worktree. ⌃\` opens another one. Hiding the pane leaves its terminals running, and so does closing the window. Type `exit` or press ⌃D to end the shell. Its terminal closes, and the pane shows the task's next terminal, or hides when there is none.
 
 ![A terminal below a session, in the task's worktree](../../../../assets/shots/terminal.png)
 

@@ -1,3 +1,4 @@
+import { NotFound } from "./client";
 import type { UiSettings } from "./keymap";
 import { mockSessions, startSession } from "./mock-sessions";
 import type { Action, Addr, Client, L8Event, Node, Op, Result, Summary } from "./types";
@@ -330,7 +331,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
         });
       return { addr, kind, title: rel, fields, children: [], actions: a ? [actions.write, actions.delete, actions.reveal] : [actions.write] };
     }
-    throw new Error(`not found: ${addr}`);
+    throw new NotFound(`not found: ${addr}`);
   }
 
   function summaries(addr: Addr, depth: number): Summary[] {

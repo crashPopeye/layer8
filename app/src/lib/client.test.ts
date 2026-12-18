@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { httpClient, Unreachable } from "./client";
+import { httpClient, NotFound, Unreachable } from "./client";
 import type { L8Event } from "./types";
 
 class FakeEventSource {
@@ -79,6 +79,20 @@ describe("httpClient", () => {
   it("throws the daemon's error message", async () => {
     fakeFetch(404, { error: "not found: task:nope" });
     await expect(httpClient(info).getNode("task:nope")).rejects.toThrow("not found: task:nope");
+  });
+
+  it("says a node is not found when the daemon answers 404", async () => {
+    fakeFetch(404, { error: "not found: terminal:gone" });
+    const err = await httpClient(info).getNode("terminal:gone").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NotFound);
+    expect((err as Error).message).toBe("not found: terminal:gone");
+  });
+
+  it("keeps other errors apart from not found", async () => {
+    fakeFetch(409, { error: "not available right now" });
+    const err = await httpClient(info).getNode("task:busy").catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(NotFound);
+    expect((err as Error).message).toBe("not available right now");
   });
 
   it("says the daemon can't be reached when a request gets no response", async () => {

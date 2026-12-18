@@ -153,12 +153,11 @@ func (s *Service) children(_ context.Context, task tree.Addr) ([]tree.Summary, e
 }
 
 func (s *Service) closeAction(_ context.Context, n tree.Node, _ json.RawMessage, _ tree.Actor) (tree.Result, error) {
-	id := n.Addr.Path()
-	s.mu.Lock()
-	t := s.terms[id]
-	delete(s.terms, id)
-	s.order = slices.DeleteFunc(s.order, func(o string) bool { return o == id })
-	s.mu.Unlock()
+	t := s.lookup(n.Addr.Path())
+	if t == nil {
+		return tree.Result{}, fmt.Errorf("%w: %s", tree.ErrNotFound, n.Addr)
+	}
+	s.remove(t)
 	t.mu.Lock()
 	if t.pty != nil {
 		syscall.Kill(-t.cmd.Process.Pid, syscall.SIGHUP)
@@ -166,13 +165,22 @@ func (s *Service) closeAction(_ context.Context, n tree.Node, _ json.RawMessage,
 		t.end(-1)
 	}
 	t.mu.Unlock()
-	if t.task != "" {
-		s.tree.Changed(t.task)
-	}
+	s.tree.Changed(n.Addr, t.task)
 	return tree.Result{Message: "closed " + string(n.Addr)}, nil
 }
 
-// pump copies the terminal's output to its scrollback and readers until the process ends.
+// remove takes t out of the service's terminals and order; it does nothing when t is already gone.
+func (s *Service) remove(t *term) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.terms[t.id] != t {
+		return
+	}
+	delete(s.terms, t.id)
+	s.order = slices.DeleteFunc(s.order, func(o string) bool { return o == t.id })
+}
+
+// pump copies the terminal's output to its scrollback and readers until the process ends, then removes the terminal.
 func (s *Service) pump(t *term) {
 	buf := make([]byte, 32<<10)
 	for {
@@ -186,6 +194,8 @@ func (s *Service) pump(t *term) {
 	}
 	t.cmd.Wait()
 	t.pty.Close()
+	// Remove before finish, so a reader that sees the socket close with 1000 finds the terminal gone.
+	s.remove(t)
 	t.finish(t.cmd.ProcessState.ExitCode())
 	s.tree.Changed(addr(t.id), t.task)
 }
@@ -260,7 +270,8 @@ type resize struct {
 }
 
 // ServeWS streams terminal {id}: binary frames out are output (the scrollback first), binary frames in are input,
-// and text frames in are resize messages. It closes with 1000 when the process has ended and 1013 when the reader fell behind.
+// and text frames in are resize messages. It closes with 1000 when the process has ended (the terminal is gone by then)
+// and 1013 when the reader fell behind.
 func (s *Service) ServeWS(w http.ResponseWriter, r *http.Request) {
 	t := s.lookup(r.PathValue("id"))
 	if t == nil {

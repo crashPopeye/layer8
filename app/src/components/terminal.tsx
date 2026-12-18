@@ -5,6 +5,7 @@ import "@xterm/xterm/css/xterm.css";
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { NotFound } from "@/lib/client";
 import { useAction, useClient, useNode } from "@/lib/react";
 import { whenInSight } from "@/lib/sight";
 import type { Addr } from "@/lib/types";
@@ -27,13 +28,20 @@ export function terminalFont(mono: string): string {
   return `"MesloLGS NF", "JetBrainsMono Nerd Font", "Symbols Nerd Font Mono", ${mono}`;
 }
 
-/** A live daemon terminal: attaches over WebSocket, replays its scrollback, and reattaches while it runs; onClosed follows its close button, actions lead its header. */
+/** A live daemon terminal: attaches over WebSocket, replays its scrollback, and reattaches while it runs; onClosed runs once when the terminal is gone (its process ended or it was closed), actions lead its header. */
 export function TerminalView({ addr, onClosed, actions }: { addr: Addr; onClosed?: () => void; actions?: ReactNode }) {
   const client = useClient();
   const host = useRef<HTMLDivElement>(null);
   const { node, error } = useNode(addr, 0);
   const { run } = useAction(addr);
   const exists = node !== null;
+  const gone = !!client.socket && error instanceof NotFound;
+  const closed = useRef(onClosed);
+  closed.current = onClosed;
+
+  useEffect(() => {
+    if (gone) closed.current?.();
+  }, [gone]);
 
   useEffect(() => {
     const el = host.current;
@@ -111,7 +119,7 @@ export function TerminalView({ addr, onClosed, actions }: { addr: Addr; onClosed
         </span>
         <span className="flex-1" />
         {f.status === "exited" && <span>exited with code {String(f.exitCode)}</span>}
-        <Button variant="ghost" size="icon-xs" title="Close terminal" onClick={() => run("close").then((r) => r.ok && onClosed?.())}>
+        <Button variant="ghost" size="icon-xs" title="Close terminal" onClick={() => void run("close")}>
           <X />
         </Button>
       </div>

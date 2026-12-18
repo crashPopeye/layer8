@@ -44,7 +44,7 @@ Plugins can add badges to the rows. See [Tasks](tasks.md) for what each action d
 
 Each task has one tab. It shows one thing at a time: a session, a new session, an artifact or the task's changes. Click another session in the sidebar, an artifact or a changed file, and the task's tab switches to it. The tab's title reads `Fix invoice rounding · Round totals`.
 
-Terminals open in a pane under the chat, with a chip for each one. ⌘J shows and hides it. The shell runs in the daemon, so hiding the pane or closing the window does not stop it.
+Terminals open in a pane under the chat, with a chip for each one. ⌘J shows and hides it. The shell runs in the daemon, so hiding the pane or closing the window does not stop it. A terminal closes when its shell exits.
 
 ![A terminal in the task's worktree, in the pane under the chat](../../../../assets/shots/terminal.png)
 

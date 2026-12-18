@@ -12,6 +12,9 @@ export class Unreachable extends Error {
   }
 }
 
+/** A request the daemon answered with 404: the node or path does not exist. */
+export class NotFound extends Error {}
+
 const unreachable = () => {
   throw new Unreachable();
 };
@@ -26,6 +29,7 @@ export function httpClient({ url, token }: DaemonInfo): Client {
   async function call<T>(path: string, init?: RequestInit, actor = "user"): Promise<T> {
     const res = await fetch(base + path, { ...init, headers: { ...headers, "X-Layer8-Actor": actor } }).catch(unreachable);
     const body = await res.json().catch(res.ok ? unreachable : () => ({}));
+    if (res.status === 404) throw new NotFound(body.error ?? "404 Not Found");
     if (!res.ok) throw new Error(body.error ?? `${res.status} ${res.statusText}`);
     return body as T;
   }
