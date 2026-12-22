@@ -3,6 +3,7 @@ import { initial, press, selection, type Buffer, type EditorState, type Mode } f
 
 const named: Record<string, Partial<KeyboardEvent>> = {
   "<Esc>": { key: "Escape" },
+  "<C-[>": { key: "[", ctrlKey: true },
   "<CR>": { key: "Enter" },
   "<C-r>": { key: "r", ctrlKey: true },
   "<Down>": { key: "ArrowDown" },
@@ -135,6 +136,58 @@ const rows: Row[] = [
   ["a|bc", "VV", "a|bc"],
   ["a|bcd", "v2lx", "|a", "normal", "bcd"],
   ["a\n|b\nc", "VGd", "|a", "normal", ["b\nc", "lines"]],
+  // find
+  ["|foo xbar xb", "fx", "foo |xbar xb"],
+  ["|foo xbar xb", "2fx", "foo xbar |xb"],
+  ["|foo xbar", "tx", "foo| xbar"],
+  ["foo xba|r", "Fo", "fo|o xbar"],
+  ["foo xba|r", "To", "foo| xbar"],
+  ["|foo\nxbar", "fx", "|foo\nxbar"],
+  ["|foo x", "2fx", "|foo x"],
+  ["|a1b", "f1", "a|1b"],
+  ["|foo hbar", "f<Left>", "|foo hbar"],
+  ["|a,b,c,d", "f,;", "a,b|,c,d"],
+  ["|a,b,c,d", "f,2;", "a,b,c|,d"],
+  ["|a,b,c,d", "f,;,", "a|,b,c,d"],
+  ["|a,b,c,d", "t,;", "a,|b,c,d"],
+  ["|a,b", ";", "|a,b"],
+  // find with an operator
+  ["|foo xbar", "dtx", "|xbar", "normal", "foo "],
+  ["|foo bar baz", "dt ", "| bar baz", "normal", "foo"],
+  ["|foo xbar", "dfx", "|bar", "normal", "foo x"],
+  ["|a,b,c,d", "d2t,", "|,c,d", "normal", "a,b"],
+  ["|a,b,c,d", "2dt,", "|,c,d", "normal", "a,b"],
+  ["|a,b,c,d", "t,d;", "|,c,d", "normal", "a,b"],
+  ["a|xb", "dtb", "a|b", "normal", "x"],
+  ["foo xba|r", "dFx", "foo |r", "normal", "xba"],
+  ["foo xba|r", "dTx", "foo x|r", "normal", "ba"],
+  ["|foo(bar)", "ct({baz}<Esc>", "ba|z(bar)", "normal", "foo"],
+  ["|foo xbar", "yfxP", "foo |xfoo xbar", "normal", "foo x"],
+  ["|foo", "dtz", "|foo", "normal", ""],
+  ["|foo", "dtzx", "|oo", "normal", "f"],
+  ["|foo xbar", "dtxu", "|foo xbar"],
+  ["|foo xbar", "dt<Esc>x", "|oo xbar", "normal", "f"],
+  ["|foo xbar", "dt<C-[>x", "|oo xbar", "normal", "f"],
+  ["|foo Xbar", "dt<Shift>X", "|Xbar", "normal", "foo "],
+  ["|foo xbar", "vtxd", "|xbar", "normal", "foo "],
+  ["|a,b,c", "vf,;d", "|c", "normal", "a,b,"],
+  // join
+  ["f|oo\nbar", "J", "foo| bar"],
+  ["f|oo  \n  bar", "J", "foo  |bar"],
+  ["|foo(\n  )", "J", "foo(|)"],
+  ["|foo\n\nbar", "J", "fo|o\nbar"],
+  ["|\nbar", "J", "|bar"],
+  ["|a\nb\nc\nd", "3J", "a b| c\nd"],
+  ["|a\nb", "9J", "a| b"],
+  ["a\n|b", "J", "a\n|b"],
+  ["|a\nb\nc", "JJ", "a b| c"],
+  ["|a\nb", "Ju", "|a\nb"],
+  ["|a\nb\nc\nd", "VjjJ", "a b| c\nd"],
+  ["|a\nb\nc", "vJ", "a| b\nc"],
+  ["|a", "vJ", "|a"],
+  // ⌃[ is Esc
+  ["ab|c", "i<C-[>", "a|bc"],
+  ["a|bc", "vl<C-[>", "ab|c"],
   // keys that are not commands
   ["a|bc", "q", "a|bc"],
   ["a|bc", "<Shift>", "a|bc"],
@@ -156,29 +209,38 @@ describe("press", () => {
     expect(run("|abc", "2d").state.pending).toBe("2d");
     expect(run("|abc", "g").state.pending).toBe("g");
     expect(run("|abc", "2dw").state.pending).toBe("");
+    expect(run("|abc", "dt").state.pending).toBe("dt");
   });
 
-  it("only handles Esc in insert mode", () => {
+  it("only handles Esc and ⌃[ in insert mode", () => {
     const state = initial();
     expect(press(event({ key: "x" }), parse("a|b"), state).handled).toBe(false);
     expect(press(event({ key: "Enter" }), parse("a|b"), state).handled).toBe(false);
     expect(press(event({ key: "Escape" }), parse("a|b"), state).handled).toBe(true);
+    expect(press(event({ key: "[", ctrlKey: true }), parse("a|b"), state).handled).toBe(true);
+    expect(press(event({ key: "[" }), parse("a|b"), state).handled).toBe(false);
+    for (const other of ["metaKey", "altKey", "shiftKey"]) {
+      expect(press(event({ key: "[", ctrlKey: true, [other]: true }), parse("a|b"), state).handled, other).toBe(false);
+    }
   });
 
-  it("leaves on Esc and sends on ⏎ in normal mode", () => {
+  it("leaves on Esc or ⌃[ and sends on ⏎ in normal mode", () => {
     const state: EditorState = { ...initial(), mode: "normal" };
     expect(press(event({ key: "Escape" }), parse("a|b"), state)).toMatchObject({ handled: true, leave: true });
+    expect(press(event({ key: "[", ctrlKey: true }), parse("a|b"), state)).toMatchObject({ handled: true, leave: true });
     expect(press(event({ key: "Enter" }), parse("a|b"), state)).toMatchObject({ handled: true, send: true });
     expect(press(event({ key: "Enter" }), parse("a|b"), { ...state, mode: "visual" }).send).toBeUndefined();
   });
 
-  it("lets keys with ⌘, ⌃ or ⌥ through, except ⌃r in normal mode", () => {
+  it("lets keys with ⌘, ⌃ or ⌥ through, except ⌃[ and ⌃r in normal mode", () => {
     const state: EditorState = { ...initial(), mode: "normal" };
     expect(press(event({ key: "k", metaKey: true }), parse("a|b"), state).handled).toBe(false);
     expect(press(event({ key: "Enter", metaKey: true }), parse("a|b"), state).handled).toBe(false);
     expect(press(event({ key: "x", altKey: true }), parse("a|b"), state).handled).toBe(false);
     expect(press(event({ key: "r", ctrlKey: true }), parse("a|b"), state).handled).toBe(true);
     expect(press(event({ key: "r", ctrlKey: true }), parse("a|b"), { ...state, mode: "visual" }).handled).toBe(false);
+    expect(press(event({ key: "[", ctrlKey: true }), parse("a|b"), state).handled).toBe(true);
+    expect(press(event({ key: "[", ctrlKey: true, metaKey: true }), parse("a|b"), state).handled).toBe(false);
   });
 
   it("leaves keys typed while composing alone", () => {

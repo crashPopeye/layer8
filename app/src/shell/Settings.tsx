@@ -124,7 +124,7 @@ function VimEditor() {
         <input type="checkbox" checked={on} onChange={(e) => run("set-vim-editor", { on: e.target.checked })} />
         Vim mode in the message box
       </label>
-      <p className="text-muted-foreground">Esc goes to normal mode; Esc again leaves the box.</p>
+      <p className="text-muted-foreground">Esc or ⌃[ goes to normal mode; again leaves the box.</p>
     </div>
   );
 }

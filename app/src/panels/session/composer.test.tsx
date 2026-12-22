@@ -343,7 +343,7 @@ it("passes the pastes to the armed workflow", async () => {
 });
 
 describe("vim mode", () => {
-  async function vim() {
+  async function vim(vimEditor = true) {
     Element.prototype.scrollIntoView ??= () => {};
     const client = mockClient(
       [
@@ -351,7 +351,7 @@ describe("vim mode", () => {
         { target: "project:api", action: "create-task", args: { title: "Uploads", slug: "uploads" } },
         { target: "task:uploads", action: "start-session", args: { prompt: "Add rate limiting" } },
       ],
-      { vimEditor: true },
+      { vimEditor },
     );
     const session = (await client.getNode("task:uploads", 1)).children.find((c) => c.kind === "session")!.addr;
     const doOps = vi.spyOn(client, "doOps");
@@ -410,6 +410,40 @@ describe("vim mode", () => {
     fireEvent.keyDown(document.body, { key: "Escape" });
 
     await waitFor(() => expect(interrupts()).toEqual([[[{ target: session, action: "interrupt", args: undefined }]]]));
+  });
+
+  it("takes ⌃[ as Esc: to normal mode, out of the box, then interrupt", async () => {
+    const { box, session, type, interrupts } = await vim();
+    type("abc");
+    expect(fireEvent.keyDown(box, { key: "[", ctrlKey: true })).toBe(false);
+    expect(document.activeElement).toBe(box);
+    expect(screen.getByText("NORMAL")).toBeTruthy();
+    fireEvent.keyDown(box, { key: "[", ctrlKey: true });
+    expect(document.activeElement).not.toBe(box);
+    expect(interrupts()).toEqual([]);
+    fireEvent.keyDown(document.body, { key: "[", ctrlKey: true });
+
+    await waitFor(() => expect(interrupts()).toEqual([[[{ target: session, action: "interrupt", args: undefined }]]]));
+  });
+
+  it("closes the / list on ⌃[ and stays in insert mode", async () => {
+    const { box, type } = await vim();
+    type("/");
+    await screen.findByRole("listbox");
+    expect(fireEvent.keyDown(box, { key: "[", ctrlKey: true })).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    expect(document.activeElement).toBe(box);
+    expect(screen.queryByText("NORMAL")).toBeNull();
+  });
+
+  it("leaves ⌃[ alone when vim mode is off", async () => {
+    const { box, type, interrupts } = await vim(false);
+    type("abc");
+    expect(fireEvent.keyDown(box, { key: "[", ctrlKey: true })).toBe(true);
+    expect(document.activeElement).toBe(box);
+    fireEvent.keyDown(box, { key: "Escape" });
+    fireEvent.keyDown(document.body, { key: "[", ctrlKey: true });
+    expect(interrupts()).toEqual([]);
   });
 
   it("starts in insert mode again when the box takes the focus back", async () => {

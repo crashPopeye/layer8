@@ -26,6 +26,8 @@ export interface EditorState {
   insertStart?: Buffer;
   /** The column j and k aim for across short lines; Infinity after $. */
   column?: number;
+  /** The last f, F, t or T with its character, such as "tx", for ; and , */
+  lastFind?: string;
 }
 
 /** The state of a box that just took the focus: insert mode, nothing pending, an empty register and history. */
@@ -64,6 +66,24 @@ type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shift
 const arrows: Record<string, string> = { ArrowLeft: "h", ArrowRight: "l", ArrowDown: "j", ArrowUp: "k" };
 const modifiers = new Set(["Shift", "Meta", "Control", "Alt", "AltGraph", "CapsLock", "Fn"]);
 const motions = new Set(["h", "l", "j", "k", "w", "b", "e", "0", "^", "$", "G", "gg"]);
+
+/** Whether a key is Esc, or ⌃[ which means the same in vim. */
+export function isEsc(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): boolean {
+  if (e.metaKey || e.altKey || e.shiftKey) return false;
+  return e.ctrlKey ? e.key === "[" : e.key === "Escape";
+}
+
+const isFind = (k: string) => /^[fFtT]./s.test(k);
+/** The find that goes the other way, for , */
+const flip: Record<string, string> = { f: "F", F: "f", t: "T", T: "t" };
+
+/** The move that rest stands for, with ; and , replaced by the find they repeat; null when it is not a move. */
+function move(rest: string, state: EditorState): { key: string; again: boolean } | null {
+  if (motions.has(rest) || isFind(rest)) return { key: rest, again: false };
+  const last = state.lastFind;
+  if ((rest !== ";" && rest !== ",") || !last) return null;
+  return { key: rest === ";" ? last : flip[last[0]] + last[1], again: true };
+}
 
 const lineStart = (t: string, i: number) => (i <= 0 ? 0 : t.lastIndexOf("\n", i - 1) + 1);
 const lineEnd = (t: string, i: number) => {
@@ -128,9 +148,31 @@ function wordBack(t: string, i: number): number {
   return i;
 }
 
-/** Where a move key goes from caret, count times, or null when it cannot move (j on the last line). gg and G take count as a line number. */
-export function motion(t: string, caret: number, key: string, count?: number, column?: number): Motion | null {
+/** f and t look forward, F and T backward, in the line of the caret. Null when there is no nth match. */
+function find(t: string, caret: number, key: string, n: number, again: boolean): Motion | null {
+  const [kind, ch] = key;
+  const dir = kind === "f" || kind === "t" ? 1 : -1;
+  const till = kind === "t" || kind === "T";
+  const s = lineStart(t, caret);
+  const e = lineEnd(t, caret);
+  let i = caret + (again && till && n === 1 ? dir : 0);
+  for (let k = 0; k < n; k++) {
+    do i += dir;
+    while (i >= s && i < e && t[i] !== ch);
+    if (i < s || i >= e) return null;
+  }
+  const to = till ? i - dir : i;
+  if (dir < 0 && to === caret) return null;
+  return { to, linewise: false, inclusive: dir > 0 };
+}
+
+/**
+ * Where a move key goes from caret, count times, or null when it cannot move (j on the last line). gg and G take count as a line number.
+ * again: the move comes from ; or , so a t or T next to its character goes on to the next one.
+ */
+export function motion(t: string, caret: number, key: string, count?: number, column?: number, again = false): Motion | null {
   const n = count ?? 1;
+  if (isFind(key)) return find(t, caret, key, n, again);
   const repeat = (f: (t: string, i: number) => number) => {
     let i = caret;
     for (let k = 0; k < n; k++) i = f(t, i);
@@ -202,7 +244,7 @@ export function apply(op: Op, buffer: Buffer, state: EditorState, start: number,
 }
 
 /** The range an operator takes with a move: [start, end) and whether it is whole lines. */
-function operatorRange(op: Op, t: string, caret: number, key: string, count: number | undefined, column?: number): { start: number; end: number; linewise: boolean; to: number } | null {
+function operatorRange(op: Op, t: string, caret: number, key: string, count: number | undefined, column?: number, again = false): { start: number; end: number; linewise: boolean; to: number } | null {
   if (op === "c" && key === "w" && caret < t.length && cls(t[caret]) !== 0) {
     // cw on a word changes to its end, like ce.
     let to = caret;
@@ -210,7 +252,7 @@ function operatorRange(op: Op, t: string, caret: number, key: string, count: num
     for (let k = 1; k < (count ?? 1); k++) to = wordEnd(t, to);
     return { start: caret, end: to + 1, linewise: false, to };
   }
-  const m = motion(t, caret, key, count, column);
+  const m = motion(t, caret, key, count, column, again);
   if (!m) return null;
   let start = Math.min(caret, m.to);
   let end = Math.max(caret, m.to);
@@ -224,6 +266,26 @@ function operatorRange(op: Op, t: string, caret: number, key: string, count: num
   return { start, end, linewise: false, to: m.to };
 }
 
+/** Joins the lines first to last with one space between them, and puts the caret at the last join. */
+function join(buffer: Buffer, state: EditorState, first: number, last: number): { buffer: Buffer; state: EditorState } {
+  const t = buffer.text;
+  const ls = starts(t);
+  last = Math.min(last, ls.length - 1);
+  if (last <= first) return { buffer: { text: t, caret: buffer.caret }, state };
+  let joined = t.slice(ls[first], lineEnd(t, ls[first]));
+  let at = 0;
+  for (let k = first + 1; k <= last; k++) {
+    const next = t.slice(firstNonBlank(t, ls[k]), lineEnd(t, ls[k]));
+    at = joined.length;
+    joined += (/[^ \t]$/.test(joined) && /^[^)]/.test(next) ? " " : "") + next;
+  }
+  const text = t.slice(0, ls[first]) + joined + t.slice(lineEnd(t, ls[last]));
+  return { buffer: { text, caret: normalCaret(text, ls[first] + at) }, state: step(state, buffer) };
+}
+
+/** Whether a command still waits for a key: a count or an operator alone, a g, or a find without its character. */
+const incomplete = (rest: string) => /^[gfFtT]?$/.test(rest);
+
 /** Parses keys typed in normal mode: [count] [operator [count]] command. */
 function parse(seq: string, visual: boolean) {
   const m = (visual ? /^([1-9]\d*)?()()(.*)$/s : /^([1-9]\d*)?([dcy])?([1-9]\d*)?(.*)$/s).exec(seq)!;
@@ -234,8 +296,9 @@ function parse(seq: string, visual: boolean) {
 
 function normal(seq: string, buffer: Buffer, state: EditorState): { buffer: Buffer; state: EditorState } {
   const { count, op, rest } = parse(seq, false);
-  if (rest === "" || rest === "g") return { buffer, state: { ...state, pending: seq } };
-  state = { ...state, pending: "" };
+  if (incomplete(rest)) return { buffer, state: { ...state, pending: seq } };
+  state = { ...state, pending: "", ...(isFind(rest) && { lastFind: rest }) };
+  const mv = move(rest, state);
   const t = buffer.text;
   const caret = buffer.caret;
   const n = count ?? 1;
@@ -248,14 +311,14 @@ function normal(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
       const last = Math.min(ls.length - 1, line + n - 1);
       return apply(op, buffer, state, ls[line], lineEnd(t, ls[last]), true, caret);
     }
-    if (!motions.has(rest)) return keep;
-    const r = operatorRange(op, t, caret, rest, count, state.column);
+    if (!mv) return keep;
+    const r = operatorRange(op, t, caret, mv.key, count, state.column, mv.again);
     if (!r) return keep;
     return apply(op, buffer, { ...state, column: undefined }, r.start, r.end, r.linewise, Math.min(caret, r.to));
   }
 
-  if (motions.has(rest)) {
-    const m = motion(t, caret, rest, count, state.column);
+  if (mv) {
+    const m = motion(t, caret, mv.key, count, state.column, mv.again);
     if (!m) return keep;
     return { buffer: { text: t, caret: normalCaret(t, m.to) }, state: { ...state, column: m.column } };
   }
@@ -290,6 +353,10 @@ function normal(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
     case "C": {
       const r = operatorRange(rest === "D" ? "d" : "c", t, caret, "$", count);
       return r ? apply(rest === "D" ? "d" : "c", buffer, state, r.start, r.end, false) : keep;
+    }
+    case "J": {
+      const line = lineIndex(starts(t), caret);
+      return join(buffer, state, line, line + Math.max(2, n) - 1);
     }
     case "p":
     case "P":
@@ -341,8 +408,9 @@ function history(buffer: Buffer, state: EditorState, n: number, from: "undo" | "
 
 function visual(seq: string, buffer: Buffer, state: EditorState): { buffer: Buffer; state: EditorState } {
   const { count, rest } = parse(seq, true);
-  if (rest === "" || rest === "g") return { buffer, state: { ...state, pending: seq } };
-  state = { ...state, pending: "" };
+  if (incomplete(rest)) return { buffer, state: { ...state, pending: seq } };
+  state = { ...state, pending: "", ...(isFind(rest) && { lastFind: rest }) };
+  const mv = move(rest, state);
   const t = buffer.text;
   const anchor = buffer.anchor ?? buffer.caret;
   const lo = Math.min(anchor, buffer.caret);
@@ -350,8 +418,8 @@ function visual(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
   const line = state.mode === "visual-line";
   const toNormal = (mode: Mode) => ({ buffer: { text: t, caret: buffer.caret }, state: { ...state, mode, column: undefined } });
 
-  if (motions.has(rest)) {
-    const m = motion(t, buffer.caret, rest, count, state.column);
+  if (mv) {
+    const m = motion(t, buffer.caret, mv.key, count, state.column, mv.again);
     if (!m) return { buffer, state };
     return { buffer: { text: t, caret: normalCaret(t, m.to), anchor }, state: { ...state, column: m.column } };
   }
@@ -369,20 +437,27 @@ function visual(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
       const end = line ? lineEnd(t, hi) : Math.min(t.length, hi + 1);
       return apply(op, { text: t, caret: buffer.caret }, { ...state, column: undefined }, start, end, line, lo);
     }
+    case "J": {
+      const ls = starts(t);
+      const first = lineIndex(ls, lo);
+      return join(buffer, { ...state, mode: "normal", column: undefined }, first, Math.max(first + 1, lineIndex(ls, hi)));
+    }
   }
   return { buffer, state };
 }
 
 /**
- * Runs one key. In insert mode only Esc is handled. In normal and visual modes every key without ⌘, ⌃ or ⌥ is
- * handled (unknown keys do nothing), and ⌃r is redo; other keys with ⌘, ⌃ or ⌥ are not handled.
+ * Runs one key. ⌃[ is Esc in every mode. In insert mode only Esc is handled. In normal and visual modes every key
+ * without ⌘, ⌃ or ⌥ is handled (unknown keys do nothing), and ⌃r is redo in normal mode; other keys with ⌘, ⌃ or ⌥
+ * are not handled.
  */
 export function press(e: Key, buffer: Buffer, state: EditorState): Press {
   if (e.isComposing) return { buffer, state, handled: false };
   const t = buffer.text;
+  const esc = isEsc(e);
 
   if (state.mode === "insert") {
-    if (e.key !== "Escape" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return { buffer, state, handled: false };
+    if (!esc) return { buffer, state, handled: false };
     const caret = buffer.caret > lineStart(t, buffer.caret) ? buffer.caret - 1 : buffer.caret;
     const changed = !!state.insertStart && state.insertStart.text !== t;
     const next: EditorState = { ...(changed ? step(state, state.insertStart!) : state), mode: "normal", pending: "", insertStart: undefined, column: undefined };
@@ -393,11 +468,12 @@ export function press(e: Key, buffer: Buffer, state: EditorState): Press {
     const r = history(buffer, { ...state, pending: "" }, 1, "redo");
     return { ...r, handled: true };
   }
-  if (e.metaKey || e.ctrlKey || e.altKey) return { buffer, state, handled: false };
+  if (!esc && (e.metaKey || e.ctrlKey || e.altKey)) return { buffer, state, handled: false };
 
-  const key = arrows[e.key] ?? e.key;
+  // An arrow is not a character a find can look for.
+  const key = /[fFtT]$/.test(state.pending) ? e.key : (arrows[e.key] ?? e.key);
   if (modifiers.has(key)) return { buffer, state, handled: true };
-  if (key === "Escape") {
+  if (esc || key === "Escape") {
     if (state.pending) return { buffer, state: { ...state, pending: "" }, handled: true };
     if (state.mode === "normal") return { buffer, state, handled: true, leave: true };
     return { buffer: { text: t, caret: buffer.caret }, state: { ...state, mode: "normal", column: undefined }, handled: true };

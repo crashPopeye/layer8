@@ -18,7 +18,7 @@ import { useClient, useNode } from "@/lib/react";
 import { whenInSight } from "@/lib/sight";
 import type { Addr, Client, Result, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { initial, normalCaret, press, refocus, selection, type Buffer, type EditorState, type Mode } from "@/lib/vim-edit";
+import { initial, isEsc, normalCaret, press, refocus, selection, type Buffer, type EditorState, type Mode } from "@/lib/vim-edit";
 import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
 import { apply, rank, trigger, type MenuItem } from "./menu";
@@ -85,7 +85,7 @@ export function subtaskName(prompt: string): string {
   return words.slice(0, 4).join("-") || "session";
 }
 
-/** Writes to a session of the task or starts a new one: ⏎ sends, ⌘⏎ sends now into a running turn, ⇧⏎ breaks the line, `/` and `@` complete, Esc leaves the input and Esc twice interrupts. With ui:settings.vimEditor on, the box has vim modes: Esc goes from insert to normal mode, and Esc in normal mode leaves it. With create, task is a project and the first message creates the task the session starts in. */
+/** Writes to a session of the task or starts a new one: ⏎ sends, ⌘⏎ sends now into a running turn, ⇧⏎ breaks the line, `/` and `@` complete, Esc leaves the input and Esc twice interrupts. With ui:settings.vimEditor on, the box has vim modes: Esc goes from insert to normal mode, and Esc in normal mode leaves it; ⌃[ is the same as Esc. With create, task is a project and the first message creates the task the session starts in. */
 export function Composer({
   task,
   session,
@@ -284,11 +284,13 @@ export function Composer({
   }
   const interruptNow = useRef(interrupt);
   interruptNow.current = interrupt;
+  const vimOnNow = useRef(vimOn);
+  vimOnNow.current = vimOn;
 
   // The first Esc leaves the input, so the second one reaches the window: only this composer, whose input it left, interrupts.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || editable(e.target) || Date.now() - lastEsc.current >= escWindow) return;
+      if (!isEsc(e) || (e.key !== "Escape" && !vimOnNow.current) || e.defaultPrevented || editable(e.target) || Date.now() - lastEsc.current >= escWindow) return;
       lastEsc.current = 0;
       interruptNow.current();
     };
@@ -357,7 +359,7 @@ export function Composer({
         return pick(items[index]);
       }
     }
-    if (e.key === "Escape") {
+    if (e.key === "Escape" || (vimOn && isEsc(e))) {
       e.preventDefault();
       if (open) return setDismissed(open.start);
       if (Date.now() - lastEsc.current < escWindow) {
