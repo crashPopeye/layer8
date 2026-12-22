@@ -19,9 +19,9 @@ type StatusBar struct {
 
 // Settings are the user's preferences: Defaults for new sessions (harness, model, effort, permissionMode),
 // Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
-// the task Shortcuts rules, the ordered task Stages, the turn Sound, whether the VimKeys (j, k, h, l, gg, G, ⏎
-// outside text fields) are on, whether the VimEditor (vim mode in the message box) is on, the marketplace Sources,
-// and the plugins Installed from them by id.
+// the task Shortcuts rules, the ordered task Stages, the turn Sound, whether the VimKeys (j, k, h, l, gg, G, ⌃d,
+// ⌃u, ⏎ outside text fields) are on, whether the VimEditor (vim mode in the message box) is on, the marketplace
+// Sources, and the plugins Installed from them by id.
 type Settings struct {
 	Defaults  map[string]string    `json:"defaults,omitempty"`
 	Keys      map[string]string    `json:"keys,omitempty"`
@@ -110,7 +110,7 @@ func (s *Service) settingsActions() []tree.Action {
 			Args: json.RawMessage(`{"type":"object","properties":{"stages":{"type":"array","items":{"type":"string"}}}}`)},
 		{Name: "set-sound", Help: "Turn the sound played when a session finishes its turn on or off, or pick another one", When: when, Run: s.setSound,
 			Args: json.RawMessage(`{"type":"object","properties":{"on":{"type":"boolean"},"name":{"enum":["chime","ding","pop","bell"]}}}`)},
-		{Name: "set-vim-keys", Help: "Turn the vim-style keys (j, k, h, l, gg, G, ⏎ outside text fields) on or off", When: when, Run: s.setVimKeys,
+		{Name: "set-vim-keys", Help: "Turn the vim-style keys (j, k, h, l, gg, G, ⌃d, ⌃u, ⏎ outside text fields) on or off", When: when, Run: s.setVimKeys,
 			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},
 		{Name: "set-vim-editor", Help: "Turn vim mode in the message box on or off", When: when, Run: s.setVimEditor,
 			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},

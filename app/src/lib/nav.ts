@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { activePane, groupPanes } from "@/dock/Dock";
 import { editable, overlayOpen } from "./editable";
-import type { UiSettings } from "./keymap";
+import { match, useKeys, type UiSettings } from "./keymap";
 import { useNode } from "./react";
 import { inSight } from "./sight";
 import { idle, vimKey, type VimCommand } from "./vim";
@@ -47,13 +47,15 @@ export function scrollerOf(pane: Element): HTMLElement | null {
   return all.find((el) => scrolls(el) && inSight(el)) ?? null;
 }
 
-/** Scrolls the pane: by one step down or up, or to its top or bottom. Says whether it did. */
-export function scrollPane(pane: Element, command: "down" | "up" | "top" | "bottom"): boolean {
+/** Scrolls the pane: by one step or half of its height down or up, or to its top or bottom. Says whether it did. */
+export function scrollPane(pane: Element, command: "down" | "up" | "half-down" | "half-up" | "top" | "bottom"): boolean {
   const el = scrollerOf(pane);
   if (!el) return false;
   // No smooth scrolling, so a held key repeats cleanly.
   if (command === "down") el.scrollTop += step;
   else if (command === "up") el.scrollTop -= step;
+  else if (command === "half-down") el.scrollTop += Math.round(el.clientHeight / 2);
+  else if (command === "half-up") el.scrollTop -= Math.round(el.clientHeight / 2);
   else el.scrollTop = command === "top" ? 0 : el.scrollHeight;
   return true;
 }
@@ -148,6 +150,9 @@ function runCommand(pane: Element, command: VimCommand, target: EventTarget | nu
     case "top":
     case "bottom":
       return items(pane).length > 0 && !inScroller(pane) ? moveItem(pane, command) : scrollPane(pane, command);
+    case "half-down":
+    case "half-up":
+      return scrollPane(pane, command);
     case "left":
     case "right":
       return movePane(command);
@@ -156,15 +161,22 @@ function runCommand(pane: Element, command: VimCommand, target: EventTarget | nu
   }
 }
 
-/** Listens for vim keys on the window while ui:settings.vimKeys is on (the default). */
+/** Listens for vim keys on the window while ui:settings.vimKeys is on (the default). A window shortcut on the same key wins. */
 export function useVimKeys(): void {
   const node = useNode("ui:settings", 0).node;
   const on = !!node && (node.fields as UiSettings).vimKeys !== false;
+  // Read through a ref: a new object each render must not start the effect again and lose a waiting g.
+  const keys = useRef<Record<string, string>>({});
+  keys.current = useKeys();
   useEffect(() => {
     if (!on) return;
     let state = idle;
     const onKey = (e: KeyboardEvent) => {
       if (!vimTarget(e)) return;
+      if (match(keys.current, e)) {
+        state = idle;
+        return;
+      }
       const r = vimKey(e, state, performance.now());
       state = r.state;
       if (!r.command) return;

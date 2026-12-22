@@ -108,7 +108,7 @@ function VimKeys() {
         Vim-style keys
       </label>
       <p className="text-muted-foreground">
-        Outside a text field: j/k scroll or move down and up, h/l go to the pane on the left and right, gg/G go to the top and bottom, ⏎ opens a row.
+        Outside a text field: j/k scroll or move down and up, h/l go to the pane on the left and right, gg/G go to the top and bottom, ⌃d/⌃u scroll half a page, ⏎ opens a row.
       </p>
     </div>
   );

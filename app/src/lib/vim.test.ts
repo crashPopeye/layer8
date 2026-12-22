@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { gWait, idle, vimKey, type VimState } from "./vim";
 
-const key = (k: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey", boolean>> = {}) => ({
+const key = (k: string, mods: Partial<Record<"metaKey" | "ctrlKey" | "altKey" | "shiftKey", boolean>> = {}) => ({
   key: k,
   metaKey: false,
   ctrlKey: false,
   altKey: false,
+  shiftKey: false,
   ...mods,
 });
 
@@ -48,6 +49,22 @@ describe("vimKey", () => {
     const g = vimKey(key("g"), idle, 0).state;
     const r = vimKey(key("g", { metaKey: true }), g, 10);
     expect(r).toEqual({ state: idle });
+  });
+
+  it("gives half a page for ⌃d and ⌃u, and clears a waiting g", () => {
+    const g = vimKey(key("g"), idle, 0).state;
+    expect(vimKey(key("d", { ctrlKey: true }), g, 10)).toEqual({ command: "half-down", state: idle });
+    expect(vimKey(key("u", { ctrlKey: true }), g, 10)).toEqual({ command: "half-up", state: idle });
+  });
+
+  it("ignores d and u alone, or with another modifier next to ⌃", () => {
+    expect(vimKey(key("d"), idle, 0).command).toBeUndefined();
+    expect(vimKey(key("u"), idle, 0).command).toBeUndefined();
+    expect(vimKey(key("d", { ctrlKey: true, metaKey: true }), idle, 0).command).toBeUndefined();
+    expect(vimKey(key("d", { ctrlKey: true, altKey: true }), idle, 0).command).toBeUndefined();
+    expect(vimKey(key("D", { ctrlKey: true, shiftKey: true }), idle, 0).command).toBeUndefined();
+    // With caps lock on, ⇧ gives a lower case letter.
+    expect(vimKey(key("d", { ctrlKey: true, shiftKey: true }), idle, 0).command).toBeUndefined();
   });
 
   it("ignores other keys, such as J", () => {

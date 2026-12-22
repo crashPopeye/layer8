@@ -40,7 +40,7 @@ const actions: Record<string, Action> = {
   },
   "set-vim-keys": {
     name: "set-vim-keys",
-    help: "Turn the vim-style keys (j, k, h, l, gg, G, ⏎ outside text fields) on or off",
+    help: "Turn the vim-style keys (j, k, h, l, gg, G, ⌃d, ⌃u, ⏎ outside text fields) on or off",
     args: { type: "object", required: ["on"], properties: { on: { type: "boolean" } } },
   },
   "set-vim-editor": {

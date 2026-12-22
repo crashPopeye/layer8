@@ -93,6 +93,16 @@ describe("scrollPane", () => {
     expect(s.scrollTop).toBe(0);
   });
 
+  it("scrolls by half of the scroller's height", () => {
+    const $ = html(`<div id="pane"><div id="s" data-nav-scroll></div></div>`);
+    const s = scrollable($("#s"));
+    expect(scrollPane($("#pane"), "half-down")).toBe(true);
+    scrollPane($("#pane"), "half-down");
+    expect(s.scrollTop).toBe(200);
+    scrollPane($("#pane"), "half-up");
+    expect(s.scrollTop).toBe(100);
+  });
+
   it("says when the pane has nothing to scroll", () => {
     const $ = html(`<div id="pane"></div>`);
     expect(scrollPane($("#pane"), "down")).toBe(false);
@@ -100,27 +110,30 @@ describe("scrollPane", () => {
 });
 
 describe("useVimKeys", () => {
-  function Pane() {
+  function Pane({ rows }: { rows?: boolean }) {
     useVimKeys();
     const loaded = !!useNode("ui:settings", 0).node;
     return (
       <div data-nav-pane data-testid={loaded ? "loaded" : undefined}>
         <div data-testid="scroller" data-nav-scroll tabIndex={-1} />
+        {rows && <div data-testid="row" data-nav-item tabIndex={-1} />}
         <textarea data-testid="box" />
       </div>
     );
   }
 
-  async function setup(client: Client) {
+  async function setup(client: Client, rows = false) {
     const r = render(
       <ClientProvider client={client}>
-        <Pane />
+        <Pane rows={rows} />
       </ClientProvider>,
     );
     await r.findByTestId("loaded");
     const scroller = scrollable(r.getByTestId("scroller"));
     return { ...r, scroller, box: r.getByTestId("box") };
   }
+
+  const ctrl = (key: string) => keydown({ key, ctrlKey: true });
 
   it("scrolls the pane that holds the focus", async () => {
     const { scroller } = await setup(mockClient([], {}));
@@ -152,6 +165,48 @@ describe("useVimKeys", () => {
     scroller.dispatchEvent(e);
     expect(e.defaultPrevented).toBe(false);
     expect(scroller.scrollTop).toBe(0);
+    const half = ctrl("d");
+    scroller.dispatchEvent(half);
+    expect(half.defaultPrevented).toBe(false);
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it("scrolls half a page with ⌃d and ⌃u", async () => {
+    const { scroller } = await setup(mockClient([], {}));
+    scroller.focus();
+    const e = ctrl("d");
+    scroller.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    expect(scroller.scrollTop).toBe(100);
+    scroller.dispatchEvent(ctrl("u"));
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it("leaves ⌃d to a text field", async () => {
+    const { scroller, box } = await setup(mockClient([], {}));
+    box.focus();
+    const e = ctrl("d");
+    box.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  it("leaves ⌃d to a window shortcut on the same key", async () => {
+    const { scroller } = await setup(mockClient([], { keys: { "new-task": "⌃D" } }));
+    scroller.focus();
+    scroller.dispatchEvent(ctrl("d"));
+    expect(scroller.scrollTop).toBe(0);
+    scroller.dispatchEvent(keydown());
+    expect(scroller.scrollTop).toBe(step);
+  });
+
+  it("scrolls a pane with rows and keeps the focused row", async () => {
+    const { scroller, getByTestId } = await setup(mockClient([], {}), true);
+    const row = getByTestId("row");
+    row.focus();
+    row.dispatchEvent(ctrl("d"));
+    expect(scroller.scrollTop).toBe(100);
+    expect(document.activeElement).toBe(row);
   });
 });
 

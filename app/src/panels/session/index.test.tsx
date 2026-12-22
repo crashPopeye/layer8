@@ -74,7 +74,8 @@ it("stays on the last message when its items grow after it pinned there", async 
   expect(scroller.scrollTop).toBe(2400);
 });
 
-it("scrolls to the top with gg and pins to the last message again with G", async () => {
+/** Renders a session in a pane with the vim keys on, its transcript at the end of 1200 px in a box of 300 px and focused. */
+async function vimTranscript() {
   const client = mockClient([
     { target: "app", action: "add-project", args: { path: "/src/api" } },
     { target: "project:api", action: "create-task", args: { title: "Uploads", slug: "uploads" } },
@@ -106,14 +107,19 @@ it("scrolls to the top with gg and pins to the last message again with G", async
     Object.defineProperty(scroller, "scrollHeight", { configurable: true, value: height });
     act(() => resized.forEach((cb) => cb()));
   };
-  const press = (key: string) => {
-    scroller.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  const press = (key: string, init: KeyboardEventInit = {}) => {
+    scroller.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
     fireEvent.scroll(scroller);
   };
   Object.defineProperty(scroller, "clientHeight", { configurable: true, value: 300 });
   grow(1200);
   expect(scroller.scrollTop).toBe(1200);
   scroller.focus();
+  return { scroller, grow, press };
+}
+
+it("scrolls to the top with gg and pins to the last message again with G", async () => {
+  const { scroller, grow, press } = await vimTranscript();
 
   press("g");
   press("g");
@@ -125,6 +131,22 @@ it("scrolls to the top with gg and pins to the last message again with G", async
   expect(scroller.scrollTop).toBe(2400);
   grow(3600);
   expect(scroller.scrollTop).toBe(3600);
+});
+
+it("stops following with ⌃u and follows again when ⌃d comes back to the end", async () => {
+  const { scroller, grow, press } = await vimTranscript();
+  // jsdom does not limit scrollTop: start at the real end, 1200 - 300.
+  scroller.scrollTop = 900;
+
+  press("u", { ctrlKey: true });
+  expect(scroller.scrollTop).toBe(750);
+  grow(1210);
+  expect(scroller.scrollTop).toBe(750);
+
+  press("d", { ctrlKey: true });
+  expect(scroller.scrollTop).toBe(900);
+  grow(2400);
+  expect(scroller.scrollTop).toBe(2400);
 });
 
 it("answers an approval with A only in a session in sight", async () => {
