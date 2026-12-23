@@ -35,6 +35,8 @@ type Options struct {
 	IdleAfter time.Duration
 	// Grace is how long a closing process may take before it is killed. Default 5 seconds.
 	Grace time.Duration
+	// WakeAfter is how long an agent may take to resume once its background tasks end. Default 2 seconds.
+	WakeAfter time.Duration
 	// MCPURL and Token reach the daemon's MCP endpoint from a session.
 	MCPURL, Token string
 	// AutoApproveDo lets sessions call the layer8 do tool without an approval.
@@ -83,6 +85,7 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 	o.Max = cmp.Or(o.Max, 6)
 	o.IdleAfter = cmp.Or(o.IdleAfter, 10*time.Minute)
 	o.Grace = cmp.Or(o.Grace, 5*time.Second)
+	o.WakeAfter = cmp.Or(o.WakeAfter, 2*time.Second)
 	if o.Publish == nil {
 		o.Publish = func(string, any) {}
 	}
@@ -107,7 +110,7 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 					"images":{"type":"array","items":{"type":"object","required":["mediaType","data"],"properties":{"mediaType":{"type":"string"},"data":{"type":"string","description":"base64"}}}}}}`)},
 			{Name: "send-now", Help: "Deliver a queued message at once instead of after the running turn", When: statusIn("queued", "starting", "running", "waiting"), Run: m.sendNowAction,
 				Args: json.RawMessage(`{"type":"object","properties":{"message":{"type":"string","description":"The queued user message's id; defaults to the oldest"}}}`)},
-			{Name: "interrupt", Help: "Stop the current turn", When: statusIn("running", "waiting"), Run: m.interruptAction},
+			{Name: "interrupt", Help: "Stop the current turn, or the background tasks left running after it", When: statusIn("running", "waiting"), Run: m.interruptAction},
 			{Name: "allow", Help: "Allow a pending tool call (user only)", When: statusIn("waiting"), Run: m.allow,
 				Args: json.RawMessage(`{"type":"object","properties":{"approval":{"type":"integer","description":"Defaults to the oldest pending"},"always":{"type":"boolean"},
 					"input":{"type":"object","description":"Replaces the tool input, e.g. AskUserQuestion's questions plus the user's answers"}}}`)},

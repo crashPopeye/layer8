@@ -335,6 +335,17 @@ export function Work({ item, answer, pending }: { item: WorkItem; answer: Answer
   );
 }
 
+/** The background tasks the agent waits for between two turns. */
+export function Background({ tasks }: { tasks: string[] }) {
+  if (!tasks.length) return null;
+  return (
+    <p className="my-1.5 flex items-center gap-1.5 text-[12px] text-muted-foreground">
+      <LoaderCircle className="size-3 shrink-0 animate-spin" />
+      <span className="truncate">Working in the background: {tasks.filter(Boolean).join(", ") || tasks.length}</span>
+    </p>
+  );
+}
+
 /** A list of transcript entries. */
 export function Items({ items, answer, pending }: { items: Item[]; answer: Answer; pending: Set<number> }) {
   return items.map((it) => <ItemView key={it.key} item={it} answer={answer} pending={pending} />);

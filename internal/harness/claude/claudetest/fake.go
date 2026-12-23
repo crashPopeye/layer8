@@ -27,7 +27,7 @@ func Main() {
 }
 
 // run speaks a scripted subset of the stream-json protocol. User turns select the script:
-// "hello", "write" (asks to use Write), "hook", "crash", and "mcp <ops json>" (calls the
+// "hello", "write" (asks to use Write), "background" (leaves a task running), "hook", "crash", and "mcp <ops json>" (calls the
 // layer8 do tool through the --mcp-config server and replies with its text).
 func run(logPath string) {
 	logf, _ := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
@@ -45,6 +45,7 @@ func run(logPath string) {
 			RequestID string `json:"request_id"`
 			Request   struct {
 				Subtype string `json:"subtype"`
+				TaskID  string `json:"task_id"`
 			} `json:"request"`
 			Message struct {
 				Content []struct {
@@ -85,6 +86,9 @@ func run(logPath string) {
 		case m.Request.Subtype == "interrupt":
 			ok(nil)
 			out.Encode(map[string]any{"type": "result", "subtype": "error_during_execution", "is_error": true, "session_id": "s1"})
+		case m.Request.Subtype == "stop_task":
+			ok(map[string]any{})
+			out.Encode(map[string]any{"type": "system", "subtype": "background_tasks_changed", "tasks": []any{}, "stopped": m.Request.TaskID})
 		case m.Type == "control_response":
 			out.Encode(map[string]any{"type": "user", "message": map[string]any{"content": []any{
 				map[string]any{"type": "tool_result", "tool_use_id": "tu1", "content": "written", "is_error": false}}}})
@@ -115,6 +119,10 @@ func run(logPath string) {
 				out.Encode(map[string]any{"type": "control_request", "request_id": "perm-1", "request": map[string]any{
 					"subtype": "can_use_tool", "tool_name": "Write", "input": map[string]string{"file_path": "a.txt"}, "tool_use_id": "tu1",
 					"description": "a.txt", "permission_suggestions": json.RawMessage(cmp.Or(os.Getenv("FAKE_SUGGESTIONS"), "[]"))}})
+			case text == "background":
+				out.Encode(map[string]any{"type": "system", "subtype": "init", "session_id": "s1"})
+				out.Encode(map[string]any{"type": "system", "subtype": "background_tasks_changed", "tasks": []any{map[string]any{"task_id": "b1", "description": "Wait for CI"}}})
+				reply("Started")
 			case text == "hook":
 				out.Encode(map[string]any{"type": "control_request", "request_id": "hook-1", "request": map[string]any{"subtype": "hook_callback"}})
 			case text == "crash":

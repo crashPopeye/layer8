@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bareCommand, editDiff, empty, fold, isQueued, reduce, reduceAll, toolLabel, toolSummary, type SessionEvent } from "./model";
+import { awaited, bareCommand, editDiff, empty, fold, isQueued, reduce, reduceAll, toolLabel, toolSummary, type SessionEvent } from "./model";
 
 const ev = (type: SessionEvent["type"], data: Record<string, unknown>, id?: number): SessionEvent => ({ id, type, data });
 const delta = (type: "text" | "thinking", text: string, parent?: string): SessionEvent => ({
@@ -227,5 +227,18 @@ describe("fold", () => {
   it("splits an imported session, which has no delivery records, at each user message", () => {
     const events = [sent(1), tool(2), ev("text", { text: "One." }, 3), sent(4), tool(5), ev("text", { text: "Two." }, 6)];
     expect(kinds(events)).toEqual(["user", "work:false", "One.", "user", "work:false", "Two."]);
+  });
+});
+
+describe("awaited", () => {
+  it("names the background tasks a running session waits for between turns", () => {
+    const tasks = (id: number, ...descriptions: string[]) =>
+      ev("system", { subtype: "background_tasks_changed", tasks: descriptions.map((description) => ({ description })) }, id);
+    const working = reduceAll([ev("user", { text: "go" }, 1), tasks(2, "Wait for CI"), ev("text", { text: "Started." }, 3)]);
+    expect(awaited(working, "running")).toEqual([]);
+    const ended = reduceAll([ev("result", {}, 4)], working);
+    expect(awaited(ended, "running")).toEqual(["Wait for CI"]);
+    expect(awaited(ended, "idle")).toEqual([]);
+    expect(awaited(reduceAll([tasks(5)], ended), "running")).toEqual([]);
   });
 });

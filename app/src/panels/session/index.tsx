@@ -10,13 +10,13 @@ import { inSight } from "@/lib/sight";
 import type { Addr, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Composer } from "./composer";
-import { bareCommand, empty, fold, isQueued, reduceAll, type SessionEvent, type Transcript } from "./model";
+import { awaited, bareCommand, empty, fold, isQueued, reduceAll, type SessionEvent, type Transcript } from "./model";
 import { openSession, toggleTerminal } from "@/dock/Dock";
 import { walk } from "@/panels/tasks/tree";
 import { useTree } from "@/panels/tasks/use-tree";
 import { TerminalPane } from "./terminal-pane";
 import { usePane } from "./terminal-store";
-import { ItemView, Work, type Answer } from "./transcript";
+import { Background, ItemView, Work, type Answer } from "./transcript";
 
 const page = 5000;
 const window0 = 200;
@@ -278,6 +278,7 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
             />
             ),
           )}
+          <Background tasks={awaited(t, status)} />
           {t === loadingTranscript ? (
             <Loading className="px-0" />
           ) : (

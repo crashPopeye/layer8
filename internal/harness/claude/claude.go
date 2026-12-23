@@ -134,6 +134,8 @@ type proc struct {
 	seq     atomic.Int64
 	closing atomic.Bool
 	context int
+	inTurn  bool
+	tasks   []string
 	done    chan struct{}
 	err     error
 }
@@ -193,10 +195,22 @@ func userLine(msg harness.UserMessage, priority string) map[string]any {
 	return line
 }
 
-// Interrupt stops the current turn and waits for claude to acknowledge it.
+// Interrupt stops the current turn, or between turns the background tasks still running,
+// and waits for claude to acknowledge it.
 func (p *proc) Interrupt(ctx context.Context) error {
-	_, err := p.request(ctx, "interrupt", nil)
-	return err
+	p.mu.Lock()
+	inTurn, tasks := p.inTurn, p.tasks
+	p.mu.Unlock()
+	if inTurn || len(tasks) == 0 {
+		_, err := p.request(ctx, "interrupt", nil)
+		return err
+	}
+	var errs []error
+	for _, id := range tasks {
+		_, err := p.request(ctx, "stop_task", map[string]any{"task_id": id})
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // Close ends stdin, waits up to grace for claude to exit, then kills its process group.
@@ -442,6 +456,7 @@ func (p *proc) handle(line []byte) {
 			}
 		}
 	case "result":
+		p.setTurn(false)
 		var u usage
 		json.Unmarshal(m.Usage, &u)
 		contextWindow := 0
@@ -458,8 +473,36 @@ func (p *proc) handle(line []byte) {
 	case "system":
 		var data map[string]any
 		json.Unmarshal(line, &data)
+		switch m.Subtype {
+		case "init":
+			p.setTurn(true)
+		case "background_tasks_changed":
+			p.setTasks(line)
+		}
 		p.emit(harness.EventSystem, liveSystem[m.Subtype], data, nil)
 	}
+}
+
+func (p *proc) setTurn(in bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.inTurn = in
+}
+
+func (p *proc) setTasks(line []byte) {
+	var m struct {
+		Tasks []struct {
+			ID string `json:"task_id"`
+		}
+	}
+	json.Unmarshal(line, &m)
+	var ids []string
+	for _, t := range m.Tasks {
+		ids = append(ids, t.ID)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.tasks = ids
 }
 
 func (p *proc) delivered(id string) {

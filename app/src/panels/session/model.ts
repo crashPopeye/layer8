@@ -45,9 +45,11 @@ export interface Transcript {
   partials: number;
   /** Slash-command descriptions by name, as the harness listed them. */
   commands: Record<string, string>;
+  /** What each background task still running does, as of the harness's last report. */
+  background: string[];
 }
 
-export const empty: Transcript = { items: [], paths: {}, lastId: 0, partials: 0, commands: {} };
+export const empty: Transcript = { items: [], paths: {}, lastId: 0, partials: 0, commands: {}, background: [] };
 
 const copy = (it: Item): Item => (it.kind === "tool" ? { ...it, children: [...it.children] } : { ...it });
 
@@ -138,6 +140,11 @@ export function reduceAll(events: SessionEvent[], t: Transcript = empty): Transc
         list([]).push(fresh({ kind: "user", key, id: data.id, text: data.text ?? "", files: data.files, images: data.images, pastes: data.pastes, by: data.by }));
         break;
       case "system":
+        if (data.subtype === "background_tasks_changed") {
+          d.background = (data.tasks ?? []).map((task: { description?: string }) => task.description ?? "");
+          changed = true;
+          break;
+        }
         if (!Array.isArray(data.commands)) break;
         d.commands = own(d.commands, (x) => ({ ...x }));
         for (const c of data.commands) d.commands[c.name] = decodeEntities(c.description ?? "");
@@ -262,6 +269,11 @@ function addressed(turn: Item[], i: number): boolean {
 }
 
 const ends = (it?: Item) => it?.kind === "result" || it?.kind === "error";
+
+/** The background tasks a session between two turns waits for. */
+export function awaited(t: Transcript, status: string): string[] {
+  return status === "running" && ends(t.items.at(-1)) ? t.background : [];
+}
 
 /** Splits a transcript into turns. A turn the agent took in lasts until its result or error, whatever the user sends meanwhile; one without delivery records, as in imported sessions, lasts until the next user message. */
 function turns(items: Item[]): Item[][] {

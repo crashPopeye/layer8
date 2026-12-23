@@ -24,6 +24,8 @@ type run struct {
 	pending  []harness.UserMessage
 	waiting  []string
 	inTurn   bool
+	tasks    int
+	waking   bool
 	respond  map[int64]func(harness.Decision)
 	after    string
 	stale    bool
@@ -45,15 +47,18 @@ func (r *run) state() string {
 		return "starting"
 	case len(r.respond) > 0:
 		return "waiting"
-	case len(r.waiting) > 0 || r.inTurn:
+	case len(r.waiting) > 0 || r.inTurn || r.background():
 		return "running"
 	}
 	return "idle"
 }
 
 func (r *run) idleLive() bool {
-	return r.proc != nil && r.after == "" && len(r.waiting) == 0 && !r.inTurn && len(r.respond) == 0
+	return r.proc != nil && r.after == "" && len(r.waiting) == 0 && !r.inTurn && !r.background() && len(r.respond) == 0
 }
+
+// background reports whether work the agent started outlives its turn, or has just ended and is about to wake it.
+func (r *run) background() bool { return r.tasks > 0 || r.waking }
 
 // say records a user turn and delivers it, starting or queueing a process when the session has none.
 // pastes go on the recorded event only: the agent gets msg as is. It returns the message id.
@@ -466,7 +471,11 @@ func (s *sink) OnEvent(e harness.Event) {
 			"slashCommands": e.Data["slash_commands"], "plugins": e.Data["plugins"]})
 		m.db.Exec(`UPDATE sessions SET capabilities = ? WHERE id8 = ?`, caps, id8)
 		m.saveHarnessID(id8, e.Data["session_id"])
+		m.wake(s.r)
 		m.changed(id8)
+	case e.Type == harness.EventSystem && e.Data["subtype"] == "background_tasks_changed":
+		running, _ := e.Data["tasks"].([]any)
+		m.setTasks(s.r, len(running))
 	case e.Type == harness.EventDelivered:
 		m.delivered(s.r, e.Data["id"])
 	case e.Type == harness.EventResult:
@@ -495,8 +504,18 @@ func (m *Manager) endTurn(r *run, data map[string]any) {
 	m.db.Exec(`UPDATE sessions SET cost_usd = ?, context_tokens = ?, context_window = COALESCE(NULLIF(?, 0), context_window) WHERE id8 = ?`,
 		r.baseCost+number(data["costUsd"]), int(number(data["contextTokens"])), int(number(data["contextWindow"])), r.id8)
 	r.inTurn = false
+	m.rest(r)
+	m.changed(r.id8)
+	m.tree.Changed(usageAddr)
+}
+
+// rest closes r's process, now or after IdleAfter, when it has nothing left to do.
+func (m *Manager) rest(r *run) {
 	r.active = time.Now()
 	if r.idleLive() {
+		if r.idle != nil {
+			r.idle.Stop()
+		}
 		if r.stale || len(m.queue) > 0 {
 			m.closeRun(r, "idle")
 		} else {
@@ -504,8 +523,37 @@ func (m *Manager) endTurn(r *run, data map[string]any) {
 		}
 	}
 	m.sync(r)
-	m.changed(r.id8)
-	m.tree.Changed(usageAddr)
+}
+
+// wake marks r in a turn: a live agent announces each one, including those its background tasks start.
+func (m *Manager) wake(r *run) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r.proc == nil {
+		return
+	}
+	r.inTurn = true
+	m.sync(r)
+}
+
+// setTasks records how many background tasks r has. When the last one ends between turns,
+// r keeps running for WakeAfter so the agent can resume.
+func (m *Manager) setTasks(r *run, n int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if n == 0 && r.tasks > 0 && !r.inTurn {
+		r.waking = true
+		time.AfterFunc(m.o.WakeAfter, func() {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			r.waking = false
+			if m.runs[r.id8] == r {
+				m.rest(r)
+			}
+		})
+	}
+	r.tasks = n
+	m.sync(r)
 }
 
 func number(v any) float64 {

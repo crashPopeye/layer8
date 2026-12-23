@@ -109,9 +109,9 @@ A session is one conversation with an agent, Claude Code or Codex, running in th
 |---|---|
 | `queued` | Waiting for a free slot. At most `maxSessions` run at once, 6 by default |
 | `starting` | The agent process is starting |
-| `running` | The agent is working on its turn |
+| `running` | The agent is working on its turn, or a background task or subagent it started is still running |
 | `waiting` | The agent needs an answer from you |
-| `idle` | The turn is over. Send a message to continue |
+| `idle` | The turn is over and nothing runs in the background. Send a message to continue |
 | `done` | Closed |
 | `failed` | The agent process stopped with an error |
 

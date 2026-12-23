@@ -276,6 +276,23 @@ func TestInterrupt(t *testing.T) {
 	}
 }
 
+func TestInterruptBetweenTurnsStopsBackgroundTasks(t *testing.T) {
+	h, _ := fake(t)
+	rec := newRecorder(nil)
+	p := start(t, h, rec, harness.StartOptions{})
+	p.Send(harness.UserMessage{Text: "background"})
+	rec.until(t, harness.EventResult)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := p.Interrupt(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := rec.until(t, harness.EventSystem)
+	if stopped := got[len(got)-1].Data["stopped"]; stopped != "b1" {
+		t.Fatalf("stopped task = %v, want b1", stopped)
+	}
+}
+
 func TestUnexpectedExit(t *testing.T) {
 	h, _ := fake(t)
 	rec := newRecorder(nil)

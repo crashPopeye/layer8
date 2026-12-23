@@ -335,6 +335,49 @@ func TestIdleProcessClosesAndResumes(t *testing.T) {
 	}
 }
 
+func (p *fakeProc) system(subtype string, tasks ...any) {
+	p.sink.OnEvent(harness.Event{Type: harness.EventSystem, Data: map[string]any{"subtype": subtype, "tasks": tasks}})
+}
+
+func (p *fakeProc) stillOpen(t *testing.T) {
+	t.Helper()
+	select {
+	case <-p.done:
+		t.Fatal("the process closed while its background task ran")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestBackgroundTasksKeepTheSessionRunning(t *testing.T) {
+	e := newEnv(t, sessions.Options{IdleAfter: 20 * time.Millisecond, WakeAfter: 50 * time.Millisecond})
+	s, p := e.start(`{"prompt":"watch CI"}`)
+	p.system("background_tasks_changed", map[string]any{"task_id": "b1"})
+	p.turn(t, 0.1)
+	p.stillOpen(t)
+	e.waitStatus(s, "running")
+
+	p.system("background_tasks_changed")
+	if n := e.get(s); n.Fields["status"] != "running" {
+		t.Fatalf("status = %v before the agent could wake up", n.Fields["status"])
+	}
+	p.system("init")
+	p.stillOpen(t)
+	e.waitStatus(s, "running")
+
+	p.sink.OnEvent(harness.Event{Type: harness.EventResult, Data: map[string]any{"sessionId": "h-1"}})
+	e.waitStatus(s, "idle")
+	recv(t, p.done)
+}
+
+func TestSessionGoesIdleWhenItsStoppedTasksDoNotWakeIt(t *testing.T) {
+	e := newEnv(t, sessions.Options{WakeAfter: 20 * time.Millisecond})
+	s, p := e.start(`{"prompt":"watch CI"}`)
+	p.system("background_tasks_changed", map[string]any{"task_id": "b1"})
+	p.turn(t, 0.1)
+	p.system("background_tasks_changed")
+	e.waitStatus(s, "idle")
+}
+
 func TestApprovalFlowAndActorGuard(t *testing.T) {
 	e := newEnv(t, sessions.Options{})
 	s, p := e.start(`{"prompt":"write"}`)

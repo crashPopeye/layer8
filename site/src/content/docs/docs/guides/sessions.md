@@ -111,6 +111,7 @@ Claude Code can ask you to choose between options. The session shows a form: pic
 ## Reading a session
 
 - **Folded work.** Thinking, tool calls and short interim notes fold into one line: **Working…**, then **Worked for 3 minutes**. Your messages, the agent's replies, its longer answers and anything that waits for you stay visible. Click the line to open it.
+- **Background work.** When Claude Code ends its turn while a command or subagent still runs, the session stays `running` and a line names what it waits for. **Stop** then stops that work.
 - **Edits** by Claude Code show as small diffs with their line counts.
 - **Subagents** nest under the tool call that started them.
 - **Code blocks** have a **Copy code** button when you hover them. Mermaid diagrams are drawn.
