@@ -73,6 +73,12 @@ export function liveStatus(item: TreeItem, unread: ReadonlySet<Addr> = new Set()
   return item.status;
 }
 
+/** What a collapsed row hides that needs the user: a session waiting for approval, or one with a turn not read yet. */
+export function attention(item: TreeItem, unread: ReadonlySet<Addr> = new Set()): "waiting" | "unread" | undefined {
+  const status = liveStatus(item, unread);
+  return status === "waiting" || status === "unread" ? status : undefined;
+}
+
 /** Counts the sessions of the whole tree that are running, waiting for the user, or queued. */
 export function sessionCounts(items: TreeItem[]): { running: number; waiting: number; queued: number } {
   const all = walk(items).flatMap((i) => i.sessions.map((s) => s.status));
