@@ -20,6 +20,17 @@ export interface Find {
   ch: string;
 }
 
+/** A change that . runs again. */
+export interface Change {
+  /** The command without its count, such as "daw" or "x". */
+  keys: string;
+  count?: number;
+  /** What was typed before Esc, for a command that goes to insert mode. */
+  insert?: string;
+  /** The size of the selection, for a command of a visual mode: lines when linewise, else characters. inLine: it had no newline, so . stays in the line too. */
+  span?: { linewise: boolean; size: number; inLine: boolean };
+}
+
 /** What the engine keeps between keys. */
 export interface EditorState {
   mode: Mode;
@@ -34,6 +45,9 @@ export interface EditorState {
   column?: number;
   /** The last f, F, t or T, for ; and , */
   find?: Find;
+  last?: Change;
+  /** A change still in insert mode, and the buffer just after its command. */
+  recording?: { change: Change; from: Buffer };
 }
 
 /** The state of a box that just took the focus: insert mode, nothing pending, an empty register and history. */
@@ -41,9 +55,9 @@ export function initial(): EditorState {
   return { mode: "insert", pending: "", register: { text: "", linewise: false }, undo: [], redo: [] };
 }
 
-/** The state after the box takes the focus again: insert mode, nothing pending; the register and history stay. */
+/** The state after the box takes the focus again: insert mode, nothing pending; the register, the history and the change . repeats stay. */
 export function refocus(state: EditorState, buffer: Buffer): EditorState {
-  return { ...state, mode: "insert", pending: "", insertStart: { text: buffer.text, caret: buffer.caret }, column: undefined };
+  return { ...state, mode: "insert", pending: "", insertStart: { text: buffer.text, caret: buffer.caret }, column: undefined, recording: undefined };
 }
 
 /** What a key did. */
@@ -693,6 +707,74 @@ function visual(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
   return { buffer, state };
 }
 
+/** Goes from insert to normal mode. What was typed is one undo step, and part of the change . repeats. */
+function leaveInsert(buffer: Buffer, state: EditorState): { buffer: Buffer; state: EditorState } {
+  const t = buffer.text;
+  const caret = buffer.caret > lineStart(t, buffer.caret) ? buffer.caret - 1 : buffer.caret;
+  const changed = !!state.insertStart && state.insertStart.text !== t;
+  let last = state.last;
+  if (state.recording) {
+    const { change, from } = state.recording;
+    const before = from.text.slice(0, from.caret);
+    const after = from.text.slice(from.caret);
+    // Text that also changed elsewhere cannot be typed again at the caret, so . does nothing.
+    const same = t.length >= from.text.length && t.startsWith(before) && t.endsWith(after);
+    last = same ? { ...change, insert: t.slice(before.length, t.length - after.length) } : undefined;
+  }
+  return {
+    buffer: { text: t, caret: normalCaret(t, caret) },
+    state: { ...(changed ? step(state, state.insertStart!) : state), mode: "normal", pending: "", insertStart: undefined, column: undefined, last, recording: undefined },
+  };
+}
+
+/** The change that seq, typed in the mode of state, makes if it changes anything. */
+function changeOf(seq: string, buffer: Buffer, state: EditorState): Change {
+  const { count, op, rest } = parse(seq, state.mode !== "normal");
+  const change: Change = { keys: op + rest, count };
+  if (state.mode === "normal") return change;
+  const [start, end] = selection(buffer, state.mode);
+  const selected = buffer.text.slice(start, end);
+  const lines = selected.split("\n").length;
+  const linewise = state.mode === "visual-line";
+  return { ...change, span: { linewise, size: linewise ? lines : selected.length, inLine: lines === 1 } };
+}
+
+/** Runs seq in normal or a visual mode, and keeps change for . if it changes the text or goes to insert mode. */
+function execute(seq: string, change: Change, buffer: Buffer, state: EditorState): { buffer: Buffer; state: EditorState } {
+  const r = state.mode === "normal" ? normal(seq, buffer, state) : visual(seq, buffer, state);
+  if (r.state.mode === "insert") return { ...r, state: { ...r.state, recording: { change, from: r.buffer } } };
+  const undo = state.mode === "normal" && change.keys === "u";
+  return undo || r.buffer.text === buffer.text ? r : { ...r, state: { ...r.state, last: change } };
+}
+
+/** Runs the last change again from the caret, as one undo step. count replaces its own count. */
+function repeat(count: number | undefined, buffer: Buffer, state: EditorState): { buffer: Buffer; state: EditorState } {
+  state = { ...state, pending: "" };
+  if (!state.last) return { buffer, state };
+  const change = { ...state.last, count: count ?? state.last.count };
+  const { span, insert = "" } = change;
+  const { text: t, caret } = buffer;
+  let from = buffer;
+  if (span) {
+    // The caret stays at the start, so undo puts it back there.
+    let anchor = caret + span.size - 1;
+    if (span.linewise) {
+      const ls = starts(t);
+      anchor = ls[Math.min(ls.length, lineIndex(ls, caret) + span.size) - 1];
+    } else if (span.inLine) {
+      const le = lineEnd(t, caret);
+      if (le === caret) return { buffer, state };
+      anchor = Math.min(anchor, le - 1);
+    }
+    from = { text: t, caret, anchor: Math.min(anchor, t.length) };
+    state = { ...state, mode: span.linewise ? "visual-line" : "visual" };
+  }
+  const r = execute(`${change.count ?? ""}${change.keys}`, change, from, state);
+  if (r.state.mode !== "insert") return r;
+  const at = r.buffer.caret;
+  return leaveInsert({ text: r.buffer.text.slice(0, at) + insert + r.buffer.text.slice(at), caret: at + insert.length }, r.state);
+}
+
 /**
  * Runs one key. ⌃[ is Esc in every mode. In insert mode only Esc is handled. In normal and visual modes every key
  * without ⌘, ⌃ or ⌥ is handled (unknown keys do nothing), and ⌃r is redo in normal mode; other keys with ⌘, ⌃ or ⌥
@@ -705,10 +787,7 @@ export function press(e: Key, buffer: Buffer, state: EditorState): Press {
 
   if (state.mode === "insert") {
     if (!esc) return { buffer, state, handled: false };
-    const caret = buffer.caret > lineStart(t, buffer.caret) ? buffer.caret - 1 : buffer.caret;
-    const changed = !!state.insertStart && state.insertStart.text !== t;
-    const next: EditorState = { ...(changed ? step(state, state.insertStart!) : state), mode: "normal", pending: "", insertStart: undefined, column: undefined };
-    return { buffer: { text: t, caret: normalCaret(t, caret) }, state: next, handled: true };
+    return { ...leaveInsert(buffer, state), handled: true };
   }
 
   if (state.mode === "normal" && e.ctrlKey && !e.metaKey && !e.altKey && e.key === "r") {
@@ -729,7 +808,8 @@ export function press(e: Key, buffer: Buffer, state: EditorState): Press {
   if (key.length !== 1) return { buffer, state: { ...state, pending: "" }, handled: true };
 
   const seq = state.pending + key;
-  const r = state.mode === "normal" ? normal(seq, buffer, state) : visual(seq, buffer, state);
+  const change = changeOf(seq, buffer, state);
+  const r = state.mode === "normal" && change.keys === "." ? repeat(change.count, buffer, state) : execute(seq, change, buffer, state);
   return { ...r, handled: true };
 }
 

@@ -263,7 +263,7 @@ export function Composer({
     if (!ok) return;
     edit("", 0);
     const v = vim.current;
-    vim.current = { ...v, undo: [], redo: [], insertStart: v.mode === "insert" ? { text: "", caret: 0 } : undefined };
+    vim.current = { ...v, undo: [], redo: [], insertStart: v.mode === "insert" ? { text: "", caret: 0 } : undefined, recording: undefined };
     shown.current = null;
     setImages([]);
     setFiles([]);

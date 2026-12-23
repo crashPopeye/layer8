@@ -477,6 +477,25 @@ describe("vim mode", () => {
     await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: session, action: "say", args: { text: "Use a token bucket" } }]));
   });
 
+  it("forgets a change that a send ends, and . repeats the one before it", async () => {
+    const { box, type } = await vim();
+    type("a");
+    for (const key of ["Escape", "x", "i"]) fireEvent.keyDown(box, { key });
+    type("Use a token bucket");
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(box.value).toBe(""));
+    for (const key of ["Escape", "."]) fireEvent.keyDown(box, { key });
+    expect(box.value).toBe("");
+
+    fireEvent.keyDown(box, { key: "i" });
+    type("Again");
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(box.value).toBe(""));
+    type("abc");
+    for (const key of ["Escape", "."]) fireEvent.keyDown(box, { key });
+    await waitFor(() => expect(box.value).toBe("ab"));
+  });
+
   it("lets ⌘⏎ send now in normal mode", async () => {
     const { box, session, doOps, type } = await vim();
     type("Use a token bucket");

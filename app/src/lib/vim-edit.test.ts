@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { initial, press, selection, type Buffer, type EditorState, type Mode } from "./vim-edit";
+import { initial, press, refocus, selection, type Buffer, type EditorState, type Mode } from "./vim-edit";
 
 const named: Record<string, Partial<KeyboardEvent>> = {
   "<Esc>": { key: "Escape" },
@@ -348,6 +348,40 @@ const rows: Row[] = [
   ["|a\nbcd", "yyjlvp", "a\nb\n|a\nd", "normal", "c"],
   ["|foo\nb", "yiwjVp", "foo\n|foo", "normal", ["b", "lines"]],
   ["|abc", "vp", "|abc", "visual"],
+  // repeat
+  ["|abcd", "x.", "|cd", "normal", "b"],
+  ["|abcdef", "2x.", "|ef", "normal", "cd"],
+  ["|abcdef", "x3.", "|ef", "normal", "bcd"],
+  ["|abcdefgh", "x3..", "|h", "normal", "efg"],
+  ["|a b c", "daw.", "|c", "normal", "b "],
+  ["|a b c d e f", "2dw.", "|e f", "normal", "c d "],
+  ["|foo bar", "ciw{x}<Esc>w.", "x |x", "normal", "bar"],
+  ["|foo bar", "s{x}<Esc>w.", "xoo |xar", "normal", "b"],
+  ["|a\nb", "A{;}<Esc>j.", "a;\nb|;"],
+  ["|a", "o{b}<Esc>.", "a\nb\n|b"],
+  ["|foo bar", "ciw{x}<Esc>w.u", "x |bar"],
+  ["|foo bar", "ciw{x}<Esc>w.u<C-r>", "x |x"],
+  ["|a,b,c", "dt,l.", ",|,c", "normal", "b"],
+  ["|abc", "rxl.", "x|xc"],
+  ["|a\nb\nc", "J.", "a b| c"],
+  ["|a\nb", ">>j.", "  a\n  |b"],
+  ["|ab", "xp.", "ba|a", "normal", "a"],
+  ["|a \"b\" c", "ci\"{x}<Esc>0D.", "|", "normal", "a \"x\" c"],
+  ["|abcdef", "vld.", "|ef", "normal", "cd"],
+  ["|abcdef", "vlc{x}<Esc>l.", "x|xef", "normal", "cd"],
+  ["|abcdef", "vlUll.", "AB|CDef"],
+  ["|abcd\nef", "vlldj.", "d\n|", "normal", "ef"],
+  ["|abc\n\nd", "vldj.", "c\n|\nd", "normal", "ab"],
+  ["|abcdef", "vld.u", "|cdef"],
+  ["|ab\ncd\nef\ngh", "vjd.", "|\ngh", "normal", "d\nef"],
+  ["|a\nb\nc", "Vd.", "|c", "normal", ["b", "lines"]],
+  ["|a\nb\nc\nd\ne", "Vjd.", "|e", "normal", ["c\nd", "lines"]],
+  ["|a\nb\nc", "Vjdu2j.", "a\n|b", "normal", ["c", "lines"]],
+  ["|abc", "xu.", "|bc", "normal", "a"],
+  ["|abc", "xu<C-r>.", "|c", "normal", "b"],
+  ["|abc def", "xwyw0.", "|c def", "normal", "b"],
+  ["|abc", ".", "|abc"],
+  ["|abc", "xd.", "|bc", "normal", "a"],
   // keys that are not commands
   ["a|bc", "q", "a|bc"],
   ["a|bc", "<Shift>", "a|bc"],
@@ -432,6 +466,27 @@ describe("press", () => {
 
   it("indents each line of a paragraph", () => {
     expect(show(run("a\n|b\n\nc", ">ip").buffer)).toBe("  |a\n  b\n\nc");
+  });
+
+  it("repeats a change with its typed text as one undo step", () => {
+    const { state } = run("|foo bar", "ciw{x}<Esc>w.");
+    expect(state.undo).toHaveLength(2);
+    expect(state.last).toEqual({ keys: "ciw", insert: "x" });
+    expect(state.recording).toBeUndefined();
+  });
+
+  it("repeats nothing after an insert that also changed the text elsewhere", () => {
+    const { buffer, state } = run("a|bc", "xi");
+    const esc = press(event({ key: "Escape" }), { text: `x${buffer.text}`, caret: 1 }, state);
+    expect(esc.state.last).toBeUndefined();
+    expect(run(show(esc.buffer), ".", esc.state).buffer.text).toBe("xac");
+  });
+
+  it("keeps the older change when the focus comes back during a change", () => {
+    const { buffer, state } = run("|abc def", "xciw");
+    const focused = refocus(state, buffer);
+    expect(focused.recording).toBeUndefined();
+    expect(show(run(show(buffer), "{new}<Esc>.", focused).buffer)).toBe("ne| def");
   });
 
   it("only handles Esc and ⌃[ in insert mode", () => {
