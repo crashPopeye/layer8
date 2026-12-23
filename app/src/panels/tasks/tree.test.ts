@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { demoSeed, mockClient } from "@/lib/mock";
 import type { Node, Summary } from "@/lib/types";
-import { archivedRoots, collapsedSet, counts, liveStatus, loadTree, rows, stageChoices, taskMenu, type Row, type TreeItem } from "./tree";
+import { archivedRoots, attention, collapsedSet, counts, liveStatus, loadTree, rows, stageChoices, taskMenu, type Row, type TreeItem } from "./tree";
 
 it("reads projects, tasks and sub-tasks at every depth, leaving artifacts out", async () => {
   const client = mockClient([
@@ -156,4 +156,14 @@ it("shows a task unread when a session of it or its sub-tasks finished a turn ou
   expect(liveStatus(task([session("session:a", "running")], [sub]), unread)).toBe("unread");
   expect(liveStatus(task([session("session:a", "waiting")], [sub]), unread)).toBe("waiting");
   expect(liveStatus(task([session("session:a", "running")], [sub]))).toBe("running");
+});
+
+it("flags a project that hides a waiting or unread session, not a running one", () => {
+  const session = (addr: string, status: string) => ({ addr, kind: "session", title: addr, status }) as Summary;
+  const item = (kind: string, sessions: Summary[], children: TreeItem[] = []): TreeItem => ({ addr: `${kind}:x`, kind, title: "x", status: "active", children, sessions });
+  const project = (...sessions: Summary[]) => item("project", [], [item("task", [], [item("task", sessions)])]);
+  expect(attention(project(session("session:a", "idle")), new Set(["session:a"]))).toBe("unread");
+  expect(attention(project(session("session:a", "waiting")))).toBe("waiting");
+  expect(attention(project(session("session:a", "running")))).toBeUndefined();
+  expect(attention(project(session("session:a", "idle")))).toBeUndefined();
 });
