@@ -10,7 +10,7 @@ concurrency:
 jobs:
   release:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     environment: release
     timeout-minutes: 60
     permissions:
