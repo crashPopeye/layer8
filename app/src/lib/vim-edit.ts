@@ -14,6 +14,12 @@ export interface Register {
   linewise: boolean;
 }
 
+/** The last f, F, t or T, for ; and ,. */
+export interface Find {
+  key: "f" | "F" | "t" | "T";
+  ch: string;
+}
+
 /** What the engine keeps between keys. */
 export interface EditorState {
   mode: Mode;
@@ -26,8 +32,8 @@ export interface EditorState {
   insertStart?: Buffer;
   /** The column j and k aim for across short lines; Infinity after $. */
   column?: number;
-  /** The last f, F, t or T with its character, such as "tx", for ; and , */
-  lastFind?: string;
+  /** The last f, F, t or T, for ; and , */
+  find?: Find;
 }
 
 /** The state of a box that just took the focus: insert mode, nothing pending, an empty register and history. */
@@ -67,29 +73,20 @@ export interface Range {
   linewise: boolean;
 }
 
-type Op = "d" | "c" | "y";
+type Op = "d" | "c" | "y" | ">" | "<";
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "isComposing">;
 
 const arrows: Record<string, string> = { ArrowLeft: "h", ArrowRight: "l", ArrowDown: "j", ArrowUp: "k" };
 const modifiers = new Set(["Shift", "Meta", "Control", "Alt", "AltGraph", "CapsLock", "Fn"]);
-const motions = new Set(["h", "l", "j", "k", "w", "b", "e", "W", "B", "E", "ge", "gE", "0", "^", "$", "G", "gg"]);
+/** Whether keys are a whole move, such as "w", "gg" or "fx". */
+const isMotion = (rest: string) => /^(?:[hljkwbeWBE0^$G;,%{}]|g[geE]|[fFtT].)$/s.test(rest);
+/** The edit commands that are another command under a shorter name. */
+const aliases: Record<string, string> = { s: "cl", S: "cc", X: "dh", Y: "yy", D: "d$", C: "c$" };
 
 /** Whether a key is Esc, or ⌃[ which means the same in vim. */
 export function isEsc(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): boolean {
   if (e.metaKey || e.altKey || e.shiftKey) return false;
   return e.ctrlKey ? e.key === "[" : e.key === "Escape";
-}
-
-const isFind = (k: string) => /^[fFtT]./s.test(k);
-/** The find that goes the other way, for , */
-const flip: Record<string, string> = { f: "F", F: "f", t: "T", T: "t" };
-
-/** The move that rest stands for, with ; and , replaced by the find they repeat; null when it is not a move. */
-function move(rest: string, state: EditorState): { key: string; again: boolean } | null {
-  if (motions.has(rest) || isFind(rest)) return { key: rest, again: false };
-  const last = state.lastFind;
-  if ((rest !== ";" && rest !== ",") || !last) return null;
-  return { key: rest === ";" ? last : flip[last[0]] + last[1], again: true };
 }
 
 const lineStart = (t: string, i: number) => (i <= 0 ? 0 : t.lastIndexOf("\n", i - 1) + 1);
@@ -164,37 +161,65 @@ function wordEndBack(t: string, i: number, big: boolean): number {
   return Math.max(0, i);
 }
 
-/** f and t look forward, F and T backward, in the line of the caret. Null when there is no nth match. */
-function find(t: string, caret: number, key: string, n: number, again: boolean): Motion | null {
-  const [kind, ch] = key;
-  const dir = kind === "f" || kind === "t" ? 1 : -1;
-  const till = kind === "t" || kind === "T";
-  const s = lineStart(t, caret);
-  const e = lineEnd(t, caret);
-  let i = caret + (again && till && n === 1 ? dir : 0);
+const opposite = { f: "F", F: "f", t: "T", T: "t" } as const;
+
+/** Where a find goes in the line of caret, or null with fewer than n matches. again: a t or T repeated once skips the match next to the caret. */
+function findMotion(t: string, caret: number, { key, ch }: Find, n: number, again: boolean): Motion | null {
+  const forward = key === "f" || key === "t";
+  const till = key === "t" || key === "T";
+  const dir = forward ? 1 : -1;
+  const lo = lineStart(t, caret);
+  const hi = lineEnd(t, caret);
+  let i = caret;
+  if (again && till && n === 1 && t[i + dir] === ch) i += dir;
   for (let k = 0; k < n; k++) {
     do i += dir;
-    while (i >= s && i < e && t[i] !== ch);
-    if (i < s || i >= e) return null;
+    while (i >= lo && i < hi && t[i] !== ch);
+    if (i < lo || i >= hi) return null;
   }
-  const to = till ? i - dir : i;
-  if (dir < 0 && to === caret) return null;
-  return { to, linewise: false, inclusive: dir > 0 };
+  return { to: till ? i - dir : i, linewise: false, inclusive: forward };
 }
 
-/**
- * Where a move key goes from caret, count times, or null when it cannot move (j on the last line). gg and G take count as a line number.
- * again: the move comes from ; or , so a t or T next to its character goes on to the next one.
- */
-export function motion(t: string, caret: number, key: string, count?: number, column?: number, again = false): Motion | null {
+/** Whether the line that starts at s has only blanks. */
+const blankLine = (t: string, s: number) => firstNonBlank(t, s) === lineEnd(t, s);
+
+/** The start of the count-th blank line after caret (dir 1) or before it (dir -1), past the blank lines around caret, or else the end or the start of the text. */
+function paragraphMotion(t: string, caret: number, dir: 1 | -1, count: number): number {
+  const ls = starts(t);
+  const edge = dir > 0 ? ls.length - 1 : 0;
+  let line = lineIndex(ls, caret);
+  for (let k = 0; k < count; k++) {
+    while (line !== edge && blankLine(t, ls[line])) line += dir;
+    while (line !== edge && !blankLine(t, ls[line])) line += dir;
+  }
+  return line === edge && dir > 0 ? t.length : ls[line];
+}
+
+/** Where a move goes from caret, count times, or null when it cannot move (j on the last line). key is a whole move, such as "w", "gg" or "fx"; ; and , read find. gg and G take count as a line number. */
+export function motion(t: string, caret: number, key: string, count?: number, column?: number, find?: Find): Motion | null {
   const n = count ?? 1;
-  if (isFind(key)) return find(t, caret, key, n, again);
   const repeat = (f: (t: string, i: number, big: boolean) => number, big: boolean) => {
     let i = caret;
     for (let k = 0; k < n; k++) i = f(t, i, big);
     return i;
   };
+  if (/^[fFtT]./s.test(key)) return findMotion(t, caret, { key: key[0] as Find["key"], ch: key[1] }, n, false);
   switch (key) {
+    case ";":
+      return find ? findMotion(t, caret, find, n, true) : null;
+    case ",":
+      return find ? findMotion(t, caret, { key: opposite[find.key], ch: find.ch }, n, true) : null;
+    case "%": {
+      let i = caret;
+      while (i < lineEnd(t, caret) && !/[()[\]{}]/.test(t[i])) i++;
+      const pair = brackets.find((p) => p.includes(t[i] ?? "\n"));
+      if (!pair) return null;
+      const to = t[i] === pair[0] ? matching(t, i, pair[1], 1) : matching(t, i, pair[0], -1);
+      return to < 0 ? null : { to, linewise: false, inclusive: true };
+    }
+    case "{":
+    case "}":
+      return { to: paragraphMotion(t, caret, key === "}" ? 1 : -1, n), linewise: false, inclusive: false };
     case "h":
       return { to: Math.max(lineStart(t, caret), caret - n), linewise: false, inclusive: false };
     case "l":
@@ -287,7 +312,7 @@ function wordObject(t: string, caret: number, around: boolean, big: boolean, cou
 
 function paragraphObject(t: string, caret: number, around: boolean, count: number): Range | null {
   const ls = starts(t);
-  const classOf = (line: number) => (firstNonBlank(t, ls[line]) === lineEnd(t, ls[line]) ? 0 : 1);
+  const classOf = (line: number) => (blankLine(t, ls[line]) ? 0 : 1);
   const r = runs(classOf, 0, ls.length, lineIndex(ls, caret), around, count);
   if (!r) return null;
   let [first, end] = r;
@@ -362,8 +387,54 @@ export function textObject(t: string, caret: number, key: string, count = 1): Ra
 /** Pushes before on the undo history, as one step, and forgets what was undone. */
 const step = (state: EditorState, before: Buffer): EditorState => ({ ...state, undo: [...state.undo, { text: before.text, caret: before.caret }], redo: [] });
 
-/** Runs op on [start, end) of buffer: whole lines when linewise (end is the end of the last line, without its newline). An empty range changes nothing, except that c still goes to insert mode. */
+/** Puts text and caret in the box in normal mode. A changed text is one undo step; the register stays. */
+const edit = (buffer: Buffer, state: EditorState, text: string, caret: number): { buffer: Buffer; state: EditorState } => ({
+  buffer: { text, caret: normalCaret(text, caret) },
+  state: { ...(text === buffer.text ? state : step(state, buffer)), mode: "normal", column: undefined },
+});
+
+/** Adds (>) or removes (<) two spaces, times times, on each line from the one at start to the one at end. < also removes one tab; empty lines stay empty. */
+function indent(op: ">" | "<", buffer: Buffer, state: EditorState, start: number, end: number, times: number): { buffer: Buffer; state: EditorState } {
+  const t = buffer.text;
+  const s = lineStart(t, start);
+  const e = lineEnd(t, end);
+  const shift = (line: string) => {
+    if (op === ">") return line && "  ".repeat(times) + line;
+    for (let k = 0; k < times; k++) line = line.replace(/^(?:\t| {1,2})/, "");
+    return line;
+  };
+  const text = t.slice(0, s) + t.slice(s, e).split("\n").map(shift).join("\n") + t.slice(e);
+  return edit(buffer, state, text, firstNonBlank(text, s));
+}
+
+/** Joins the line at caret with the next count - 1 lines, with one space where they meet unless a blank, an empty line or ")" makes it needless. */
+function join(buffer: Buffer, state: EditorState, caret: number, count: number): { buffer: Buffer; state: EditorState } {
+  let text = buffer.text;
+  let at = caret;
+  for (let k = 1; k < count; k++) {
+    const le = lineEnd(text, at);
+    if (le === text.length) break;
+    const next = firstNonBlank(text, le + 1);
+    const space = le > lineStart(text, le) && !/\s/.test(text[le - 1]) && next < lineEnd(text, next) && text[next] !== ")";
+    text = text.slice(0, le) + (space ? " " : "") + text.slice(next);
+    at = le;
+  }
+  return edit(buffer, state, text, at);
+}
+
+/** Changes the case of each character of s. A character whose other case has another length, such as ß, stays. */
+const recase = (s: string, to: "u" | "U" | "~") =>
+  [...s]
+    .map((ch) => {
+      const lower = ch.toLowerCase();
+      const other = to === "u" || (to === "~" && ch !== lower) ? lower : ch.toUpperCase();
+      return other.length === ch.length ? other : ch;
+    })
+    .join("");
+
+/** Runs op on [start, end) of buffer: whole lines when linewise (end is the end of the last line, without its newline). > and < take each line the range touches. For the others an empty range changes nothing, except that c still goes to insert mode. */
 export function apply(op: Op, buffer: Buffer, state: EditorState, start: number, end: number, linewise: boolean, yankCaret = start): { buffer: Buffer; state: EditorState } {
+  if (op === ">" || op === "<") return indent(op, buffer, state, start, linewise ? end : Math.max(start, end - 1), 1);
   const t = buffer.text;
   const before = { text: t, caret: buffer.caret };
   const empty = start === end && !linewise;
@@ -386,7 +457,7 @@ export function apply(op: Op, buffer: Buffer, state: EditorState, start: number,
 }
 
 /** The range an operator takes with a move: [start, end) and whether it is whole lines. */
-function operatorRange(op: Op, t: string, caret: number, key: string, count: number | undefined, column?: number, again = false): { start: number; end: number; linewise: boolean; to: number } | null {
+function operatorRange(op: Op, t: string, caret: number, key: string, count: number | undefined, column?: number, find?: Find): { start: number; end: number; linewise: boolean; to: number } | null {
   const big = key === "W";
   if (op === "c" && (key === "w" || big) && caret < t.length && cls(t[caret]) !== 0) {
     // cw on a word changes to its end, like ce.
@@ -395,7 +466,7 @@ function operatorRange(op: Op, t: string, caret: number, key: string, count: num
     for (let k = 1; k < (count ?? 1); k++) to = wordEnd(t, to, big);
     return { start: caret, end: to + 1, linewise: false, to };
   }
-  const m = motion(t, caret, key, count, column, again);
+  const m = motion(t, caret, key, count, column, find);
   if (!m) return null;
   let start = Math.min(caret, m.to);
   let end = Math.max(caret, m.to);
@@ -407,42 +478,38 @@ function operatorRange(op: Op, t: string, caret: number, key: string, count: num
     const nl = t.slice(start, end).lastIndexOf("\n");
     if (nl > 0) end = start + nl;
   }
-  return { start, end, linewise: false, to: m.to };
-}
-
-/** Joins the lines first to last with one space between them, and puts the caret at the last join. */
-function join(buffer: Buffer, state: EditorState, first: number, last: number): { buffer: Buffer; state: EditorState } {
-  const t = buffer.text;
-  const ls = starts(t);
-  last = Math.min(last, ls.length - 1);
-  if (last <= first) return { buffer: { text: t, caret: buffer.caret }, state };
-  let joined = t.slice(ls[first], lineEnd(t, ls[first]));
-  let at = 0;
-  for (let k = first + 1; k <= last; k++) {
-    const next = t.slice(firstNonBlank(t, ls[k]), lineEnd(t, ls[k]));
-    at = joined.length;
-    joined += (/[^ \t]$/.test(joined) && /^[^)]/.test(next) ? " " : "") + next;
+  if ((key === "{" || key === "}") && end > start && end === lineStart(t, end)) {
+    // The blank line a paragraph move stops at stays, and from the start of a line it takes whole lines.
+    end--;
+    const s = lineStart(t, start);
+    if (start <= firstNonBlank(t, s)) return { start: s, end, linewise: true, to: m.to };
   }
-  const text = t.slice(0, ls[first]) + joined + t.slice(lineEnd(t, ls[last]));
-  return { buffer: { text, caret: normalCaret(text, ls[first] + at) }, state: step(state, buffer) };
+  return { start, end, linewise: false, to: m.to };
 }
 
 /** Parses keys typed in normal mode: [count] [operator [count]] command. */
 function parse(seq: string, visual: boolean) {
-  const m = (visual ? /^([1-9]\d*)?()()(.*)$/s : /^([1-9]\d*)?([dcy])?([1-9]\d*)?(.*)$/s).exec(seq)!;
+  const m = (visual ? /^([1-9]\d*)?()()(.*)$/s : /^([1-9]\d*)?([dcy<>])?([1-9]\d*)?(.*)$/s).exec(seq)!;
   const [, c1, op, c2, rest] = m;
   const count = c1 || c2 ? Number(c1 || 1) * Number(c2 || 1) : undefined;
   return { count, op: (op || "") as Op | "", rest };
 }
 
-/** Whether a command still waits for a key: a count or an operator alone, a g, or a find without its character. objects: i and a start a text object. */
-const waits = (rest: string, objects: boolean) => /^[gfFtT]?$/.test(rest) || (objects && (rest === "i" || rest === "a"));
+/** Whether rest needs another key. After an operator and in visual mode, i and a start a text object; r waits except after an operator. */
+const waits = (rest: string, op: boolean, visual: boolean) => /^[gfFtT]?$/.test(rest) || ((op || visual) && (rest === "i" || rest === "a")) || (!op && rest === "r");
+
+/** The state once the keys are complete: nothing pending, and an f, F, t or T kept for ; and ,. */
+const complete = (state: EditorState, rest: string): EditorState => ({
+  ...state,
+  pending: "",
+  find: /^[fFtT].$/s.test(rest) ? { key: rest[0] as Find["key"], ch: rest[1] } : state.find,
+});
 
 function normal(seq: string, buffer: Buffer, state: EditorState): { buffer: Buffer; state: EditorState } {
   const { count, op, rest } = parse(seq, false);
-  if (waits(rest, op !== "")) return { buffer, state: { ...state, pending: seq } };
-  state = { ...state, pending: "", ...(isFind(rest) && { lastFind: rest }) };
-  const mv = move(rest, state);
+  if (waits(rest, op !== "", false)) return { buffer, state: { ...state, pending: seq } };
+  if (!op && aliases[rest]) return normal((count ?? "") + aliases[rest], buffer, state);
+  state = complete(state, rest);
   const t = buffer.text;
   const caret = buffer.caret;
   const n = count ?? 1;
@@ -459,14 +526,14 @@ function normal(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
       const o = textObject(t, caret, rest, count);
       return o ? apply(op, buffer, { ...state, column: undefined }, o.start, o.end, o.linewise) : keep;
     }
-    if (!mv) return keep;
-    const r = operatorRange(op, t, caret, mv.key, count, state.column, mv.again);
+    if (!isMotion(rest)) return keep;
+    const r = operatorRange(op, t, caret, rest, count, state.column, state.find);
     if (!r) return keep;
     return apply(op, buffer, { ...state, column: undefined }, r.start, r.end, r.linewise, Math.min(caret, r.to));
   }
 
-  if (mv) {
-    const m = motion(t, caret, mv.key, count, state.column, mv.again);
+  if (isMotion(rest)) {
+    const m = motion(t, caret, rest, count, state.column, state.find);
     if (!m) return keep;
     return { buffer: { text: t, caret: normalCaret(t, m.to) }, state: { ...state, column: m.column } };
   }
@@ -474,6 +541,7 @@ function normal(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
   state = { ...state, column: undefined };
   const ls = lineStart(t, caret);
   const le = lineEnd(t, caret);
+  if (rest[0] === "r") return caret + n > le ? keep : edit(buffer, state, t.slice(0, caret) + rest[1].repeat(n) + t.slice(caret + n), caret + n - 1);
   const insert = (at: number, text = t): { buffer: Buffer; state: EditorState } => ({
     buffer: { text, caret: at },
     state: { ...state, mode: "insert", insertStart: { text: t, caret } },
@@ -497,15 +565,12 @@ function normal(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
     case "x":
       if (le === ls) return keep;
       return apply("d", buffer, state, caret, Math.min(le, caret + n), false);
-    case "D":
-    case "C": {
-      const r = operatorRange(rest === "D" ? "d" : "c", t, caret, "$", count);
-      return r ? apply(rest === "D" ? "d" : "c", buffer, state, r.start, r.end, false) : keep;
+    case "~": {
+      const end = Math.min(le, caret + n);
+      return edit(buffer, state, t.slice(0, caret) + recase(t.slice(caret, end), "~") + t.slice(end), end);
     }
-    case "J": {
-      const line = lineIndex(starts(t), caret);
-      return join(buffer, state, line, line + Math.max(2, n) - 1);
-    }
+    case "J":
+      return join(buffer, state, caret, Math.max(2, n));
     case "p":
     case "P":
       return paste(rest, buffer, state, n);
@@ -542,6 +607,20 @@ function paste(key: "p" | "P", buffer: Buffer, state: EditorState, n: number): {
   return { buffer: { text, caret: normalCaret(text, at) }, state: step(state, buffer) };
 }
 
+/** Replaces [start, end) with the register, n times. Whole lines, in the register or selected, go on lines of their own. p keeps the replaced text in the register, P does not. */
+function pasteOver(key: "p" | "P", buffer: Buffer, state: EditorState, start: number, end: number, line: boolean, n: number): { buffer: Buffer; state: EditorState } {
+  const { text: reg, linewise } = state.register;
+  if (!reg && !linewise) return { buffer, state };
+  const t = buffer.text;
+  const lines = line || linewise;
+  const edge = linewise && !line ? "\n" : "";
+  const ins = edge + Array(n).fill(reg).join(lines ? "\n" : "") + edge;
+  const text = t.slice(0, start) + ins + t.slice(end);
+  const caret = lines ? firstNonBlank(text, start + edge.length) : start + ins.length - 1;
+  const register = key === "p" ? { text: t.slice(start, end), linewise: line } : state.register;
+  return edit(buffer, { ...state, register }, text, caret);
+}
+
 function history(buffer: Buffer, state: EditorState, n: number, from: "undo" | "redo"): { buffer: Buffer; state: EditorState } {
   const to = from === "undo" ? "redo" : "undo";
   let b = buffer;
@@ -556,18 +635,19 @@ function history(buffer: Buffer, state: EditorState, n: number, from: "undo" | "
 
 function visual(seq: string, buffer: Buffer, state: EditorState): { buffer: Buffer; state: EditorState } {
   const { count, rest } = parse(seq, true);
-  if (waits(rest, true)) return { buffer, state: { ...state, pending: seq } };
-  state = { ...state, pending: "", ...(isFind(rest) && { lastFind: rest }) };
-  const mv = move(rest, state);
+  if (waits(rest, false, true)) return { buffer, state: { ...state, pending: seq } };
+  state = complete(state, rest);
   const t = buffer.text;
   const anchor = buffer.anchor ?? buffer.caret;
   const lo = Math.min(anchor, buffer.caret);
   const hi = Math.max(anchor, buffer.caret);
   const line = state.mode === "visual-line";
+  const start = line ? lineStart(t, lo) : lo;
+  const end = line ? lineEnd(t, hi) : Math.min(t.length, hi + 1);
   const toNormal = (mode: Mode) => ({ buffer: { text: t, caret: buffer.caret }, state: { ...state, mode, column: undefined } });
 
-  if (mv) {
-    const m = motion(t, buffer.caret, mv.key, count, state.column, mv.again);
+  if (isMotion(rest)) {
+    const m = motion(t, buffer.caret, rest, count, state.column, state.find);
     if (!m) return { buffer, state };
     return { buffer: { text: t, caret: normalCaret(t, m.to), anchor }, state: { ...state, column: m.column } };
   }
@@ -581,24 +661,33 @@ function visual(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
     const mode = o.linewise ? "visual-line" : extend ? state.mode : "visual";
     return { buffer: { text: t, caret: extend ? Math.max(hi, last) : last, anchor: extend ? lo : o.start }, state: { ...state, mode, column: undefined } };
   }
+  if (rest[0] === "r") return edit(buffer, state, t.slice(0, start) + t.slice(start, end).replace(/[^\n]/gu, () => rest[1]) + t.slice(end), lo);
   switch (rest) {
     case "v":
       return line ? { buffer, state: { ...state, mode: "visual" } } : toNormal("normal");
     case "V":
       return line ? toNormal("normal") : { buffer, state: { ...state, mode: "visual-line" } };
+    case "o":
+      return { buffer: { text: t, caret: anchor, anchor: buffer.caret }, state: { ...state, column: undefined } };
+    case "~":
+    case "u":
+    case "U":
+      return edit(buffer, state, t.slice(0, start) + recase(t.slice(start, end), rest) + t.slice(end), lo);
+    case "J":
+      return join(buffer, state, lo, Math.max(2, t.slice(lo, hi).split("\n").length));
+    case ">":
+    case "<":
+      return indent(rest, buffer, state, lo, hi, count ?? 1);
+    case "p":
+    case "P":
+      return pasteOver(rest, buffer, state, start, end, line, count ?? 1);
     case "d":
     case "x":
+    case "s":
     case "c":
     case "y": {
-      const op = rest === "x" ? "d" : rest;
-      const start = line ? lineStart(t, lo) : lo;
-      const end = line ? lineEnd(t, hi) : Math.min(t.length, hi + 1);
+      const op = rest === "x" ? "d" : rest === "s" ? "c" : rest;
       return apply(op, { text: t, caret: buffer.caret }, { ...state, column: undefined }, start, end, line, lo);
-    }
-    case "J": {
-      const ls = starts(t);
-      const first = lineIndex(ls, lo);
-      return join(buffer, { ...state, mode: "normal", column: undefined }, first, Math.max(first + 1, lineIndex(ls, hi)));
     }
   }
   return { buffer, state };
@@ -628,8 +717,8 @@ export function press(e: Key, buffer: Buffer, state: EditorState): Press {
   }
   if (!esc && (e.metaKey || e.ctrlKey || e.altKey)) return { buffer, state, handled: false };
 
-  // An arrow is not a character a find can look for.
-  const key = /[fFtT]$/.test(state.pending) ? e.key : (arrows[e.key] ?? e.key);
+  // An arrow is not a character for f, t or r to take.
+  const key = /[fFtTr]$/.test(state.pending) ? e.key : (arrows[e.key] ?? e.key);
   if (modifiers.has(key)) return { buffer, state, handled: true };
   if (esc || key === "Escape") {
     if (state.pending) return { buffer, state: { ...state, pending: "" }, handled: true };

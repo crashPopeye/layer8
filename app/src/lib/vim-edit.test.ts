@@ -267,6 +267,87 @@ const rows: Row[] = [
   ["foo b|ar", "daz", "foo b|ar"],
   ["foo b|ar", "di(", "foo b|ar"],
   ["foo b|ar", "vazd", "foo b|r", "normal", "a"],
+  // find: more counts and repeats
+  ["|foo boo", "2fo", "fo|o boo"],
+  ["|a,b\n,c", "2f,", "|a,b\n,c"],
+  ["|a,b,c,d", "t,2;", "a,|b,c,d"],
+  ["a,b,|c", "T,;", "a,|b,c"],
+  ["|a,b,c", "2f,,", "a|,b,c"],
+  ["|a,b,c", "t,,", "|a,b,c"],
+  ["|a,b,c", "cf,", "|b,c", "insert", "a,"],
+  ["|a,b,c", "f,d;", "a|c", "normal", ",b,"],
+  // matching brackets
+  ["|a(b[c])", "%", "a(b[c]|)"],
+  ["f(a|)", "%", "f|(a)"],
+  ["f|(a\nb)", "%", "f(a\nb|)"],
+  ["|a < b (c)", "%", "a < b (c|)"],
+  ["|(a", "%", "|(a"],
+  ["|abc", "%", "|abc"],
+  ["|f(a) b", "d%", "| b", "normal", "f(a)"],
+  ["f(a|)", "d%", "|f", "normal", "(a)"],
+  ["|(a) b", "v%d", "| b", "normal", "(a)"],
+  // paragraph moves
+  ["|a\nb\n\nc", "}", "a\nb\n|\nc"],
+  ["|a\n\nb\n\nc", "2}", "a\n\nb\n|\nc"],
+  ["|a\nbc", "}", "a\nb|c"],
+  ["a\n\nb\n|c", "{", "a\n|\nb\nc"],
+  ["a\nb|c", "{", "|a\nbc"],
+  ["|a\nb\n\nc", "d}", "|\nc", "normal", ["a\nb", "lines"]],
+  ["a|b\n\nc", "d}", "|a\n\nc", "normal", "b"],
+  ["a\n\n|b", "d}", "a\n\n|", "normal", "b"],
+  ["a\n\nb\n|c", "d{", "a\n|c", "normal", ["\nb", "lines"]],
+  ["|a\n\nb", "v}d", "|b", "normal", "a\n\n"],
+  // short names of other commands
+  ["a|bc", "s", "a|c", "insert", "b"],
+  ["|abc", "2s", "|c", "insert", "ab"],
+  ["a\n|b", "S", "a\n|", "insert", ["b", "lines"]],
+  ["ab|c", "X", "a|c", "normal", "b"],
+  ["abc|d", "2X", "a|d", "normal", "bc"],
+  ["a|b\nc", "Yp", "ab\n|ab\nc", "normal", ["ab", "lines"]],
+  ["|a\nb\nc", "2Y", "|a\nb\nc", "normal", ["a\nb", "lines"]],
+  ["|a\nb\nc", "2D", "|\nc", "normal", "a\nb"],
+  // replace and change case
+  ["a|bc", "rx", "a|xc"],
+  ["a|bcd", "2rx", "ax|xd"],
+  ["a|bc", "r5", "a|5c"],
+  ["a|bc", "3rx", "a|bc"],
+  ["a|b\ncd", "2rx", "a|b\ncd"],
+  ["|aBc", "2~", "Ab|c"],
+  ["ab|c", "5~", "ab|C"],
+  ["é|à", "~", "é|À"],
+  ["|ßa", "~", "ß|a"],
+  // join over an empty line
+  ["|a\n\nb", "3J", "a| b"],
+  // indent
+  ["|a\nb", ">>", "  |a\nb"],
+  ["|a\nb\nc", "2>>", "  |a\n  b\nc"],
+  ["|a\nb\nc", ">j", "  |a\n  b\nc"],
+  ["|a\n\nb", ">G", "  |a\n\n  b"],
+  ["a|b c", ">w", "  |ab c"],
+  ["f(\n|a\n)", ">i(", "f(\n  |a\n)"],
+  ["  |a", "<<", "|a"],
+  ["|   a", "<<", " |a"],
+  ["|\ta", "<<", "|a"],
+  ["  a\n  |b", "<k", "|a\nb"],
+  // visual edits
+  ["a|bcd", "vlohd", "|d", "normal", "abc"],
+  ["a|bc", "vlo", "a|bc", "visual"],
+  ["a|b\ncd", "vjrx", "a|x\nxx"],
+  ["|aB", "vl~", "|Ab"],
+  ["|ABc", "vlu", "|abc"],
+  ["|foo bar", "veU", "|FOO bar"],
+  ["|ab\nc", "VU", "|AB\nc"],
+  ["|a\nb", "Vj>", "  |a\n  b"],
+  ["|a\nb", "V2>", "    |a\nb"],
+  ["    |a", "v<", "  |a"],
+  ["|abc", "vls", "|c", "insert", "ab"],
+  ["|foo bar", "yiwwviwp", "foo fo|o", "normal", "bar"],
+  ["|foo bar", "yiwwviwP", "foo fo|o", "normal", "foo"],
+  ["|foo bar", "yiwwviw2p", "foo foofo|o", "normal", "bar"],
+  ["|a\nb", "yyjVp", "a\n|a", "normal", ["b", "lines"]],
+  ["|a\nbcd", "yyjlvp", "a\nb\n|a\nd", "normal", "c"],
+  ["|foo\nb", "yiwjVp", "foo\n|foo", "normal", ["b", "lines"]],
+  ["|abc", "vp", "|abc", "visual"],
   // keys that are not commands
   ["a|bc", "q", "a|bc"],
   ["a|bc", "<Shift>", "a|bc"],
@@ -311,6 +392,46 @@ describe("press", () => {
     const { buffer, state } = run("foo b|ar baz", "ciw{x}<Esc>u");
     expect(show(buffer)).toBe("foo b|ar baz");
     expect(state.undo).toEqual([]);
+  });
+
+  it("waits for the character of f, t and r, until Esc or an arrow key", () => {
+    expect(run("|abc", "f").state.pending).toBe("f");
+    expect(run("|abc", "2dt").state.pending).toBe("2dt");
+    expect(run("|abc", "3r").state.pending).toBe("3r");
+    expect(run("|abc", "vr").state.pending).toBe("r");
+    expect(run("|abc", "f<Esc>").state).toMatchObject({ pending: "", mode: "normal" });
+    for (const keys of ["f<Right>", "r<Right>"]) {
+      const { buffer, state } = run("|abl", keys);
+      expect(show(buffer)).toBe("|abl");
+      expect(state.pending).toBe("");
+    }
+  });
+
+  it.each(["dfz", "d;", "9rx", "<<", "9f,"])("leaves the text, the register and the history alone when %s does nothing", (keys) => {
+    const { state } = run("|xab", "x");
+    const after = run("|ab", keys, state);
+    expect(show(after.buffer)).toBe("|ab");
+    expect(after.state.register).toEqual(state.register);
+    expect(after.state.undo).toEqual(state.undo);
+  });
+
+  it.each(["rx", "2~", "J", ">>", ">ip", "vlrx", "vlU", "VjJ", "Vj2>", "vlp", "Vjp"])("makes %s one undo step", (keys) => {
+    const state: EditorState = { ...initial(), mode: "normal", register: { text: "z", linewise: false } };
+    const changed = run("|ab\ncd\n\ne", keys, state);
+    expect(changed.buffer.text).not.toBe("ab\ncd\n\ne");
+    expect(changed.state.undo).toHaveLength(1);
+    expect(run(show(changed.buffer), "u", changed.state).buffer.text).toBe("ab\ncd\n\ne");
+  });
+
+  it.each(["rx", "~", "J", ">>", ">ip", "vrx", "vU", "V>", "VJ", "vP"])("keeps the register when %s edits", (keys) => {
+    const register = { text: "z", linewise: false };
+    const { buffer, state } = run("|ab\ncd\n\ne", keys, { ...initial(), mode: "normal", register });
+    expect(buffer.text).not.toBe("ab\ncd\n\ne");
+    expect(state.register).toEqual(register);
+  });
+
+  it("indents each line of a paragraph", () => {
+    expect(show(run("a\n|b\n\nc", ">ip").buffer)).toBe("  |a\n  b\n\nc");
   });
 
   it("only handles Esc and ⌃[ in insert mode", () => {
