@@ -386,6 +386,17 @@ describe("vim mode", () => {
     expect([box.selectionStart, box.selectionEnd]).toEqual([1, 2]);
   });
 
+  it("moves by WORD and deletes a text object", async () => {
+    const { box, type } = await vim();
+    type("a.b/c foo bar");
+    for (const key of ["Escape", "0", "W"]) fireEvent.keyDown(box, { key });
+    expect([box.selectionStart, box.selectionEnd]).toEqual([6, 7]);
+    for (const key of ["d", "a", "w"]) expect(fireEvent.keyDown(box, { key })).toBe(false);
+    await waitFor(() => expect(box.value).toBe("a.b/c bar"));
+    expect([box.selectionStart, box.selectionEnd]).toEqual([6, 7]);
+    expect(screen.getByText("NORMAL")).toBeTruthy();
+  });
+
   it("selects with v and shows the mode", async () => {
     const { box, type } = await vim();
     type("foo bar");

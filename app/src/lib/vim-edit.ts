@@ -60,12 +60,19 @@ export interface Motion {
   column?: number;
 }
 
+/** A range of text an operator or a visual mode takes: [start, end), whole lines when linewise (end is before the last newline). */
+export interface Range {
+  start: number;
+  end: number;
+  linewise: boolean;
+}
+
 type Op = "d" | "c" | "y";
 type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey" | "isComposing">;
 
 const arrows: Record<string, string> = { ArrowLeft: "h", ArrowRight: "l", ArrowDown: "j", ArrowUp: "k" };
 const modifiers = new Set(["Shift", "Meta", "Control", "Alt", "AltGraph", "CapsLock", "Fn"]);
-const motions = new Set(["h", "l", "j", "k", "w", "b", "e", "0", "^", "$", "G", "gg"]);
+const motions = new Set(["h", "l", "j", "k", "w", "b", "e", "W", "B", "E", "ge", "gE", "0", "^", "$", "G", "gg"]);
 
 /** Whether a key is Esc, or ⌃[ which means the same in vim. */
 export function isEsc(e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">): boolean {
@@ -103,8 +110,8 @@ const firstNonBlank = (t: string, s: number) => {
   while (i < e && (t[i] === " " || t[i] === "\t")) i++;
   return i;
 };
-/** 0 for a blank, 1 for a word character, 2 for any other character. */
-const cls = (ch: string) => (/\s/.test(ch) ? 0 : /\w/.test(ch) ? 1 : 2);
+/** 0 for a blank, 1 for a word character, 2 for any other character. With big, for the WORD keys, every non-blank is 1. */
+const cls = (ch: string, big = false) => (/\s/.test(ch) ? 0 : big || /[\p{L}\p{M}\p{N}_]/u.test(ch) ? 1 : 2);
 const emptyLine = (t: string, i: number) => t[i] === "\n" && (i === 0 || t[i - 1] === "\n");
 
 /** Keeps a normal-mode caret inside the text and off the newline that ends a line, except on an empty line. */
@@ -115,37 +122,46 @@ export function normalCaret(t: string, i: number): number {
   return e > s && i >= e ? e - 1 : i;
 }
 
-function wordForward(t: string, i: number): number {
+function wordForward(t: string, i: number, big: boolean): number {
   const n = t.length;
   if (i >= n) return n;
   const start = i;
-  const c = cls(t[i]);
-  if (c !== 0) while (i < n && cls(t[i]) === c) i++;
-  while (i < n && cls(t[i]) === 0) {
+  const c = cls(t[i], big);
+  if (c !== 0) while (i < n && cls(t[i], big) === c) i++;
+  while (i < n && cls(t[i], big) === 0) {
     if (i > start && emptyLine(t, i)) return i;
     i++;
   }
   return i;
 }
 
-function wordEnd(t: string, i: number): number {
+function wordEnd(t: string, i: number, big: boolean): number {
   const n = t.length;
   i++;
-  while (i < n && cls(t[i]) === 0) i++;
+  while (i < n && cls(t[i], big) === 0) i++;
   if (i >= n) return Math.max(0, n - 1);
-  const c = cls(t[i]);
-  while (i + 1 < n && cls(t[i + 1]) === c) i++;
+  const c = cls(t[i], big);
+  while (i + 1 < n && cls(t[i + 1], big) === c) i++;
   return i;
 }
 
-function wordBack(t: string, i: number): number {
+function wordBack(t: string, i: number, big: boolean): number {
   i--;
-  while (i > 0 && cls(t[i]) === 0 && !emptyLine(t, i)) i--;
+  while (i > 0 && cls(t[i], big) === 0 && !emptyLine(t, i)) i--;
   if (i <= 0) return 0;
   if (emptyLine(t, i)) return i;
-  const c = cls(t[i]);
-  while (i > 0 && cls(t[i - 1]) === c) i--;
+  const c = cls(t[i], big);
+  while (i > 0 && cls(t[i - 1], big) === c) i--;
   return i;
+}
+
+/** The end of the word before i. An empty line is a word. */
+function wordEndBack(t: string, i: number, big: boolean): number {
+  const c = i < t.length ? cls(t[i], big) : 0;
+  i--;
+  if (c !== 0) while (i > 0 && cls(t[i], big) === c) i--;
+  while (i > 0 && cls(t[i], big) === 0 && !emptyLine(t, i)) i--;
+  return Math.max(0, i);
 }
 
 /** f and t look forward, F and T backward, in the line of the caret. Null when there is no nth match. */
@@ -173,9 +189,9 @@ function find(t: string, caret: number, key: string, n: number, again: boolean):
 export function motion(t: string, caret: number, key: string, count?: number, column?: number, again = false): Motion | null {
   const n = count ?? 1;
   if (isFind(key)) return find(t, caret, key, n, again);
-  const repeat = (f: (t: string, i: number) => number) => {
+  const repeat = (f: (t: string, i: number, big: boolean) => number, big: boolean) => {
     let i = caret;
-    for (let k = 0; k < n; k++) i = f(t, i);
+    for (let k = 0; k < n; k++) i = f(t, i, big);
     return i;
   };
   switch (key) {
@@ -210,23 +226,149 @@ export function motion(t: string, caret: number, key: string, count?: number, co
       return { to: firstNonBlank(t, ls[target]), linewise: true, inclusive: false };
     }
     case "w":
-      return { to: repeat(wordForward), linewise: false, inclusive: false };
+    case "W":
+      return { to: repeat(wordForward, key === "W"), linewise: false, inclusive: false };
     case "b":
-      return { to: repeat(wordBack), linewise: false, inclusive: false };
+    case "B":
+      return { to: repeat(wordBack, key === "B"), linewise: false, inclusive: false };
     case "e":
-      return { to: repeat(wordEnd), linewise: false, inclusive: true };
+    case "E":
+      return { to: repeat(wordEnd, key === "E"), linewise: false, inclusive: true };
+    case "ge":
+    case "gE":
+      return caret === 0 ? null : { to: repeat(wordEndBack, key === "gE"), linewise: false, inclusive: true };
   }
   return null;
+}
+
+/**
+ * The items [start, end) of count runs around at, inside [lo, hi). A run is neighbours of one class; class 0 is blank.
+ * around also takes the blanks after each run (from a blank: the run after it), or null when a blank has no run after it.
+ */
+function runs(classOf: (i: number) => number, lo: number, hi: number, at: number, around: boolean, count: number): [number, number] | null {
+  const runEnd = (i: number) => {
+    const c = classOf(i);
+    while (i < hi && classOf(i) === c) i++;
+    return i;
+  };
+  const fromBlank = classOf(at) === 0;
+  let start = at;
+  while (start > lo && classOf(start - 1) === classOf(at)) start--;
+  let end = start;
+  for (let k = 0; k < count && end < hi; k++) {
+    const blank = classOf(end) === 0;
+    const next = runEnd(end);
+    if (around && fromBlank && blank && next >= hi) break;
+    end = around && next < hi && (fromBlank ? blank : classOf(next) === 0) ? runEnd(next) : next;
+  }
+  return end > start ? [start, end] : null;
+}
+
+/** Where the blanks before i start, not before lo. */
+const blanksBefore = (t: string, i: number, lo: number) => {
+  while (i > lo && cls(t[i - 1]) === 0) i--;
+  return i;
+};
+
+function wordObject(t: string, caret: number, around: boolean, big: boolean, count: number): Range | null {
+  const lo = lineStart(t, caret);
+  const hi = lineEnd(t, caret);
+  if (lo === hi) return { start: lo, end: lo, linewise: false };
+  const r = runs((i) => cls(t[i], big), lo, hi, Math.min(caret, hi - 1), around, count);
+  if (!r) return null;
+  let [start, end] = r;
+  if (around && cls(t[start]) !== 0 && cls(t[end - 1]) !== 0) {
+    // No blanks after the word: take those before it, but keep the indent of the line.
+    const s = blanksBefore(t, start, lo);
+    if (s > lo) start = s;
+  }
+  return { start, end, linewise: false };
+}
+
+function paragraphObject(t: string, caret: number, around: boolean, count: number): Range | null {
+  const ls = starts(t);
+  const classOf = (line: number) => (firstNonBlank(t, ls[line]) === lineEnd(t, ls[line]) ? 0 : 1);
+  const r = runs(classOf, 0, ls.length, lineIndex(ls, caret), around, count);
+  if (!r) return null;
+  let [first, end] = r;
+  if (around && classOf(first) !== 0 && classOf(end - 1) !== 0) while (first > 0 && classOf(first - 1) === 0) first--;
+  return { start: ls[first], end: lineEnd(t, ls[end - 1]), linewise: true };
+}
+
+/** The pair of quotes around caret in its line, or else the next one. */
+function quoteObject(t: string, caret: number, around: boolean, quote: string): Range | null {
+  const lo = lineStart(t, caret);
+  const hi = lineEnd(t, caret);
+  let open = -1;
+  for (let i = lo; i < hi; i++) {
+    if (t[i] === "\\") i++;
+    else if (t[i] !== quote) continue;
+    else if (open < 0) open = i;
+    else if (i < caret) open = -1;
+    else {
+      if (!around) return { start: open + 1, end: i, linewise: false };
+      let end = i + 1;
+      while (end < hi && cls(t[end]) === 0) end++;
+      return { start: end > i + 1 ? open : blanksBefore(t, open, lo), end, linewise: false };
+    }
+  }
+  return null;
+}
+
+/** The bracket that pairs with the one at i, looking forward (dir 1) or back (dir -1), or -1. */
+function matching(t: string, i: number, other: string, dir: 1 | -1): number {
+  const own = t[i];
+  let depth = 0;
+  for (; i >= 0 && i < t.length; i += dir) {
+    if (t[i] === own) depth++;
+    else if (t[i] === other && --depth === 0) return i;
+  }
+  return -1;
+}
+
+const brackets = ["()", "[]", "{}", "<>"];
+
+function bracketObject(t: string, caret: number, around: boolean, [open, close]: string, count: number): Range | null {
+  let s = caret;
+  for (let k = 0; k < count; k++) {
+    if (k > 0) s--;
+    // Go back to the open bracket of the pair around s, over the pairs that close before it.
+    if (k === 0 && t[s] === close) s = matching(t, s, open, -1);
+    else while (s >= 0 && t[s] !== open) s = t[s] === close ? matching(t, s, open, -1) - 1 : s - 1;
+    if (s < 0) return null;
+  }
+  const e = matching(t, s, close, 1);
+  if (e < 0) return null;
+  if (around) return { start: s, end: e + 1, linewise: false };
+  const last = lineStart(t, e);
+  if (t[s + 1] === "\n" && firstNonBlank(t, last) === e) {
+    // The brackets are on lines of their own: take the lines between them, if any.
+    return last > s + 2 ? { start: s + 2, end: last - 1, linewise: true } : { start: s + 1, end: s + 1, linewise: false };
+  }
+  return { start: s + 1, end: e, linewise: false };
+}
+
+/** The range of a text object such as "iw" or "a(" at caret, or null when there is none. count takes more words or paragraphs, or outer brackets. */
+export function textObject(t: string, caret: number, key: string, count = 1): Range | null {
+  const around = key[0] === "a";
+  const name = key[1] === "b" ? "(" : key[1] === "B" ? "{" : key[1];
+  if (name === "w" || name === "W") return wordObject(t, caret, around, name === "W", count);
+  if (name === "p") return paragraphObject(t, caret, around, count);
+  if (name === '"' || name === "'" || name === "`") return quoteObject(t, caret, around, name);
+  const pair = brackets.find((p) => p.includes(name));
+  return pair ? bracketObject(t, caret, around, pair, count) : null;
 }
 
 /** Pushes before on the undo history, as one step, and forgets what was undone. */
 const step = (state: EditorState, before: Buffer): EditorState => ({ ...state, undo: [...state.undo, { text: before.text, caret: before.caret }], redo: [] });
 
-/** Runs op on [start, end) of buffer: whole lines when linewise (end is the end of the last line, without its newline). */
+/** Runs op on [start, end) of buffer: whole lines when linewise (end is the end of the last line, without its newline). An empty range changes nothing, except that c still goes to insert mode. */
 export function apply(op: Op, buffer: Buffer, state: EditorState, start: number, end: number, linewise: boolean, yankCaret = start): { buffer: Buffer; state: EditorState } {
   const t = buffer.text;
-  const register = { text: t.slice(start, end), linewise };
   const before = { text: t, caret: buffer.caret };
+  const empty = start === end && !linewise;
+  if (empty && op !== "c") return { buffer: before, state: { ...state, mode: "normal" } };
+  const register = empty ? state.register : { text: t.slice(start, end), linewise };
   if (op === "y") return { buffer: { text: t, caret: normalCaret(t, yankCaret) }, state: { ...state, register, mode: "normal" } };
   if (op === "c") {
     const text = t.slice(0, start) + t.slice(end);
@@ -245,11 +387,12 @@ export function apply(op: Op, buffer: Buffer, state: EditorState, start: number,
 
 /** The range an operator takes with a move: [start, end) and whether it is whole lines. */
 function operatorRange(op: Op, t: string, caret: number, key: string, count: number | undefined, column?: number, again = false): { start: number; end: number; linewise: boolean; to: number } | null {
-  if (op === "c" && key === "w" && caret < t.length && cls(t[caret]) !== 0) {
+  const big = key === "W";
+  if (op === "c" && (key === "w" || big) && caret < t.length && cls(t[caret]) !== 0) {
     // cw on a word changes to its end, like ce.
     let to = caret;
-    while (to + 1 < t.length && cls(t[to + 1]) === cls(t[caret])) to++;
-    for (let k = 1; k < (count ?? 1); k++) to = wordEnd(t, to);
+    while (to + 1 < t.length && cls(t[to + 1], big) === cls(t[caret], big)) to++;
+    for (let k = 1; k < (count ?? 1); k++) to = wordEnd(t, to, big);
     return { start: caret, end: to + 1, linewise: false, to };
   }
   const m = motion(t, caret, key, count, column, again);
@@ -257,8 +400,9 @@ function operatorRange(op: Op, t: string, caret: number, key: string, count: num
   let start = Math.min(caret, m.to);
   let end = Math.max(caret, m.to);
   if (m.linewise) return { start: lineStart(t, start), end: lineEnd(t, end), linewise: true, to: m.to };
-  if (m.inclusive) end = Math.min(t.length, end + 1);
-  if (key === "w") {
+  // The newline of an empty line stays, as in dge from one.
+  if (m.inclusive && t[end] !== "\n") end = Math.min(t.length, end + 1);
+  if (key === "w" || big) {
     // A w that crosses the end of a line stops there, so dw on the last word keeps the newline.
     const nl = t.slice(start, end).lastIndexOf("\n");
     if (nl > 0) end = start + nl;
@@ -283,9 +427,6 @@ function join(buffer: Buffer, state: EditorState, first: number, last: number): 
   return { buffer: { text, caret: normalCaret(text, ls[first] + at) }, state: step(state, buffer) };
 }
 
-/** Whether a command still waits for a key: a count or an operator alone, a g, or a find without its character. */
-const incomplete = (rest: string) => /^[gfFtT]?$/.test(rest);
-
 /** Parses keys typed in normal mode: [count] [operator [count]] command. */
 function parse(seq: string, visual: boolean) {
   const m = (visual ? /^([1-9]\d*)?()()(.*)$/s : /^([1-9]\d*)?([dcy])?([1-9]\d*)?(.*)$/s).exec(seq)!;
@@ -294,9 +435,12 @@ function parse(seq: string, visual: boolean) {
   return { count, op: (op || "") as Op | "", rest };
 }
 
+/** Whether a command still waits for a key: a count or an operator alone, a g, or a find without its character. objects: i and a start a text object. */
+const waits = (rest: string, objects: boolean) => /^[gfFtT]?$/.test(rest) || (objects && (rest === "i" || rest === "a"));
+
 function normal(seq: string, buffer: Buffer, state: EditorState): { buffer: Buffer; state: EditorState } {
   const { count, op, rest } = parse(seq, false);
-  if (incomplete(rest)) return { buffer, state: { ...state, pending: seq } };
+  if (waits(rest, op !== "")) return { buffer, state: { ...state, pending: seq } };
   state = { ...state, pending: "", ...(isFind(rest) && { lastFind: rest }) };
   const mv = move(rest, state);
   const t = buffer.text;
@@ -310,6 +454,10 @@ function normal(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
       const line = lineIndex(ls, caret);
       const last = Math.min(ls.length - 1, line + n - 1);
       return apply(op, buffer, state, ls[line], lineEnd(t, ls[last]), true, caret);
+    }
+    if (/^[ia]./s.test(rest)) {
+      const o = textObject(t, caret, rest, count);
+      return o ? apply(op, buffer, { ...state, column: undefined }, o.start, o.end, o.linewise) : keep;
     }
     if (!mv) return keep;
     const r = operatorRange(op, t, caret, mv.key, count, state.column, mv.again);
@@ -408,7 +556,7 @@ function history(buffer: Buffer, state: EditorState, n: number, from: "undo" | "
 
 function visual(seq: string, buffer: Buffer, state: EditorState): { buffer: Buffer; state: EditorState } {
   const { count, rest } = parse(seq, true);
-  if (incomplete(rest)) return { buffer, state: { ...state, pending: seq } };
+  if (waits(rest, true)) return { buffer, state: { ...state, pending: seq } };
   state = { ...state, pending: "", ...(isFind(rest) && { lastFind: rest }) };
   const mv = move(rest, state);
   const t = buffer.text;
@@ -422,6 +570,16 @@ function visual(seq: string, buffer: Buffer, state: EditorState): { buffer: Buff
     const m = motion(t, buffer.caret, mv.key, count, state.column, mv.again);
     if (!m) return { buffer, state };
     return { buffer: { text: t, caret: normalCaret(t, m.to), anchor }, state: { ...state, column: m.column } };
+  }
+  if (/^[ia]./s.test(rest)) {
+    // With more than one character selected, words and paragraphs extend the selection from the character after it.
+    const extend = hi > lo && /[wWp]/.test(rest[1]);
+    const from = extend ? (line ? lineEnd(t, hi) : hi) + 1 : buffer.caret;
+    const o = from <= t.length ? textObject(t, from, rest, count) : null;
+    if (!o || (o.start === o.end && !o.linewise)) return { buffer, state };
+    const last = o.linewise ? normalCaret(t, o.end) : o.end - 1;
+    const mode = o.linewise ? "visual-line" : extend ? state.mode : "visual";
+    return { buffer: { text: t, caret: extend ? Math.max(hi, last) : last, anchor: extend ? lo : o.start }, state: { ...state, mode, column: undefined } };
   }
   switch (rest) {
     case "v":
