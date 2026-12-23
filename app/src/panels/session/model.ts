@@ -236,7 +236,7 @@ export function editDiff(name: string, input: any): { lines: DiffLine[]; added: 
   };
 }
 
-/** An agent turn's work folded into one row: everything between a user message and the agent's reply. */
+/** An agent turn's work folded into one row: its thinking, tool calls and passing notes. */
 export interface WorkItem {
   kind: "work";
   key: string;
@@ -251,24 +251,45 @@ const shows = (it: Item, pending: Set<number>) =>
   (it.kind === "approval" && pending.has(it.id)) ||
   (it.kind === "result" && !!it.data.isError);
 
-/** The transcript as a conversation: user messages, each turn's closing reply and anything waiting on the user stay; the rest folds into a WorkItem. */
-export function fold(items: Item[], pending: Set<number>): (Item | WorkItem)[] {
-  const rows: (Item | WorkItem)[] = [];
-  for (let start = 0; start < items.length; ) {
-    const next = items.findIndex((it, i) => i > start && it.kind === "user");
-    const turn = items.slice(start, next < 0 ? items.length : next);
-    const reply = lastIndex(turn, (it) => it.kind !== "text" && it.kind !== "result") + 1;
-    const visible = (it: Item, i: number) => shows(it, pending) || (i >= reply && it.kind === "text");
-    const work = turn.filter((it, i) => !visible(it, i));
-    const results = work.filter((it) => it.kind === "result");
-    turn.forEach((it, i) => {
-      if (visible(it, i)) rows.push(it);
-      else if (it === work[0] && results.length < work.length) {
-        const ms = results.reduce((n, r) => n + (Number(r.data.durationMs) || 0), 0);
-        rows.push({ kind: "work", key: `w${it.key}`, items: work, done: results.length > 0, ms: ms || undefined });
-      }
+const longText = 300;
+
+/** Whether the text at i is meant for the user rather than a passing note: it closes a turn, introduces a question, or is long enough to be an answer. */
+function addressed(turn: Item[], i: number): boolean {
+  const it = turn[i];
+  if (it.kind !== "text") return false;
+  const next = turn.slice(i).find((n) => n.kind !== "text" && n.kind !== "user");
+  return !next || next.kind === "result" || (next.kind === "tool" && next.name === "AskUserQuestion") || it.text.length >= longText;
+}
+
+const ends = (it?: Item) => it?.kind === "result" || it?.kind === "error";
+
+/** Splits a transcript into turns. A turn the agent took in lasts until its result or error, whatever the user sends meanwhile; one without delivery records, as in imported sessions, lasts until the next user message. */
+function turns(items: Item[]): Item[][] {
+  const out: Item[][] = [];
+  let live = false;
+  items.forEach((it, i) => {
+    const ended = ends(items[i - 1]);
+    if (i === 0 || ended || (it.kind === "user" && !live)) {
+      out.push([]);
+      live = ended || (it.kind === "user" && !!it.delivered);
+    }
+    out.at(-1)!.push(it);
+  });
+  return out;
+}
+
+/** The transcript as a conversation: user messages, text addressed to the user and anything waiting on them stay; the rest of each turn folds into a WorkItem. Only the last `shown` items are kept. */
+export function fold(items: Item[], pending: Set<number>, shown = items.length): (Item | WorkItem)[] {
+  const kept = new Set(items.slice(-shown));
+  return turns(items).flatMap((whole) => {
+    const turn = whole.filter((it) => kept.has(it));
+    const visible = turn.map((it, i) => shows(it, pending) || addressed(turn, i));
+    const work = turn.filter((_, i) => !visible[i]);
+    const result = turn.find((it) => it.kind === "result");
+    return turn.flatMap((it, i): (Item | WorkItem)[] => {
+      if (visible[i]) return [it];
+      if (it !== work[0] || it === result) return [];
+      return [{ kind: "work", key: `w${it.key}`, items: work, done: turn.some(ends), ms: Number(result?.data.durationMs) || undefined }];
     });
-    start = next < 0 ? items.length : next;
-  }
-  return rows;
+  });
 }

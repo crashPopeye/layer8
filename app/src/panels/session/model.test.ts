@@ -172,4 +172,60 @@ describe("fold", () => {
       ["approval", ""],
     ]);
   });
+
+  const kinds = (events: SessionEvent[]) =>
+    fold(reduceAll(events).items, new Set([3])).map((r) => (r.kind === "work" ? `work:${r.done}` : r.kind === "text" ? r.text : r.kind));
+  const tool = (id: number, name = "Bash") => ev("tool_use", { id: `t${id}`, name, input: {} }, id);
+
+  it("keeps a finished reply when the agent wakes up again without a user message", () => {
+    const events = [ev("user", { text: "go" }, 1), tool(2), ev("text", { text: "Started." }, 3), ev("result", {}, 4), tool(5)];
+    expect(kinds(events)).toEqual(["user", "work:true", "Started.", "work:false"]);
+    expect(kinds([...events, ev("text", { text: "Merged." }, 6), ev("result", {}, 7)])).toEqual(["user", "work:true", "Started.", "work:true", "Merged."]);
+  });
+
+  it("keeps a long answer followed by more work, and folds a short note", () => {
+    const answer = "a".repeat(300);
+    expect(kinds([ev("text", { text: "Reading." }, 1), tool(2), ev("text", { text: answer }, 3), tool(4)])).toEqual(["work:false", answer]);
+  });
+
+  it("keeps the text that introduces a question", () => {
+    const approval = ev("approval", { approval: 3, tool: "AskUserQuestion", input: {}, decision: "pending" }, 3);
+    expect(kinds([ev("text", { text: "Two options." }, 1), tool(2, "AskUserQuestion"), approval])).toEqual(["Two options.", "work:false", "approval"]);
+  });
+
+  it("ends the work of a failed turn", () => {
+    expect(kinds([tool(1), ev("result", { isError: true }, 2)])).toEqual(["work:true", "result"]);
+  });
+
+  const sent = (id: number) => ev("user", { id: `m${id}`, text: "go" }, id);
+  const taken = (id: number, message: number) => ev("delivered", { id: `m${message}` }, id);
+  const running = [sent(1), taken(2, 1), tool(3), ev("text", { text: "Reading." }, 4), sent(5), tool(6)];
+
+  it("keeps one work row when a message is queued or sent into a running turn", () => {
+    expect(kinds(running)).toEqual(["user", "work:false", "user"]);
+    const steered = [...running, taken(7, 5), tool(8)];
+    expect(kinds(steered)).toEqual(["user", "work:false", "user"]);
+    expect(kinds([...steered, ev("text", { text: "Done." }, 9), ev("result", {}, 10)])).toEqual(["user", "work:true", "user", "Done."]);
+    expect(fold(reduceAll(steered).items, new Set(), 3).map((r) => r.kind)).toEqual(["user", "work"]);
+  });
+
+  it("starts a new work row for a queued message taken in after the turn ends", () => {
+    const events = [...running, ev("text", { text: "Done." }, 7), ev("result", {}, 8), taken(9, 5), tool(10)];
+    expect(kinds(events)).toEqual(["user", "work:true", "user", "Done.", "work:false"]);
+  });
+
+  it("starts a new turn after an error", () => {
+    expect(kinds([sent(1), taken(2, 1), tool(3), ev("error", { message: "exit 1" }, 4), sent(5), taken(6, 5), tool(7)])).toEqual([
+      "user",
+      "work:true",
+      "error",
+      "user",
+      "work:false",
+    ]);
+  });
+
+  it("splits an imported session, which has no delivery records, at each user message", () => {
+    const events = [sent(1), tool(2), ev("text", { text: "One." }, 3), sent(4), tool(5), ev("text", { text: "Two." }, 6)];
+    expect(kinds(events)).toEqual(["user", "work:false", "One.", "user", "work:false", "Two."]);
+  });
 });

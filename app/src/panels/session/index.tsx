@@ -240,7 +240,6 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
     return () => observer.disconnect();
   }, [pin]);
 
-  const items = t.items.slice(-shown);
   return (
     <>
       <Header node={node} task={task} onMessage={setMessage} />
@@ -263,7 +262,7 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
               Show {Math.min(window0, t.items.length - shown)} earlier
             </Button>
           )}
-          {fold(items, pending).map((it) =>
+          {fold(t.items, pending, shown).map((it) =>
             it.kind === "work" ? (
               <Work key={it.key} item={it} answer={answer} pending={pending} />
             ) : (
