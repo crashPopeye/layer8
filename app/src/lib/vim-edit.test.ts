@@ -23,7 +23,7 @@ const show = (b: Buffer) => b.text.slice(0, b.caret) + "|" + b.text.slice(b.care
 function run(start: string, keys: string, state: EditorState = { ...initial(), mode: "normal" }) {
   let buffer = parse(start);
   for (const k of keys.match(/<[^>]+>|\{[^}]*\}|./gs) ?? []) {
-    if (k.startsWith("{")) {
+    if (k.length > 1 && k.startsWith("{")) {
       const s = k.slice(1, -1);
       buffer = { text: buffer.text.slice(0, buffer.caret) + s + buffer.text.slice(buffer.caret), caret: buffer.caret + s.length };
       continue;
@@ -188,6 +188,85 @@ const rows: Row[] = [
   // ⌃[ is Esc
   ["ab|c", "i<C-[>", "a|bc"],
   ["a|bc", "vl<C-[>", "ab|c"],
+  // WORD moves
+  ["|a.b/c d", "W", "a.b/c |d"],
+  ["|a.b c/d e", "2W", "a.b c/d |e"],
+  ["a.b/c |d", "B", "|a.b/c d"],
+  ["|a.b/c d", "E", "a.b/|c d"],
+  ["foo |bar", "ge", "fo|o bar"],
+  ["foo.b|ar", "ge", "foo|.bar"],
+  ["a b |c", "2ge", "|a b c"],
+  ["foo\n\n|bar", "ge", "foo\n|\nbar"],
+  ["a.b |c", "gE", "a.|b c"],
+  ["|a.b/c d", "dW", "|d", "normal", "a.b/c "],
+  ["|a.b/c d", "cW", "| d", "insert", "a.b/c"],
+  ["|a.b c.d e", "2cW", "| e", "insert", "a.b c.d"],
+  ["|a.b/c d", "yE", "|a.b/c d", "normal", "a.b/c"],
+  ["|a.b\nc", "dW", "|\nc", "normal", "a.b"],
+  ["a.b/c |d", "dB", "|d", "normal", "a.b/c "],
+  ["foo |bar", "dge", "fo|ar", "normal", "o b"],
+  ["foo\n|\nbar", "dge", "f|o\nbar", "normal", "o\n"],
+  ["|foo", "dge", "|foo"],
+  ["|a.b/c d", "vEd", "| d", "normal", "a.b/c"],
+  ["|été d", "dw", "|d", "normal", "été "],
+  // text objects: words
+  ["foo b|ar baz", "daw", "foo |baz", "normal", "bar "],
+  ["foo b|ar baz", "diw", "foo | baz", "normal", "bar"],
+  ["foo b|ar baz", "ciw", "foo | baz", "insert", "bar"],
+  ["foo b|ar baz", "yiw", "foo |bar baz", "normal", "bar"],
+  ["foo b|ar", "daw", "fo|o", "normal", " bar"],
+  ["a\n  f|oo", "daw", "a\n | ", "normal", "foo"],
+  ["foo| bar baz", "daw", "foo| baz", "normal", " bar"],
+  ["a |  b", "diw", "a|b", "normal", "   "],
+  ["|a b c", "2daw", "|c", "normal", "a b "],
+  ["|a b c", "3diw", "| c", "normal", "a b"],
+  ["x a.|b/c y", "daW", "x |y", "normal", "a.b/c "],
+  ["un |été ici", "daw", "un |ici", "normal", "été "],
+  ["foo| \nbar", "daw", "foo| \nbar"],
+  ["a\n|\nb", "ciw", "a\n|\nb", "insert"],
+  // text objects: quotes
+  ['a "b|c" d', 'di"', 'a "|" d', "normal", "bc"],
+  ['|a "bc" d', 'ci"', 'a "|" d', "insert", "bc"],
+  ['a "b|c" d', 'da"', "a |d", "normal", '"bc" '],
+  ['a "b|c"', 'da"', "|a", "normal", ' "bc"'],
+  ['"a\\"|b" c', 'di"', '"|" c', "normal", 'a\\"b'],
+  ["'a' 'b|c'", "di'", "'a' '|'", "normal", "bc"],
+  ["|`a`", "ci`", "`|`", "insert", "a"],
+  ['|""', 'ci"', '"|"', "insert"],
+  ['"a|\nb"', 'di"', '"a|\nb"'],
+  // text objects: brackets
+  ["f(a, |b)", "ci(", "f(|)", "insert", "a, b"],
+  ["f(a, |b)", "da)", "|f", "normal", "(a, b)"],
+  ["f|(a)", "dib", "f(|)", "normal", "a"],
+  ["f(a|)", "dib", "f(|)", "normal", "a"],
+  ["(|a (b) c)", "di(", "(|)", "normal", "a (b) c"],
+  ["((|a) b)", "2di(", "(|)", "normal", "(a) b"],
+  ["((|a) b)", "3di(", "((|a) b)"],
+  ["(|a", "di(", "(|a"],
+  ["x[|1]", "di[", "x[|]", "normal", "1"],
+  ["<|b>c", "da<", "|c", "normal", "<b>"],
+  ["{\n  a|b\n}", "di{", "{\n|}", "normal", ["  ab", "lines"]],
+  ["{\n  a|b\n}", "daB", "|", "normal", "{\n  ab\n}"],
+  ["|{\n}", "di{", "|{\n}"],
+  // text objects: paragraphs
+  ["a\n|b\n\nc", "dip", "|\nc", "normal", ["a\nb", "lines"]],
+  ["a\n|b\n\nc", "dap", "|c", "normal", ["a\nb\n", "lines"]],
+  ["a\n\n|b", "dap", "|a", "normal", ["\nb", "lines"]],
+  ["a\n|b\n\nc", "yip", "|a\nb\n\nc", "normal", ["a\nb", "lines"]],
+  ["a\n|\nb\nc", "dap", "|a", "normal", ["\nb\nc", "lines"]],
+  // text objects: visual
+  ["foo b|ar baz", "viwd", "foo | baz", "normal", "bar"],
+  ["|a b c", "vawawd", "|c", "normal", "a b "],
+  ["f|oo\nbar", "viwiwd", "|\nbar", "normal", "foo"],
+  ['a "b|c" d', 'vi"d', 'a "|" d', "normal", "bc"],
+  ["a\n|b\n\nc", "vip", "a\n|b\n\nc", "visual-line"],
+  ["a\n|b\n\nc", "vapd", "|c", "normal", ["a\nb\n", "lines"]],
+  ["a\nb\n|\nc\nd", "vkipipd", "|a", "normal", ["b\n\nc\nd", "lines"]],
+  ["foo b|ar", "Viwd", "foo| ", "normal", "bar"],
+  // text objects: no such object
+  ["foo b|ar", "daz", "foo b|ar"],
+  ["foo b|ar", "di(", "foo b|ar"],
+  ["foo b|ar", "vazd", "foo b|r", "normal", "a"],
   // keys that are not commands
   ["a|bc", "q", "a|bc"],
   ["a|bc", "<Shift>", "a|bc"],
@@ -210,6 +289,28 @@ describe("press", () => {
     expect(run("|abc", "g").state.pending).toBe("g");
     expect(run("|abc", "2dw").state.pending).toBe("");
     expect(run("|abc", "dt").state.pending).toBe("dt");
+  });
+
+  it("keeps i and a pending after an operator and in visual mode, until Esc", () => {
+    expect(run("|abc", "da").state.pending).toBe("da");
+    expect(run("|abc", "2di").state.pending).toBe("2di");
+    expect(run("|abc", "va").state.pending).toBe("a");
+    expect(run("|abc", "da<Esc>").state).toMatchObject({ pending: "", mode: "normal" });
+    expect(run("|abc", "va<Esc>").state).toMatchObject({ pending: "", mode: "visual" });
+  });
+
+  it.each(["daz", "di(", "dh", "yh", 'di"'])("leaves the register and the history alone when %s takes nothing", (keys) => {
+    const { state } = run("|x\"\"", "x");
+    const after = run('|""', keys, state);
+    expect(show(after.buffer)).toBe('|""');
+    expect(after.state.register).toEqual(state.register);
+    expect(after.state.undo).toEqual(state.undo);
+  });
+
+  it("makes a change of a text object one undo step", () => {
+    const { buffer, state } = run("foo b|ar baz", "ciw{x}<Esc>u");
+    expect(show(buffer)).toBe("foo b|ar baz");
+    expect(state.undo).toEqual([]);
   });
 
   it("only handles Esc and ⌃[ in insert mode", () => {
