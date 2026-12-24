@@ -21,7 +21,7 @@ Closing the window hides it. The daemon and your sessions keep running, and the 
 
 ## Sidebar
 
-The menu on top has **Projects**, **Search** (opens ⌘K), **Workflows** and **New task**. Below it, each project lists its tasks, with sessions and sub-tasks nested under them. Archived tasks and closed sessions are hidden.
+The menu on top has **Projects**, **Search** (opens ⌘K), **Workflows** and **New task**, then the panels you pinned. Below it, each project lists its tasks, with sessions and sub-tasks nested under them. Archived tasks and closed sessions are hidden.
 
 | You see | It means |
 |---|---|
@@ -37,6 +37,12 @@ The menu on top has **Projects**, **Search** (opens ⌘K), **Workflows** and **N
 - The buttons beside **Tasks** open the archived tasks and start a quick session outside any project.
 - The card at the bottom shows the focused task's branch, status, pull request, shortcuts and workflow steps. Double-click the title to rename it.
 - Drag the sidebar's right edge to resize it.
+
+To pin a panel to the menu, right-click its tab and choose **Pin to sidebar**. Click the entry to open the panel. Right-click the entry or the tab and choose **Unpin from sidebar** to remove it. Pins keep the order you made them in, and layout presets do not change them. The pin of a plugin's panel is hidden while the plugin is not loaded. Projects and Workflows are always in the menu, so they cannot be pinned.
+
+```sh
+layer8 do ui:settings pin-panel panel=pr on:=true
+```
 
 Plugins can add badges to the rows. See [Tasks](tasks.md) for what each action does.
 
@@ -61,6 +67,7 @@ The centre's tabs sit in the title bar in one strip, even when the centre is spl
 | split a pane | drop the tab on the pane's lower third, or right-click and choose **Split right** or **Split down** |
 | change column | drag it across, or right-click and choose **Move to the right** or **Move to the center** |
 | give it its own window | right-click and choose **Pop out** |
+| keep a panel in the sidebar's menu | right-click and choose **Pin to sidebar** |
 | tidy up | right-click: **Close others**, **Close to the right** |
 
 A tab from the right column can also be dropped on the left or right edge of a pane to split it sideways. Escape cancels a drag from the strip. **Split** is greyed out when the tab is alone in its pane.
