@@ -15,7 +15,8 @@ import { arm, useArmed } from "@/lib/armed";
 import { editable } from "@/lib/editable";
 import type { UiSettings } from "@/lib/keymap";
 import { useClient, useNode } from "@/lib/react";
-import { whenInSight } from "@/lib/sight";
+import { inSight, whenInSight } from "@/lib/sight";
+import { readDropped } from "@/lib/tauri";
 import type { Addr, Client, Result, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { initial, isEsc, normalCaret, press, refocus, selection, type Buffer, type EditorState, type Mode } from "@/lib/vim-edit";
@@ -198,7 +199,7 @@ export function Composer({
       getCurrentWebview()
         .onDragDropEvent((e) => {
           const p = e.payload;
-          if (p.type === "drop") setFiles((old) => [...new Set([...old, ...p.paths])]);
+          if (p.type === "drop" && inSight(box.current)) addDropped(p.paths);
         })
         .then((u) => (alive ? (off = u) : u())),
     );
@@ -387,8 +388,25 @@ export function Composer({
 
   async function addImages(list: FileList | File[]) {
     const imgs = [...list].filter((x) => x.type.startsWith("image/"));
-    if (imgs.length) setImages([...images, ...(await Promise.all(imgs.map(readImage)))]);
+    if (imgs.length) {
+      const read = await Promise.all(imgs.map(readImage));
+      setImages((old) => [...old, ...read]);
+    }
     return imgs.length;
+  }
+
+  /** Attaches files dropped on the window: as images when only the app may read them, otherwise by their path. The drop listener keeps the first render's copy of this, so it must not read state. */
+  async function addDropped(paths: string[]) {
+    const read = await Promise.allSettled(paths.map(readDropped));
+    const imgs = read.flatMap((r) => (r.status === "fulfilled" && r.value ? [r.value] : []));
+    const plain = paths.filter((_, i) => {
+      const r = read[i];
+      return r.status === "fulfilled" && !r.value;
+    });
+    const failed = read.flatMap((r, i) => (r.status === "rejected" ? [`Could not attach ${paths[i].split("/").pop()}: ${r.reason}. Paste the image instead.`] : []));
+    if (imgs.length) setImages((old) => [...old, ...imgs]);
+    if (plain.length) setFiles((old) => [...new Set([...old, ...plain])]);
+    if (failed.length) setError(failed.join(" "));
   }
 
   function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {
