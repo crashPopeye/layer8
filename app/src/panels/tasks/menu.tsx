@@ -17,7 +17,7 @@ export function SidebarMenu() {
   const { pins, pin } = usePins();
   const pinned = pins.filter(pinnable).flatMap((id) => panels.find((p) => p.id === id) ?? []);
   return (
-    <nav aria-label="Menu" className="grid max-h-1/2 shrink-0 grid-cols-1 gap-px overflow-y-auto border-b p-2">
+    <nav aria-label="Menu" className="grid max-h-1/3 shrink-0 grid-cols-1 gap-px overflow-y-auto border-b p-2">
       <Entry label="Projects" icon={FolderGit2} onClick={() => openPanel("projects")} />
       <Entry label="Search" icon={Search} onClick={togglePalette} hint={keys.palette} />
       <Entry label="Workflows" icon={Workflow} onClick={() => openPanel("workflows")} />
