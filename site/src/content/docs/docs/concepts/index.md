@@ -29,7 +29,7 @@ flowchart TD
 |---|---|---|
 | `app` | The root: projects, workflows, window nodes | `add-project`, `quick-task`, `save-workflow`, `reload-workflows` |
 | `project:<name>` | A local git repository | `create-task`, `rename`, `remove` |
-| `task:<slug>`, `task:<slug>/<sub>` | A task or sub-task | `start-session`, `create-subtask`, `run-workflow`, `set-stage`, `commit`, `push`, `open-pr`, `done`, `archive` |
+| `task:<slug>`, `task:<slug>/<sub>` | A task or sub-task | `start-session`, `create-subtask`, `run-workflow`, `set-stage`, `commit`, `push`, `open-pr`, `done`, `archive`, `remove` |
 | `session:<id>` | One conversation with an agent | `say`, `send-now`, `interrupt`, `allow`, `deny`, `set`, `fork`, `close` |
 | `artifact:<task>/<file>` | A file in the task's artifacts folder | `write`, `delete`, `add-comment` |
 | `comment:<id>` | Your comment on an artifact or a diff line | `resolve`, `reopen`, `edit`, `delete` |
@@ -86,7 +86,7 @@ A task carries two separate values. They are easy to confuse because the window 
 
 | Field | Who decides | Values | Change it with |
 |---|---|---|---|
-| `status` | layer8: does the task still have a worktree? | `active`, `done`, `archived` | `done`, `reopen`, `archive` |
+| `status` | layer8: does the task still have a worktree? | `active`, `done`, `archived` | `done`, `reopen`, `archive`, `remove` |
 | `stage` | You: where is the work? | Your own list. Default: `Todo`, `In progress`, `In review`, `Done` | `set-stage`, or the task's menu |
 
 `done` keeps the worktree. `archive` removes the worktrees of the task and its sub-tasks, and keeps branches and artifacts. `reopen` restores the worktree. `remove` deletes the task and its sub-tasks from layer8 for good, and keeps branches and artifacts.

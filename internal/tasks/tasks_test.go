@@ -197,7 +197,7 @@ func TestTaskLifecycle(t *testing.T) {
 	if git(t, e.repo, "branch", "--list", "eng-482-pr1-store") == "" {
 		t.Fatal("archive must keep branches")
 	}
-	if got := names(e.get("task:eng-482/pr2-middleware")); got != "reopen" {
+	if got := names(e.get("task:eng-482/pr2-middleware")); got != "reopen remove" {
 		t.Fatalf("archived actions = %q", got)
 	}
 
@@ -310,7 +310,7 @@ func TestRemoveProjectUnlinksArchivedTasks(t *testing.T) {
 	if old.Fields["status"] != "archived" || old.Fields["parent"] != tree.Addr("app") || old.Title != "Old" {
 		t.Fatalf("old = %v", old.Fields)
 	}
-	if got := names(old); got != "" {
+	if got := names(old); got != "remove" {
 		t.Fatalf("project-less archived task actions = %q", got)
 	}
 	if e.get("task:old/pr1").Fields["parent"] != tree.Addr("task:old") {
@@ -331,6 +331,10 @@ func TestRemoveProjectUnlinksArchivedTasks(t *testing.T) {
 	e.ok("app", "add-project", `{"path":"`+e.repo+`"}`)
 	if kids := e.get("project:api-gateway").Children; len(kids) != 0 {
 		t.Fatalf("re-added project children = %+v", kids)
+	}
+	e.ok("task:old", "remove", "")
+	if slices.ContainsFunc(e.get("app").Children, func(c tree.Summary) bool { return c.Kind == "task" }) {
+		t.Fatal("an archived task without a project was not removed")
 	}
 }
 

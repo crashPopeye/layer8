@@ -167,7 +167,7 @@ const setStage = (stages: string[]): Action => ({
 const taskActions: Record<string, string[]> = {
   active: ["create-subtask", "done", "archive", "remove-task", "open", "open-folder", "rename", "move", "set-stage", "refresh-pr"],
   done: ["reopen", "archive", "remove-task", "open", "open-folder", "rename", "move", "set-stage"],
-  archived: ["reopen"],
+  archived: ["reopen", "remove-task"],
 };
 
 const mediaTypes: Record<string, string> = {

@@ -43,14 +43,13 @@ func (h *fakeHarness) Probe(context.Context, string) (harness.Capabilities, erro
 }
 
 type fakeProc struct {
-	opts harness.StartOptions
-	sink harness.Sink
-	sent chan harness.UserMessage
-	now  chan string
-	once sync.Once
-	done chan struct{}
-	// exiting runs just before the process ends.
-	exiting func()
+	opts       harness.StartOptions
+	sink       harness.Sink
+	sent       chan harness.UserMessage
+	now        chan string
+	once       sync.Once
+	done       chan struct{}
+	beforeExit func()
 }
 
 func (p *fakeProc) Send(msg harness.UserMessage) error { p.sent <- msg; return nil }
@@ -68,8 +67,8 @@ func (p *fakeProc) Done() <-chan struct{} { return p.done }
 
 func (p *fakeProc) exit(err error) {
 	p.once.Do(func() {
-		if p.exiting != nil {
-			p.exiting()
+		if p.beforeExit != nil {
+			p.beforeExit()
 		}
 		close(p.done)
 		p.sink.OnExit(err)
@@ -775,11 +774,27 @@ func TestRemoveTaskStopsItsSessionsFirst(t *testing.T) {
 	e.waitStatus(queued, "queued")
 
 	stopped := false
-	p.exiting = func() {
+	var late, said tree.Result
+	var messages int
+	ctx, cancel := context.WithCancel(t.Context())
+	p.beforeExit = func() {
 		_, err := os.Stat(worktree)
 		stopped = err == nil
+		late = e.as(tree.Actor{Kind: "user"}, sub, "start-session", `{"prompt":"late"}`)
+		said = e.as(tree.Actor{Kind: "user"}, s, "say", `{"text":"late"}`)
+		messages = len(e.userEvents(s))
+		cancel()
 	}
-	e.ok(e.task, "remove", `{}`)
+	own := tree.Actor{Kind: "session", ID: s.Path()}
+	if r := e.tree.Do(ctx, own, []tree.Op{{Target: e.task, Action: "remove"}})[0]; !r.OK {
+		t.Fatalf("a session removing its own task: %s", r.Message)
+	}
+	if late.OK || said.OK {
+		t.Fatalf("work started while the task was being removed: %+v, %+v", late, said)
+	}
+	if messages != 1 {
+		t.Fatalf("the transcript has %d user messages, want only the first", messages)
+	}
 
 	recv(t, subProc.done)
 	if !stopped {

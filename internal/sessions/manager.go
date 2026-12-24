@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -78,9 +79,12 @@ func (m *Manager) say(id8 string, msg harness.UserMessage, pastes []Paste, by tr
 	if len(pastes) > 0 {
 		data["pastes"] = pastes
 	}
-	m.record(id8, harness.EventUser, data)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.beingRemoved(m.taskSlug(id8)) {
+		return "", errBeingRemoved
+	}
+	m.record(id8, harness.EventUser, data)
 	r := m.runs[id8]
 	switch {
 	case r == nil:
@@ -286,9 +290,13 @@ func (m *Manager) setStatus(id8, status, errMsg string) {
 }
 
 func (m *Manager) changed(id8 string) {
+	m.tree.Changed(addr(id8), tasks.AddrOf(m.taskSlug(id8)))
+}
+
+func (m *Manager) taskSlug(id8 string) string {
 	var slug string
 	m.db.QueryRow(`SELECT t.slug FROM sessions s JOIN tasks t ON t.id = s.task_id WHERE s.id8 = ?`, id8).Scan(&slug)
-	m.tree.Changed(addr(id8), tasks.AddrOf(slug))
+	return slug
 }
 
 // record stores a transcript event and streams it, publishing events in id order.
@@ -380,6 +388,26 @@ func (m *Manager) closeSession(id8 string) {
 		r.pending = nil
 		m.closeRun(r, "done")
 	}
+}
+
+var errBeingRemoved = errors.New("the task is being removed")
+
+// refuseNew keeps sessions of the task slug and its sub-tasks from starting until the returned function is called.
+func (m *Manager) refuseNew(slug string) (allow func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.removing = append(m.removing, slug)
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		i := slices.Index(m.removing, slug)
+		m.removing = slices.Delete(m.removing, i, i+1)
+	}
+}
+
+// beingRemoved reports whether the task slug or one above it is being removed; m.mu must be held.
+func (m *Manager) beingRemoved(slug string) bool {
+	return slices.ContainsFunc(m.removing, func(r string) bool { return slug == r || strings.HasPrefix(slug, r+"--") })
 }
 
 const closeTimeout = 30 * time.Second

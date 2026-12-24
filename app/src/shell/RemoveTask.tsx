@@ -41,7 +41,7 @@ const subtasksOf = (children: Summary[] = []): Summary[] =>
 async function lossesOf(client: Client, task: Addr): Promise<Losses> {
   const node = await client.getNode(task, allLevels);
   const subtasks = subtasksOf(node.children);
-  const withWorktree = [node, ...subtasks.filter((s) => s.status !== "archived")];
+  const withWorktree = [{ addr: node.addr, title: node.title, status: node.fields?.status }, ...subtasks].filter((t) => t.status !== "archived");
   const checked = await Promise.all(
     withWorktree.map(({ addr, title }) =>
       client.getJSON<Diff>(diffPath(addr, "uncommitted")).then(
@@ -93,8 +93,8 @@ function Confirm({ task }: { task: Addr }) {
     <>
       <DialogTitle className="pr-6 text-[14px] font-medium">Remove “{title}”?</DialogTitle>
       <DialogDescription className="text-[12px] text-muted-foreground">
-        This deletes the task{subtasks > 0 && ` and its ${count(subtasks, "sub-task")}`} from layer8, with the sessions, comments and worktrees. It can’t be undone. Git
-        branches and the artifacts folder stay on disk.
+        This deletes the task{subtasks > 0 && ` and its ${count(subtasks, "sub-task")}`} from layer8, with the sessions, comments and worktrees, including files
+        git ignores. Running sessions and terminals are stopped. It can’t be undone. Git branches and the artifacts folder stay on disk.
       </DialogDescription>
       {(dirty.length > 0 || unread.length > 0) && (
         <div role="alert" className="grid max-h-[40vh] gap-1 overflow-y-auto rounded-md border border-bad/50 p-3 text-[12px]">

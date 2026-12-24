@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -81,6 +82,45 @@ func (s *Service) registerRuns() {
 		tree.Action{Name: "stop-workflow", Help: "Stop the workflow; its sessions keep running", Run: s.stop, When: workflowStatus(stateRunning, stateWaiting)},
 	)
 	s.tree.AddFields("task", s.fields)
+	s.tree.Wrap("task", "remove", s.thenDrop)
+}
+
+// thenDrop makes remove take the removed sub-task out of the workflow step running above it.
+func (s *Service) thenDrop(remove tree.Action) tree.Action {
+	run := remove.Run
+	remove.Run = func(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
+		res, err := run(ctx, n, args, by)
+		if err != nil {
+			return res, err
+		}
+		if err := s.drop(context.WithoutCancel(ctx), slugOf(n.Addr), by); err != nil {
+			slog.Warn("workflow not updated after removing a task", "task", n.Addr, "err", err)
+		}
+		return res, nil
+	}
+	return remove
+}
+
+// drop removes the entry of slug from the running step that has it, and moves that run on unless the step is left empty.
+func (s *Service) drop(ctx context.Context, slug string, by tree.Actor) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list, err := s.runs(ctx, slug)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(list, func(r *run) bool { return r.Status == stateRunning && r.entry(slug) != nil })
+	if i < 0 {
+		return nil
+	}
+	r := list[i]
+	r.Entries = slices.DeleteFunc(r.Entries, func(e *entry) bool { return e.Task == slug })
+	if len(r.Entries) > 0 {
+		if _, err := s.proceed(ctx, r, by, first{}); err != nil {
+			return err
+		}
+	}
+	return s.save(ctx, r, by)
 }
 
 func workflowField(n tree.Node) map[string]any {

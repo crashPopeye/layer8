@@ -115,7 +115,7 @@ This shows a notification inside the layer8 window, not a macOS one.
 | Act when the action isn't valid | Refused, with the reason | Same |
 | Everything else in [Actions](../reference/actions.md) | Yes, if you approve the `do` call | Yes |
 
-"Everything else" includes archiving a task, pushing, opening a pull request and installing a plugin. The check on those is the approval of the `do` call.
+"Everything else" includes archiving a task, removing one for good, pushing, opening a pull request and installing a plugin. The check on those is the approval of the `do` call.
 
 ### Approving do calls
 

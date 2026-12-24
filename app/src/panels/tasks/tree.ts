@@ -140,7 +140,7 @@ const taskActions: (Action & { on: string[] })[] = [
   { name: "archive", help: "Archive the task and its sub-tasks, removing their worktrees and keeping branches and artifacts", on: ["active", "done"] },
   { name: "rename", help: "Change the task's title; its slug, branch and worktree stay", on: ["active", "done"] },
   { name: "set-stage", help: "Set the task's status from the user's list", on: ["active", "done"] },
-  { name: "remove", help: "Delete the task and its sub-tasks from layer8 for good, with their worktrees; branches and artifacts stay", on: ["active", "done"] },
+  { name: "remove", help: "Delete the task and its sub-tasks from layer8 for good, stopping their sessions and removing their worktrees; branches and artifacts stay", on: ["active", "done"] },
 ];
 
 /** The actions of a task's right-click menu, known from its status without asking the daemon. */

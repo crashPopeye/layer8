@@ -116,7 +116,7 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 			{Name: "done", Help: "Mark the task done; its worktree stays", When: statusIn("active"), Run: s.setStatus("done")},
 			{Name: "reopen", Help: "Make the task active again, restoring its worktree", When: reopenable, Run: s.reopen},
 			{Name: "archive", Help: "Archive the task and its sub-tasks, removing their worktrees and keeping branches and artifacts", When: statusIn("active", "done"), Run: s.archive},
-			{Name: "remove", Help: "Delete the task and its sub-tasks from layer8 for good, stopping their sessions and removing their worktrees; branches and artifacts stay", When: statusIn("active", "done"), Run: s.remove},
+			{Name: "remove", Help: "Delete the task and its sub-tasks from layer8 for good, stopping their sessions and removing their worktrees; branches and artifacts stay", Run: s.remove},
 			{Name: "open", Help: "Open the worktree in the terminal, the editor or Finder", When: statusIn("active", "done"), Run: s.open("worktree"),
 				Args: json.RawMessage(`{"type":"object","required":["target"],"properties":{"target":{"enum":["terminal","editor","finder"]}}}`)},
 			{Name: "open-folder", Help: "Open the task folder, where artifacts are stored, in the terminal, the editor or Finder", When: statusIn("active", "done"), Run: s.open("artifacts"),

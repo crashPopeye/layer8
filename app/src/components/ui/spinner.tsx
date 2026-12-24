@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react"
 import { LoaderCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -7,9 +8,9 @@ function Spinner({ className }: { className?: string }) {
 }
 
 /** A spinner with a short label, shown while a panel's first read is pending. */
-function Loading({ label = "Loading…", className }: { label?: string; className?: string }) {
+function Loading({ label = "Loading…", className, ...props }: { label?: string } & ComponentProps<"p">) {
   return (
-    <p className={cn("flex items-center gap-1.5 px-2 text-muted-foreground", className)}>
+    <p {...props} className={cn("flex items-center gap-1.5 px-2 text-muted-foreground", className)}>
       <Spinner />
       {label}
     </p>

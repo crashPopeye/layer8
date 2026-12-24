@@ -60,6 +60,8 @@ type Manager struct {
 	runs   map[string]*run
 	queue  []*run
 	probes map[string]*probe
+	// removing holds the slugs of the tasks being removed.
+	removing []string
 
 	lmu    sync.Mutex
 	limits map[[2]string]limit
@@ -145,15 +147,18 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 }
 
 // stopFirst makes remove end the sessions of the task and its sub-tasks before it runs.
-// It then runs to the end even when the request is cancelled, as when a session removes its own task.
 func (m *Manager) stopFirst(remove tree.Action) tree.Action {
 	run := remove.Run
 	remove.Run = func(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
 		ctx = context.WithoutCancel(ctx)
-		if err := m.closeTree(ctx, n.Fields["slug"].(string)); err != nil {
+		slug := n.Fields["slug"].(string)
+		defer m.refuseNew(slug)()
+		if err := m.closeTree(ctx, slug); err != nil {
 			return tree.Result{}, err
 		}
-		return run(ctx, n, args, by)
+		res, err := run(ctx, n, args, by)
+		m.tree.Changed(usageAddr)
+		return res, err
 	}
 	return remove
 }
@@ -269,7 +274,12 @@ func (m *Manager) here(ctx context.Context, by tree.Actor) (tree.Addr, error) {
 }
 
 // insert stores a new session row built by query from a fresh id and id8, retrying on an id8 clash.
-func (m *Manager) insert(ctx context.Context, query string, args ...any) (string, error) {
+func (m *Manager) insert(ctx context.Context, taskSlug, query string, args ...any) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.beingRemoved(taskSlug) {
+		return "", errBeingRemoved
+	}
 	for {
 		id := uuid.NewString()
 		_, err := m.db.ExecContext(ctx, query, append([]any{id, id[:8]}, args...)...)
@@ -306,7 +316,7 @@ func (m *Manager) startSession(ctx context.Context, n tree.Node, args json.RawMe
 	firstLine, _, _ := strings.Cut(a.Prompt, "\n")
 	title := cmp.Or(a.Title, a.Skill, truncate(strings.TrimSpace(firstLine), 60), "Session")
 	slug := strings.ReplaceAll(n.Addr.Path(), "/", "--")
-	id8, err := m.insert(ctx, `INSERT INTO sessions (id, id8, task_id, harness, model, effort, permission_mode, title, skill, created_by)
+	id8, err := m.insert(ctx, slug, `INSERT INTO sessions (id, id8, task_id, harness, model, effort, permission_mode, title, skill, created_by)
 		VALUES (?, ?, (SELECT id FROM tasks WHERE slug = ?), ?, ?, ?, ?, ?, ?, ?)`,
 		slug, a.Harness, a.Model, a.Effort, a.PermissionMode, title, a.Skill, by.String())
 	if err != nil {
@@ -417,7 +427,8 @@ func (m *Manager) set(ctx context.Context, n tree.Node, args json.RawMessage, _ 
 }
 
 func (m *Manager) fork(ctx context.Context, n tree.Node, _ json.RawMessage, by tree.Actor) (tree.Result, error) {
-	id8, err := m.insert(ctx, `INSERT INTO sessions (id, id8, task_id, harness, model, effort, permission_mode, harness_session_id, fork, title, skill, created_by)
+	slug := strings.ReplaceAll(n.Fields["task"].(tree.Addr).Path(), "/", "--")
+	id8, err := m.insert(ctx, slug, `INSERT INTO sessions (id, id8, task_id, harness, model, effort, permission_mode, harness_session_id, fork, title, skill, created_by)
 		SELECT ?, ?, task_id, harness, model, effort, permission_mode, harness_session_id, 1, title || ' (fork)', skill, ? FROM sessions WHERE id8 = ?`,
 		by.String(), n.Addr.Path())
 	if err != nil {
