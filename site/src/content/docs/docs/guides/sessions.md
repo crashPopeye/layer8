@@ -49,7 +49,7 @@ When the message starts a workflow, these settings are not used. Each step takes
 | Esc | leave the message box (in [vim mode](#vim-mode), go to normal mode first) |
 | Esc Esc | interrupt the agent |
 
-⏎ anywhere outside a field or a button puts the cursor back in the message box. Paste or pick images, or drop files on the window to attach their paths.
+⏎ anywhere outside a field or a button puts the cursor back in the message box. Paste or pick images, or drop files on the window to attach their paths. A screenshot dropped from its macOS thumbnail is attached as an image.
 
 Outside the message box, `j` and `k` scroll the conversation, ⌃d and ⌃u scroll it by half a page, and `gg` and `G` go to its top and its bottom. See [Move with the keyboard](panels.md#move-with-the-keyboard).
 
