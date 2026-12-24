@@ -122,8 +122,8 @@ it("lists only projects among the app's children", async () => {
 
 it("knows a task's menu from its status alone", () => {
   const names = (status?: string) => taskMenu(status).map((a) => a.name);
-  expect(names("active")).toEqual(["done", "archive", "rename", "set-stage"]);
-  expect(names("done")).toEqual(["reopen", "archive", "rename", "set-stage"]);
+  expect(names("active")).toEqual(["done", "archive", "rename", "set-stage", "remove"]);
+  expect(names("done")).toEqual(["reopen", "archive", "rename", "set-stage", "remove"]);
   expect(names("archived")).toEqual(["reopen"]);
 });
 

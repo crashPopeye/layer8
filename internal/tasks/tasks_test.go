@@ -125,7 +125,7 @@ func TestTaskLifecycle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.home, "tasks", "eng-482")); err != nil {
 		t.Fatal("artifacts folder missing")
 	}
-	if got := names(root); got != "create-subtask done archive open open-folder rename set-link move set-stage add-shortcut" {
+	if got := names(root); got != "create-subtask done archive remove open open-folder rename set-link move set-stage add-shortcut" {
 		t.Fatalf("actions = %q", got)
 	}
 	if p := e.get("project:api-gateway"); len(p.Children) != 1 || p.Children[0].Addr != "task:eng-482" || !slices.ContainsFunc(p.Actions, func(a tree.Action) bool { return a.Name == "create-task" }) {
@@ -179,7 +179,7 @@ func TestTaskLifecycle(t *testing.T) {
 	}
 
 	e.ok("task:eng-482/pr1-store", "done", "")
-	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive open open-folder rename set-link move set-stage add-shortcut" {
+	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive remove open open-folder rename set-link move set-stage add-shortcut" {
 		t.Fatalf("done actions = %q", got)
 	}
 	r = e.ok("task:eng-482", "archive", "")
@@ -204,6 +204,71 @@ func TestTaskLifecycle(t *testing.T) {
 	e.ok("task:eng-482", "reopen", "")
 	if git(t, wt, "rev-parse", "--abbrev-ref", "HEAD") != "eng-482" || e.get("task:eng-482").Fields["status"] != "active" {
 		t.Fatal("reopen did not restore the worktree")
+	}
+}
+
+func TestRemoveDeletesTheTreeOfATask(t *testing.T) {
+	e := newEnv(t)
+	for _, slug := range []string{"eng-1", "eng-10"} {
+		e.ok("project:api-gateway", "create-task", `{"title":"Task","slug":"`+slug+`"}`)
+		e.ok(tree.Addr("task:"+slug), "create-subtask", `{"name":"pr1"}`)
+		e.ok(tree.Addr("task:"+slug), "create-subtask", `{"name":"pr2"}`)
+	}
+	e.ok("task:eng-1/pr1", "create-subtask", `{"name":"deep"}`)
+	e.ok("task:eng-1/pr2", "archive", "")
+	e.ok("artifact:eng-1/plan.md", "write", `{"content":"kept"}`)
+	if _, err := e.db.Exec(`
+		INSERT INTO sessions (id, id8, task_id, harness, title, created_by) SELECT slug, slug, id, 'claude', 'S', 'user' FROM tasks;
+		INSERT INTO session_events (session_id, type, data) SELECT id, 'text', '{}' FROM sessions;
+		INSERT INTO approvals (session_id, request) SELECT id, '{}' FROM sessions;
+		INSERT INTO workflow_runs (task_id, workflow, steps, status, created_by) SELECT id, 'w', '[]', 'done', 'user' FROM tasks;
+		INSERT INTO comments (id8, task_id, target, path, body, author) SELECT slug, id, 'diff', 'a.go', 'b', 'user' FROM tasks`); err != nil {
+		t.Fatal(err)
+	}
+	assertLeft := func(want int) {
+		t.Helper()
+		for _, table := range []string{"tasks", "sessions", "session_events", "approvals", "workflow_runs", "comments"} {
+			var n int
+			if err := e.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != want {
+				t.Fatalf("%s has %d rows, want %d (%v)", table, n, want, err)
+			}
+		}
+	}
+	assertLeft(7)
+	worktree := func(slug string) string { return filepath.Join(e.home, "worktrees", "api-gateway", slug) }
+	os.WriteFile(filepath.Join(worktree("eng-1--pr1"), "draft.go"), []byte("uncommitted"), 0o644)
+
+	e.ok("task:eng-1/pr1", "remove", "")
+	assertLeft(5)
+	if kids := e.get("task:eng-1").Children; len(kids) != 2 || kids[0].Addr != "task:eng-1/pr2" {
+		t.Fatalf("children after removing a sub-task = %+v", kids)
+	}
+
+	r := e.ok("task:eng-1", "remove", "")
+	if got, _ := json.Marshal(r.Data); string(got) != `{"removed":["task:eng-1","task:eng-1/pr2"]}` {
+		t.Fatalf("remove data = %s", got)
+	}
+	assertLeft(3)
+	if kids := e.get("project:api-gateway").Children; len(kids) != 1 || kids[0].Addr != "task:eng-10" {
+		t.Fatalf("project children = %+v", kids)
+	}
+
+	trees := git(t, e.repo, "worktree", "list")
+	for _, slug := range []string{"eng-1", "eng-1--pr1", "eng-1--pr1--deep", "eng-1--pr2"} {
+		if _, err := os.Stat(worktree(slug)); !os.IsNotExist(err) || strings.Contains(trees, worktree(slug)+" ") {
+			t.Fatalf("worktree of %s is left (%v):\n%s", slug, err, trees)
+		}
+	}
+	if _, err := os.Stat(worktree("eng-10--pr1")); err != nil {
+		t.Fatal("remove touched another task's worktree")
+	}
+	for _, branch := range []string{"eng-1", "eng-1-pr1", "eng-1-pr1-deep", "eng-1-pr2"} {
+		if git(t, e.repo, "branch", "--list", branch) == "" {
+			t.Fatalf("remove must keep branch %s", branch)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(e.home, "tasks", "eng-1", "plan.md")); string(b) != "kept" {
+		t.Fatal("remove must keep artifacts")
 	}
 }
 

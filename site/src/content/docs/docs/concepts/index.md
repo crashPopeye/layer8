@@ -89,7 +89,7 @@ A task carries two separate values. They are easy to confuse because the window 
 | `status` | layer8: does the task still have a worktree? | `active`, `done`, `archived` | `done`, `reopen`, `archive` |
 | `stage` | You: where is the work? | Your own list. Default: `Todo`, `In progress`, `In review`, `Done` | `set-stage`, or the task's menu |
 
-`done` keeps the worktree. `archive` removes the worktrees of the task and its sub-tasks, and keeps branches and artifacts. `reopen` restores the worktree.
+`done` keeps the worktree. `archive` removes the worktrees of the task and its sub-tasks, and keeps branches and artifacts. `reopen` restores the worktree. `remove` deletes the task and its sub-tasks from layer8 for good, and keeps branches and artifacts.
 
 A new task starts at the first stage of your list. Edit the list in **Settings › Task statuses**.
 

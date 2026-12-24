@@ -382,6 +382,46 @@ func (m *Manager) closeSession(id8 string) {
 	}
 }
 
+const closeTimeout = 30 * time.Second
+
+// closeTree ends every session of the task slug and its sub-tasks, and waits for their processes to exit.
+func (m *Manager) closeTree(ctx context.Context, slug string) error {
+	open, err := m.openSessions(ctx, slug)
+	if err != nil {
+		return err
+	}
+	for _, id8 := range open {
+		m.closeSession(id8)
+	}
+	for deadline := time.Now().Add(closeTimeout); len(open) > 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%d session(s) are still stopping; try again in a moment", len(open))
+		}
+		if open, err = m.openSessions(ctx, slug); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Manager) openSessions(ctx context.Context, slug string) ([]string, error) {
+	rows, err := m.db.QueryContext(ctx, `SELECT s.id8 FROM sessions s JOIN tasks t ON t.id = s.task_id
+		WHERE (t.slug = ?1 OR t.slug LIKE ?1 || '--%') AND s.status != 'done'`, slug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id8 string
+		if err := rows.Scan(&id8); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id8)
+	}
+	return ids, rows.Err()
+}
+
 // interrupt denies pending approvals and stops the current turn.
 func (m *Manager) interrupt(ctx context.Context, id8 string) error {
 	m.mu.Lock()

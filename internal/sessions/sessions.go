@@ -138,9 +138,24 @@ func Register(t *tree.Tree, db *sql.DB, ts *tasks.Service, o Options) *Manager {
 			"title":{"type":"string"}}}`),
 	})
 	t.AddChildren("task", m.taskSessions)
+	t.Wrap("task", "remove", m.stopFirst)
 	m.registerUsage(t)
 	t.Here = m.here
 	return m
+}
+
+// stopFirst makes remove end the sessions of the task and its sub-tasks before it runs.
+// It then runs to the end even when the request is cancelled, as when a session removes its own task.
+func (m *Manager) stopFirst(remove tree.Action) tree.Action {
+	run := remove.Run
+	remove.Run = func(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
+		ctx = context.WithoutCancel(ctx)
+		if err := m.closeTree(ctx, n.Fields["slug"].(string)); err != nil {
+			return tree.Result{}, err
+		}
+		return run(ctx, n, args, by)
+	}
+	return remove
 }
 
 func statusIn(statuses ...string) func(tree.Node) bool {

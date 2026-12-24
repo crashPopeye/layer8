@@ -1,5 +1,6 @@
 import { closeTabsOf, newDraft, show } from "@/dock/Dock";
 import { openAction } from "@/shell/Palette";
+import { confirmRemove } from "@/shell/RemoveTask";
 import { toast } from "@/shell/Toasts";
 import { fieldsOf } from "./schema";
 import type { Addr, Client } from "./types";
@@ -28,11 +29,12 @@ async function unarchive(client: Client, archived: Archived[]) {
   toast("success", archived.length === 1 ? `Restored ${archived[0].addr}` : `Restored ${archived.length} tasks`);
 }
 
-/** Runs an action on addr: create-task opens a draft, one that needs input asks for it in the palette, any other runs at once with its defaults, showing what it creates (archive offers Undo). */
+/** Runs an action on addr: create-task opens a draft, one that needs input asks for it in the palette, any other runs at once with its defaults, showing what it creates (archive offers Undo, removing a task asks first). */
 export async function runAction(client: Client, addr: Addr, action: { name: string; args?: unknown }) {
   if (action.name === "create-task") return newDraft(addr);
   if (needsInput(action)) return openAction(addr, action.name);
   if (action.name === "archive") return archive(client, addr);
+  if (action.name === "remove" && addr.startsWith("task:")) return confirmRemove(addr);
   const [r] = await client.doOps([{ target: addr, action: action.name }]);
   if (!r.ok) return toast("error", r.message ?? `${action.name} failed`);
   if (r.addr !== addr) show(r.addr);

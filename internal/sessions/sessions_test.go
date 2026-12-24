@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -48,6 +49,8 @@ type fakeProc struct {
 	now  chan string
 	once sync.Once
 	done chan struct{}
+	// exiting runs just before the process ends.
+	exiting func()
 }
 
 func (p *fakeProc) Send(msg harness.UserMessage) error { p.sent <- msg; return nil }
@@ -65,6 +68,9 @@ func (p *fakeProc) Done() <-chan struct{} { return p.done }
 
 func (p *fakeProc) exit(err error) {
 	p.once.Do(func() {
+		if p.exiting != nil {
+			p.exiting()
+		}
 		close(p.done)
 		p.sink.OnExit(err)
 	})
@@ -754,6 +760,38 @@ func TestArchivedTaskSessionsAreReadOnly(t *testing.T) {
 	}
 	if got := e.eventTypes(s); !slices.Contains(got, "user") || !slices.Contains(got, "result") {
 		t.Fatalf("events = %v", got)
+	}
+}
+
+func TestRemoveTaskStopsItsSessionsFirst(t *testing.T) {
+	e := newEnv(t, sessions.Options{Max: 2})
+	sub := e.ok(e.task, "create-subtask", `{"name":"pr1"}`).Addr
+	worktree := e.get(e.task).Fields["worktree"].(string)
+	s, p := e.start(`{"prompt":"hi"}`)
+	p.take(t)
+	running := e.ok(sub, "start-session", `{"prompt":"hi"}`).Addr
+	subProc := recv(t, e.h.starts)
+	queued := e.ok(sub, "start-session", `{"prompt":"hi"}`).Addr
+	e.waitStatus(queued, "queued")
+
+	stopped := false
+	p.exiting = func() {
+		_, err := os.Stat(worktree)
+		stopped = err == nil
+	}
+	e.ok(e.task, "remove", `{}`)
+
+	recv(t, subProc.done)
+	if !stopped {
+		t.Fatal("the worktree was gone before its session stopped")
+	}
+	for _, a := range []tree.Addr{e.task, sub, s, running, queued} {
+		if _, err := e.tree.Get(t.Context(), tree.Actor{Kind: "user"}, a, 0); !errors.Is(err, tree.ErrNotFound) {
+			t.Fatalf("get %s err = %v, want not found", a, err)
+		}
+	}
+	if e.m.Busy() {
+		t.Fatal("a removed session is still busy")
 	}
 }
 
