@@ -54,6 +54,11 @@ const actions: Record<string, Action> = {
     help: "Turn vim mode in the message box on or off",
     args: { type: "object", required: ["on"], properties: { on: { type: "boolean" } } },
   },
+  "pin-panel": {
+    name: "pin-panel",
+    help: "Pin a panel to the menu at the top of the sidebar, or unpin it",
+    args: schema(["panel", "on"], { panel: { type: "string", minLength: 1, description: "Panel id, such as pr" }, on: { type: "boolean" } }),
+  },
   reopen: { name: "reopen", help: "Make the task active again, restoring its worktree" },
   archive: {
     name: "archive",
@@ -239,6 +244,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
   let stages = defaultStages;
   let vimKeys = ui.vimKeys ?? true;
   let vimEditor = ui.vimEditor ?? false;
+  let pinnedPanels = ui.pinnedPanels ?? [];
 
   function subProgress(sub: Summary, done: boolean) {
     const session = sessions.children(sub.addr).at(-1)?.addr.slice("session:".length) ?? "";
@@ -296,7 +302,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
     }
     if (kind === "workflow" && workflows[path]) return { addr, kind, title: path, fields: { steps: workflows[path] }, children: [], actions: [] };
     if (addr === "ui:settings")
-      return { addr, kind: "ui", title: "settings", fields: { ...ui, vimKeys, vimEditor, stages }, children: [], actions: [actions["set-stages"], actions["set-vim-keys"], actions["set-vim-editor"]] };
+      return { addr, kind: "ui", title: "settings", fields: { ...ui, vimKeys, vimEditor, stages, pinnedPanels }, children: [], actions: [actions["set-stages"], actions["set-vim-keys"], actions["set-vim-editor"], actions["pin-panel"]] };
     if (addr === "usage") return { addr, kind: "usage", title: "usage", fields: mockUsage(), children: [], actions: [] };
     const session = kind === "session" ? sessions.get(addr) : undefined;
     if (session) return session;
@@ -472,6 +478,11 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
         if (typeof args.on !== "boolean") return { ok: false, addr: n.addr, message: "set-vim-editor: args.on is required" };
         vimEditor = args.on;
         return ok(vimEditor ? "vim mode in the message box turned on" : "vim mode in the message box turned off");
+      case "pin-panel":
+        if (!args.panel || typeof args.on !== "boolean") return { ok: false, addr: n.addr, message: "pin-panel: args.panel and args.on are required" };
+        if (!args.on) pinnedPanels = pinnedPanels.filter((id) => id !== args.panel);
+        else if (!pinnedPanels.includes(args.panel)) pinnedPanels = [...pinnedPanels, args.panel];
+        return ok(`${args.on ? "pinned" : "unpinned"} ${args.panel}`);
       case "refresh-pr":
         return mockPRs[t!.slug] ? ok(`refreshed PR #${mockPRs[t!.slug].number}`) : ok(`no pull request from ${t!.branch}`);
       case "open":
