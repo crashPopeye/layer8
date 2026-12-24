@@ -215,3 +215,25 @@ it("does not drop a row outside its siblings", async () => {
   dragRow("ENG-470 Retry webhooks", "web-app", -1);
   expect(doOps).not.toHaveBeenCalledWith([expect.objectContaining({ action: "move" })]);
 });
+
+it("shows the dragged title and where it would land, and cancels with Escape", async () => {
+  const client = mockClient(demoSeed);
+  const doOps = vi.spyOn(client, "doOps");
+  await renderPanel(client);
+  const row = (title: string) => screen.getByText(title).closest("[role=treeitem]")!;
+  await screen.findByText("pr3-docs");
+  const target = row("pr1-store");
+  document.elementFromPoint = () => target;
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 0, y: -10, width: 100, height: 20 }));
+
+  fireEvent.pointerDown(row("pr3-docs"), { button: 0, clientX: 0, clientY: 100, pointerId: 1 });
+  fireEvent.pointerMove(document, { clientX: 10, clientY: -1, pointerId: 1 });
+  expect(target.querySelector("span.bg-primary")).not.toBeNull();
+  expect(screen.getAllByText("pr3-docs")).toHaveLength(2);
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  expect(target.querySelector("span.bg-primary")).toBeNull();
+  fireEvent.pointerUp(document, { clientX: 10, clientY: -1, pointerId: 1 });
+  expect(doOps).not.toHaveBeenCalledWith([expect.objectContaining({ action: "move" })]);
+  vi.restoreAllMocks();
+});

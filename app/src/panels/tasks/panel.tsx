@@ -24,7 +24,7 @@ import { type Badge, useBadges } from "./badges";
 import { dots, TaskCard, TitleInput } from "./card";
 import { SidebarMenu } from "./menu";
 import { StageChip, StageSubmenu, useStages } from "./stage";
-import { DropLine, useReorder } from "./reorder";
+import { DropLine, justDragged, useReorder } from "./reorder";
 import { collapsedSet, counts, liveStatus, quickProject, rows, taskMenu, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
 
@@ -125,7 +125,7 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
   const pending = usePending(item.addr);
   const archiving = pending === "archive";
   const stages = useStages();
-  const reorder = useReorder(item.addr, renaming || archiving ? [] : siblings);
+  const reorder = useReorder(item.addr, item.title, renaming || archiving ? [] : siblings);
   const rename = (title: string) =>
     client.doOps([{ target: item.addr, action: "rename", args: { title } }]).then(([r]) => !r.ok && toast("error", r.message ?? "rename failed"));
   return (
@@ -138,7 +138,7 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
           aria-selected={selected}
           aria-disabled={archiving}
           {...reorder.props}
-          onClick={() => show(item.addr)}
+          onClick={() => !justDragged() && show(item.addr)}
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
           style={indent(depth)}
@@ -147,8 +147,10 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
             project && "mt-2 text-[11px] text-muted-foreground",
             selected && "bg-muted text-foreground",
             archiving && "pointer-events-none opacity-60",
+            reorder.dragging && "opacity-50",
           )}
         >
+          {reorder.ghost}
           <button
             aria-label={open ? "Collapse" : "Expand"}
             className={cn("grid size-4 place-items-center text-muted-foreground", !expandable && "invisible")}
