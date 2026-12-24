@@ -40,7 +40,7 @@ export interface Origin {
   session: Addr;
 }
 
-/** What a content tab carries: the node it belongs to (a task, or the project of a draft), for a task's tab what it shows, and the session that was opened from. */
+/** What a content tab carries: the node it belongs to (a task, or the project of a draft), for a task's tab what it shows, and the session it was opened from. */
 export interface Params {
   task: Addr;
   view?: View;

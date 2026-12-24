@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getFocus } from "@/lib/focus";
 import { mockClient } from "@/lib/mock";
 import { inSight } from "@/lib/sight";
@@ -7,7 +7,7 @@ import { ClientProvider } from "@/lib/react";
 import type { Addr, Client } from "@/lib/types";
 import "@/panels";
 import { paneOf } from "@/panels/session/terminal-store";
-import { applyPreset, closeActive, closeTabsOf, Dock, moveTab, newDraft, newSession, openArtifact, openDiff, openSession, openTask, show, Strip } from "./Dock";
+import { applyPreset, closeActive, closeTabsOf, Dock, flushLayout, moveTab, newDraft, newSession, openArtifact, openDiff, openPanel, openSession, openTask, show, Strip } from "./Dock";
 
 let client: Client;
 
@@ -143,27 +143,83 @@ it("focuses the composer of a task opened in a new tab once the tab shows", asyn
 
 describe("Back to the session", () => {
   const back = () => screen.queryAllByTitle("Back to the session").find(inSight);
-
-  it("returns to the session a view was opened from, through every view opened after it", async () => {
+  const showOlder = async () => {
     const [older] = await sessionsOf("task:two");
-    for (const open of [() => newSession(), () => openDiff("task:two"), () => openArtifact("artifact:one/03-plan.md"), () => newDraft("project:api"), () => moveTab("files", "center")]) {
-      act(() => openSession(older, "task:two"));
-      await waitFor(() => expect(active()).toBe("Two · Older"));
-      expect(back()).toBeUndefined();
-      act(open);
-      await waitFor(() => expect(back()?.textContent).toBe("Back to Older"));
-      fireEvent.click(back()!);
-      expect(getFocus()).toBe(older);
-      await waitFor(() => expect(active()).toBe("Two · Older"));
-    }
+    act(() => openSession(older, "task:two"));
+    await waitFor(() => expect(active()).toBe("Two · Older"));
+    return older;
+  };
 
+  it.each<[string, () => void]>([
+    ["a new session", () => newSession()],
+    ["the changes", () => openDiff("task:two")],
+    ["another task's artifact", () => openArtifact("artifact:one/03-plan.md")],
+    ["a draft", () => newDraft("project:api")],
+    ["a tool panel", () => moveTab("files", "center")],
+  ])("returns from %s to the session it was opened from", async (_, open) => {
+    const older = await showOlder();
+    expect(back()).toBeUndefined();
+    act(open);
+    await waitFor(() => expect(back()?.textContent).toBe("Back to Older"));
+    fireEvent.click(back()!);
+    expect(getFocus()).toBe(older);
+    await waitFor(() => expect(active()).toBe("Two · Older"));
+  });
+
+  it("returns to the same session through every view opened after the first", async () => {
+    await showOlder();
     act(() => openArtifact("artifact:one/03-plan.md"));
     act(() => openDiff("task:one"));
     await waitFor(() => expect(back()?.textContent).toBe("Back to Older"));
   });
 
-  it("is not shown for a task without sessions", async () => {
+  it("returns from a task without sessions to the session it was opened from", async () => {
     await act(() => client.doOps([{ target: "project:api", action: "create-task", args: { title: "Bare", slug: "bare" } }]));
+    await showOlder();
+    await act(() => openTask("task:bare"));
+    await waitFor(() => expect(active()).toBe("Bare · New session"));
+    expect(back()?.textContent).toBe("Back to Older");
+    act(closeActive);
+  });
+
+  it.each<[string, () => void]>([
+    ["an artifact", () => openArtifact("artifact:two/03-plan.md")],
+    ["a draft first opened from another session", () => newDraft("project:api")],
+    ["a tool panel", () => moveTab("files", "center")],
+  ])("returns from %s to the session on screen after a project was selected in the sidebar", async (_, open) => {
+    const [only] = await sessionsOf("task:one");
+    act(() => openSession(only, "task:one"));
+    act(() => newDraft("project:api"));
+    await waitFor(() => expect(back()?.textContent).toBe("Back to Only"));
+
+    await showOlder();
+    act(() => void show("project:api"));
+    act(open);
+    await waitFor(() => expect(back()?.textContent).toBe("Back to Older"));
+  });
+
+  it("returns to the session a restored layout shows when its right column was the active one", async () => {
+    await showOlder();
+    act(() => openPanel("changes"));
+    const saves = vi.spyOn(client, "doOps");
+    const layout = await waitFor(async () => {
+      await flushLayout();
+      const save = saves.mock.calls.flatMap(([ops]) => ops).find((o) => o.action === "save-layout")!;
+      return (save.args as { layout: unknown }).layout;
+    });
+    saves.mockRestore();
+    const [only] = await sessionsOf("task:one");
+    act(() => openSession(only, "task:one"));
+    act(() => void show("project:api"));
+
+    act(() => applyPreset("saved", layout));
+    act(() => newDraft("project:api"));
+    await waitFor(() => expect(back()?.textContent).toBe("Back to Older"));
+  });
+
+  it("is not shown for a task without sessions opened from none", async () => {
+    act(() => closeTabsOf(["task:one", "task:two", "task:none", "project:api"]));
+    act(() => void show("project:api"));
     await act(() => openTask("task:bare"));
     await waitFor(() => expect(active()).toBe("Bare · New session"));
     expect(back()).toBeUndefined();

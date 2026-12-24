@@ -78,6 +78,7 @@ const stripSubscribers = new Set<() => void>();
 
 let right = new Set<string>();
 const lastActive: Partial<Record<Area, string>> = {};
+let lastContent = "";
 const hiddenSizes = new Map<string, { width: number; height: number }>();
 const rightWidth = 380;
 
@@ -172,12 +173,13 @@ export function moveTab(id: string, area: Area) {
   if (area === "right") setChrome({ inspector: true });
 }
 
-/** The session a view opened now comes from: the focused one, else the one the focused tab was itself opened from. */
+/** The session a view opened now comes from: the focused one, else the one the last active content tab shows or was itself opened from. */
 function origin(): Origin | undefined {
   const focus = getFocus();
   const task = taskOf(focus);
   if (task && focus.startsWith("session:")) return { task, session: focus };
-  return dock?.panels.find((p) => focusOf(p.id, p.params) === focus)?.params?.from;
+  const last = dock?.getPanel(lastContent)?.params as Params | undefined;
+  return last?.view?.kind === "session" ? { task: last.task, session: last.view.addr } : last?.from;
 }
 
 function openContent(c: Content, at: Area | AddPanelPositionOptions = "center", from?: Origin) {
@@ -247,10 +249,11 @@ async function chatView(task: Addr): Promise<View> {
 /** Focuses a task and shows its tab: as it is when open, else on its chat. */
 export async function openTask(task: Addr) {
   const open = dock?.getPanel(task);
+  const from = origin();
   setFocus(focusOf(task, open?.params) ?? task, task);
   if (open) return open.api.setActive();
   const view = await chatView(task);
-  openView(task, view);
+  openView(task, view, "center", from);
   if (view.kind === "session") setFocus(view.addr, task);
   focusComposer(task);
 }
@@ -334,7 +337,9 @@ export function applyPreset(name: string, layout?: unknown) {
   if (!isCurrent(layout)) return arrange(dock, layout ? "Default" : name);
   try {
     right = new Set(layout.right);
+    lastContent = "";
     dock.fromJSON(layout.dock);
+    lastContent ||= groupsOf(dock, "center").flatMap((g) => [g.activePanel, ...g.panels]).find((p) => p && kindOf(p.id))?.id ?? "";
     enforce(dock);
     setChrome(layout.chrome);
   } catch (e) {
@@ -411,8 +416,9 @@ export function focusPanel(n: number) {
   if (strip[n - 1]) dock?.getPanel(strip[n - 1].id)?.api.setActive();
 }
 
-/** Re-reads the workspace panes into the strip, and hides the tab bars of the panes the strip stands in for. */
+/** Re-reads the workspace panes into the strip, notes the active content tab, and hides the tab bars of the panes the strip stands in for. */
 function refreshStrip(api: DockviewApi) {
+  if (api.activePanel && kindOf(api.activePanel.id)) lastContent = api.activePanel.id;
   for (const g of api.groups) if (g.header.hidden !== isCenter(g)) g.header.hidden = isCenter(g);
   panes = api.groups
     .filter(isCenter)
@@ -852,11 +858,12 @@ function TaskPanel({ api, params: { task, view = { kind: "new" } } }: IDockviewP
   );
 }
 
-/** The bar above any tab that takes the chat's place, with the button back to its session; a tool panel goes back to the focused one, and has no bar beside the chat. */
+/** The bar above a tab that shows no session, with the button back to the one it came from; a tool panel has it only in the center column. */
 function BackBar({ api, params }: IDockviewPanelProps<Params>) {
   const focus = useFocus();
   const { tree, loose } = useTree();
   const center = useSyncExternalStore(onStrip, () => isCenter(api.group));
+  useSyncExternalStore(onStrip, () => lastContent);
   const tool = !kindOf(api.id);
   if (tool ? !center : params.view?.kind === "session") return null;
   const target = returnTo(walk([...tree, ...loose]), tool ? taskOf(focus) : params.task, tool ? origin() : params.from);
