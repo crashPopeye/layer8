@@ -2,6 +2,7 @@ import { NotFound } from "./client";
 import type { UiSettings } from "./keymap";
 import { mockSessions, startSession } from "./mock-sessions";
 import type { Action, Addr, Client, L8Event, Node, Op, Result, Summary } from "./types";
+import type { PR } from "@/panels/pr/model";
 
 const schema = (required: string[], properties: Record<string, unknown>) => ({ type: "object", required, properties });
 
@@ -113,7 +114,7 @@ const workflows: Record<string, { name: string; skill: string; model?: string; f
   ],
 };
 
-const mockPR = (number: number, p: Record<string, unknown>) => ({
+const mockPR = (number: number, p: Partial<PR>): PR => ({
   number,
   url: `https://github.com/acme/api-gateway/pull/${number}`,
   state: "open",
@@ -129,7 +130,7 @@ const mockPR = (number: number, p: Record<string, unknown>) => ({
 });
 
 /** The pull request of each demo task, keyed by slug. */
-const mockPRs: Record<string, ReturnType<typeof mockPR>> = {
+const mockPRs: Record<string, PR> = {
   "eng-482--pr1-store": mockPR(41, { state: "merged", reviewDecision: "approved", checks: [{ name: "test", state: "success", url: "" }] }),
   "eng-482--pr2-middleware": mockPR(42, {
     base: "eng-482-pr1-store",
@@ -140,6 +141,18 @@ const mockPRs: Record<string, ReturnType<typeof mockPR>> = {
     ],
   }),
   "eng-482--pr3-docs": mockPR(43, { draft: true, base: "eng-482-pr2-middleware", checksState: "pending", checks: [{ name: "test", state: "pending", url: "" }] }),
+};
+
+/** The other pull requests of each demo task, keyed by slug. */
+const mockLinkedPRs: Record<string, PR[]> = {
+  "eng-482": [
+    mockPR(44, {
+      title: "Fix flaky limiter test",
+      head: "fix-flaky",
+      checksState: "failure",
+      checks: [{ name: "test", state: "failure", url: "", logTail: "--- FAIL: TestBurst (2.00s)\n    burst_test.go:18: timed out" }],
+    }),
+  ],
 };
 
 interface Run {
@@ -331,6 +344,9 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
             .filter((s) => s.slug.startsWith(t.slug + "--") && mockPRs[s.slug])
             .sort((a, b) => a.slug.localeCompare(b.slug))
             .map((s) => ({ addr: addrOf(s.slug), title: s.title, pr: mockPRs[s.slug] })),
+          linkedPrs: [...tasks.values()]
+            .filter((s) => s.slug === t.slug || s.slug.startsWith(t.slug + "--"))
+            .flatMap((s) => (mockLinkedPRs[s.slug] ?? []).map((pr) => ({ addr: addrOf(s.slug), title: pr.title ?? s.title, pr }))),
           ...(r && { workflow: workflowField(addr, r, subs) }),
         },
         children: [...subs, ...sessions.children(addr), ...(t.slug === root ? artifactList(root) : [])],

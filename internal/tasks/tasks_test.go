@@ -538,6 +538,48 @@ func TestSubtaskPRs(t *testing.T) {
 	}
 }
 
+func TestLinkedPRs(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Rate limit","slug":"eng-482"}`)
+	e.ok("task:eng-482", "create-subtask", `{"name":"pr1"}`)
+	e.ok("task:eng-482", "create-subtask", `{"name":"pr2"}`)
+	if _, err := e.db.Exec(`UPDATE tasks SET pr = '{"number":40,"url":"u/40"}' WHERE slug = 'eng-482';
+		UPDATE tasks SET pr = '{"number":41,"url":"u/41"}' WHERE slug = 'eng-482--pr1';
+		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/40', '{"number":40,"url":"u/40"}' FROM tasks WHERE slug = 'eng-482';
+		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/41', '{"number":41,"url":"u/41"}' FROM tasks WHERE slug = 'eng-482';
+		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/44', '{"number":44,"title":"Fix flaky","url":"u/44"}' FROM tasks WHERE slug IN ('eng-482', 'eng-482--pr1');
+		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/45', '{"number":45,"url":"u/45"}' FROM tasks WHERE slug = 'eng-482--pr1';
+		INSERT INTO task_prs (task_id, url) SELECT id, 'u/46' FROM tasks WHERE slug = 'eng-482'`); err != nil {
+		t.Fatal(err)
+	}
+
+	type refs = []struct {
+		Addr, Title string
+		PR          struct{ Number int }
+	}
+	read := func(addr tree.Addr, field string) (refs, string) {
+		data, _ := json.Marshal(e.get(addr).Fields[field])
+		var out refs
+		json.Unmarshal(data, &out)
+		return out, string(data)
+	}
+	linked, raw := read("task:eng-482", "linkedPrs")
+	if len(linked) != 2 || linked[0].PR.Number+linked[1].PR.Number != 44+45 {
+		t.Errorf("linkedPrs = %s", raw)
+	}
+	for _, l := range linked {
+		if want := map[int]string{44: "Fix flaky", 45: "pr1"}[l.PR.Number]; l.Title != want {
+			t.Errorf("title of #%d = %q, want %q", l.PR.Number, l.Title, want)
+		}
+	}
+	if prs, raw := read("task:eng-482", "prs"); len(prs) != 1 || prs[0].PR.Number != 41 {
+		t.Errorf("prs = %s", raw)
+	}
+	if _, raw := read("task:eng-482/pr2", "linkedPrs"); raw != "[]" {
+		t.Errorf("linkedPrs without any = %s", raw)
+	}
+}
+
 func childAddrs(n tree.Node) string {
 	var out []string
 	for _, c := range n.Children {

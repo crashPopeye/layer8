@@ -5,12 +5,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/crashPopeye/layer8/internal/diff"
@@ -23,6 +25,9 @@ type Service struct {
 	db   *sql.DB
 	tree *tree.Tree
 	gh   *Client
+
+	scanning sync.Mutex
+	scanned  int64
 }
 
 // Register adds the open-pr and refresh-pr actions to tasks; it needs diff.Register for the ahead field.
@@ -35,7 +40,7 @@ func Register(t *tree.Tree, db *sql.DB, gh *Client) *Service {
 				"title":{"type":"string","description":"Defaults to the task title"},
 				"body":{"type":"string","description":"Defaults to the pr-description.md artifact, or pr-description-<sub-task name>.md on a sub-task; empty when that file is missing"},
 				"draft":{"type":"boolean"}}}`)},
-		tree.Action{Name: "refresh-pr", Help: "Find the branch's pull request on GitHub and read its state, checks and review threads now", When: canRefresh, Run: s.refreshPR},
+		tree.Action{Name: "refresh-pr", Help: "Find the branch's pull request and those opened by the task's sessions, and read their state, checks and review threads now", When: canRefresh, Run: s.refreshPR},
 	)
 	return s
 }
@@ -112,7 +117,7 @@ func (s *Service) openPR(ctx context.Context, n tree.Node, args json.RawMessage,
 
 func (s *Service) refreshPR(ctx context.Context, n tree.Node, _ json.RawMessage, _ tree.Actor) (tree.Result, error) {
 	pr, found, err := s.sync(ctx, n)
-	if err != nil {
+	if err := errors.Join(err, s.scan(ctx), s.refreshLinked(ctx, str(n, "slug"))); err != nil {
 		return tree.Result{}, err
 	}
 	if !found {
@@ -157,19 +162,11 @@ func (s *Service) repoOf(ctx context.Context, n tree.Node) (string, error) {
 	return Repo(ctx, str(n, "worktree"))
 }
 
-// refresh reads the pull request, fetches log tails of newly failed jobs, and stores it on the task when it changed.
-func (s *Service) refresh(ctx context.Context, n tree.Node, number int) (PR, error) {
-	repo, err := s.repoOf(ctx, n)
-	if err != nil {
-		return PR{}, err
-	}
+// read returns the pull request's state, with log tails of failed jobs, reusing those in seen.
+func (s *Service) read(ctx context.Context, repo string, number int, seen []Check) (PR, error) {
 	pr, err := s.gh.Status(ctx, repo, number)
 	if err != nil {
 		return PR{}, err
-	}
-	var seen []Check
-	if prev := prOf(n); prev != nil {
-		seen = prev.Checks
 	}
 	for i, c := range pr.Checks {
 		if c.State != "failure" || c.Job == 0 {
@@ -181,15 +178,44 @@ func (s *Service) refresh(ctx context.Context, n tree.Node, number int) (PR, err
 			pr.Checks[i].LogTail = tail
 		}
 	}
+	return pr, nil
+}
+
+// refresh reads the pull request and stores it on the task when it changed; one it replaces stays linked.
+func (s *Service) refresh(ctx context.Context, n tree.Node, number int) (PR, error) {
+	repo, err := s.repoOf(ctx, n)
+	if err != nil {
+		return PR{}, err
+	}
+	prev := prOf(n)
+	var seen []Check
+	if prev != nil {
+		seen = prev.Checks
+	}
+	pr, err := s.read(ctx, repo, number, seen)
+	if err != nil {
+		return PR{}, err
+	}
 	data, _ := json.Marshal(pr)
-	if raw, _ := n.Fields["pr"].(json.RawMessage); string(raw) == string(data) {
+	raw, _ := n.Fields["pr"].(json.RawMessage)
+	if string(raw) == string(data) {
 		return pr, nil
+	}
+	if prev != nil && prev.Number != pr.Number {
+		if _, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO task_prs (task_id, url, pr) SELECT id, ?, ? FROM tasks WHERE slug = ?`,
+			prev.URL, string(raw), str(n, "slug")); err != nil {
+			return PR{}, err
+		}
 	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE tasks SET pr = ? WHERE slug = ?`, string(data), str(n, "slug")); err != nil {
 		return PR{}, err
 	}
 	s.tree.Changed(lineage(n.Addr)...)
 	return pr, nil
+}
+
+func addrOf(slug string) tree.Addr {
+	return tree.Addr("task:" + strings.ReplaceAll(slug, "--", "/"))
 }
 
 // lineage returns addr and the address of every task above it.
@@ -214,7 +240,7 @@ func (s *Service) Poll(ctx context.Context, every time.Duration) {
 	}
 }
 
-// RefreshAll links and refreshes the pull request of every active task, and of every task whose pull request is still open.
+// RefreshAll links and refreshes the pull requests of every active task, and every other pull request still open.
 func (s *Service) RefreshAll(ctx context.Context) {
 	rows, err := s.db.QueryContext(ctx, `SELECT t.slug FROM tasks t LEFT JOIN projects p ON p.id = t.project_id
 		WHERE (t.status = 'active' AND coalesce(p.name, '') != ?) OR json_extract(t.pr, '$.state') = 'open'`, projects.Quick)
@@ -231,7 +257,7 @@ func (s *Service) RefreshAll(ctx context.Context) {
 	}
 	rows.Close()
 	for _, slug := range slugs {
-		addr := tree.Addr("task:" + strings.ReplaceAll(slug, "--", "/"))
+		addr := addrOf(slug)
 		n, err := s.tree.Get(tree.WithRead(ctx, tree.Stored), tree.Actor{Kind: "user"}, addr, 0)
 		if err == nil {
 			_, _, err = s.sync(ctx, n)
@@ -239,5 +265,8 @@ func (s *Service) RefreshAll(ctx context.Context) {
 		if err != nil && prOf(n) != nil {
 			slog.Warn("pull request refresh failed", "task", addr, "err", err)
 		}
+	}
+	if err := errors.Join(s.scan(ctx), s.refreshLinked(ctx, "")); err != nil {
+		slog.Warn("refreshing linked pull requests failed", "err", err)
 	}
 }

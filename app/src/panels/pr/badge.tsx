@@ -3,7 +3,7 @@ import { openPanel, show } from "@/dock/Dock";
 import { useNode } from "@/lib/react";
 import type { Addr } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { type PR, prOf, prStatus, prsOf, rollup, toneText } from "./model";
+import { linkedOf, type PR, prOf, prStatus, prsOf, rollup, toneText } from "./model";
 
 /** The icon and colour of a PR's state, GitHub style. */
 export function prIcon(pr: PR) {
@@ -13,17 +13,17 @@ export function prIcon(pr: PR) {
   return { Icon: GitPullRequest, className: "text-ok" };
 }
 
-/** A task's pull request as a state icon, plus a merged/total counter of its sub-task PRs; click opens the PR panel for the task. */
+/** A task's pull request as a state icon, plus a merged/total counter of its linked and sub-task PRs; click opens the PR panel for the task. */
 export function PRBadge({ addr }: { addr: Addr }) {
   const node = useNode(addr, 0).node;
   const pr = prOf(node);
-  const subs = prsOf(node);
-  if (!pr && !subs.length) return null;
+  const others = [...linkedOf(node), ...prsOf(node)];
+  if (!pr && !others.length) return null;
   const { Icon, className } = pr ? prIcon(pr) : { Icon: GitPullRequest, className: "text-muted-foreground" };
-  const sum = rollup(subs.map((s) => s.pr));
+  const sum = rollup(others.map((s) => s.pr));
   const title = [
     pr && `PR #${pr.number}: ${prStatus(pr).text}`,
-    subs.length && `Sub-task PRs: ${sum.merged}/${sum.total} merged${sum.label.text === "merged" ? "" : `, ${sum.label.text}`}`,
+    others.length > 0 && `Other PRs: ${sum.merged}/${sum.total} merged${sum.label.text === "merged" ? "" : `, ${sum.label.text}`}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -39,7 +39,7 @@ export function PRBadge({ addr }: { addr: Addr }) {
       }}
     >
       <Icon className={cn("size-3.5", className)} />
-      {subs.length > 0 && <span className={cn("text-[10px] tabular-nums", toneText[sum.label.tone])}>{`${sum.merged}/${sum.total}`}</span>}
+      {others.length > 0 && <span className={cn("text-[10px] tabular-nums", toneText[sum.label.tone])}>{`${sum.merged}/${sum.total}`}</span>}
     </button>
   );
 }

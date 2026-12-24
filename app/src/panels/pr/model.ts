@@ -3,6 +3,9 @@ import type { Addr, Node } from "@/lib/types";
 /** A task's `pr` field, as `internal/github` stores it. */
 export interface PR {
   number: number;
+  /** Absent, like head, on a PR stored by an older daemon. */
+  title?: string;
+  head?: string;
   url: string;
   state: "open" | "closed" | "merged";
   draft: boolean;
@@ -45,7 +48,7 @@ export function prOf(node: Node | null): PR | null {
   return (node?.fields?.pr as PR | null | undefined) ?? null;
 }
 
-/** A sub-task's pull request, as its ancestors list it. */
+/** A pull request in a task's lists, with the task it belongs to. */
 export interface PRRef {
   addr: Addr;
   title: string;
@@ -55,6 +58,28 @@ export interface PRRef {
 /** Returns the pull requests of the task's sub-tasks, or [] when there are none. */
 export function prsOf(node: Node | null): PRRef[] {
   return (node?.fields?.prs as PRRef[] | null | undefined) ?? [];
+}
+
+/** Returns the other pull requests linked to the task or its sub-tasks, or [] when there are none. */
+export function linkedOf(node: Node | null): PRRef[] {
+  return (node?.fields?.linkedPrs as PRRef[] | null | undefined) ?? [];
+}
+
+/** Every pull request of the task: its own, then its linked ones, then its sub-tasks'. */
+export function allPRs(node: Node | null): PRRef[] {
+  const pr = prOf(node);
+  const own = node && pr ? [{ addr: node.addr, title: pr.title || node.title, pr }] : [];
+  return [...own, ...linkedOf(node), ...prsOf(node)];
+}
+
+/** The PR to show first: the task's own while it is open, else the open one that most needs attention. */
+export function defaultPR(refs: PRRef[], own: PR | null): PRRef | undefined {
+  const open = refs.filter((r) => r.pr.state === "open");
+  return (
+    open.find((r) => r.pr.url === own?.url) ??
+    open.sort((a, b) => urgency[prStatus(a.pr).tone] - urgency[prStatus(b.pr).tone])[0] ??
+    refs[0]
+  );
 }
 
 const urgency: Record<Tone, number> = { bad: 0, wait: 1, muted: 2, ok: 3, primary: 4 };
