@@ -102,7 +102,7 @@ Open a panel from **+**, from ⌘K, or with `layer8 do ui:layout open-panel pane
 
 | Panel | Id | Opens | Shows |
 |---|---|---|---|
-| **Artifacts** | `artifacts` | right | the task tree's shared files; click one to open it in the task's tab |
+| **Artifacts** | `artifacts` | right | the task tree's shared files; click one to open it in the task's tab. In a session, the files it wrote come first under **This session**, then **Rest of the task** |
 | **Changes** | `changes` | right | the changed files against the base branch, and **Open diff** |
 | **PR** | `pr` | right | the pull request of the task and of its sub-tasks: state, checks, failing logs, review threads |
 | **Files** | `files` | right | the worktree, with a file viewer |

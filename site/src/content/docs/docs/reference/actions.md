@@ -91,7 +91,8 @@ Address: `task:<slug>`, and `task:<slug>/<child>` for a sub-task, at any depth. 
 | `branch`, `base` | its branch, and the branch it is compared with and opens its pull request against |
 | `worktree` | the folder agents work in |
 | `artifacts` | the folder shared by the whole task tree |
-| `artifactFiles` | the artifacts in it, `[{addr, kind, title}]` |
+| `artifactFiles` | the artifacts in it, `[{addr, kind, title, sessions, elsewhere}]`. `sessions` are the sessions known to have written the file, absent when none is recorded. `elsewhere` is true when the file was written only for other tasks of the tree |
+| `otherArtifacts` | sent to agents only: how many `elsewhere` files were left out of their `artifactFiles`. Absent when none |
 | `git` | `{branch, head, ahead, behind, changed}`; `changed` counts uncommitted paths. Absent when archived |
 | `changes` | `{files, added, deleted}` against the base. Absent when archived |
 | `ahead`, `behind` | commits ahead of and behind the base. Absent when archived |

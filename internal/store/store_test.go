@@ -3,6 +3,8 @@ package store
 import (
 	"database/sql"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -114,5 +116,42 @@ func TestTasksOutliveTheirProject(t *testing.T) {
 	}
 	if _, err := db.Exec(`DELETE FROM tasks`); err == nil {
 		t.Fatal("sessions must still reference tasks")
+	}
+}
+
+func TestBackfillsArtifactSessions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "layer8.db")
+	all := migrations
+	i := slices.IndexFunc(all, func(m string) bool { return strings.HasPrefix(m, "CREATE TABLE artifact_sessions") })
+	migrations = all[:i]
+	db, err := Open(path)
+	migrations = all
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO tasks (id, slug, parent_id, root_id, title, branch, base_ref, worktree, created_by) VALUES
+			(1, 'eng-1', NULL, 1, 'T', 'b', 'main', '/wt', 'user'), (2, 'eng-1--pr1', 1, 1, 'T', 'b', 'main', '/wt', 'user');
+		INSERT INTO sessions (id, id8, task_id, harness, title, created_by, created_at) VALUES
+			('s1', 's1', 1, 'claude', 'S', 'user', '2026-01-02T00:00:00.000Z'), ('s2', 's2', 2, 'claude', 'S', 'user', '2026-01-02T00:00:00.000Z');
+		INSERT INTO session_events (session_id, type, at, data) VALUES
+			('s1', 'tool_use', '2026-01-02T01:00:00Z', '{"name":"Write","input":{"file_path":"/h/tasks/eng-1/01-plan.md"}}'),
+			('s1', 'tool_use', '2026-01-02T01:01:00Z', '{"name":"Edit","input":{"file_path":"/h/tasks/eng-1/01-plan.md"}}'),
+			('s2', 'tool_use', '2026-01-02T01:00:00Z', '{"name":"Edit","input":{"file_path":"/h/tasks/eng-1/notes/a.md"}}'),
+			('s2', 'tool_use', '2026-01-02T01:00:00Z', '{"name":"Write","input":{"file_path":"/wt/main.go"}}'),
+			('s2', 'tool_use', '2026-01-02T01:00:00Z', '{"name":"Read","input":{"file_path":"/h/tasks/eng-1/read.md"}}'),
+			('s2', 'tool_use', '2026-01-01T01:00:00Z', '{"name":"Write","input":{"file_path":"/h/tasks/eng-1/copied.md"}}')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	db, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var got string
+	db.QueryRow(`SELECT group_concat(task_id || ' ' || path || ' ' || session_id, ', ') FROM (SELECT * FROM artifact_sessions ORDER BY path)`).Scan(&got)
+	if want := "1 01-plan.md s1, 1 notes/a.md s2"; got != want {
+		t.Fatalf("backfilled %q, want %q", got, want)
 	}
 }

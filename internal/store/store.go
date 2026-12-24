@@ -153,6 +153,21 @@ var migrations = []string{
 	UPDATE projects SET position = (SELECT count(*) FROM projects p WHERE p.name < projects.name);
 	ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
 	UPDATE tasks SET position = id;`,
+	`CREATE TABLE artifact_sessions (
+		task_id INTEGER NOT NULL REFERENCES tasks(id),
+		path TEXT NOT NULL,
+		session_id TEXT NOT NULL REFERENCES sessions(id),
+		PRIMARY KEY (task_id, path, session_id)
+	);
+	INSERT OR IGNORE INTO artifact_sessions (task_id, path, session_id)
+		SELECT root, substr(file, instr(file, dir) + length(dir)), session_id FROM (
+			SELECT r.id AS root, '/tasks/' || r.slug || '/' AS dir, e.session_id, json_extract(e.data, '$.input.file_path') AS file
+			FROM session_events e
+			JOIN sessions s ON s.id = e.session_id
+			JOIN tasks t ON t.id = s.task_id
+			JOIN tasks r ON r.id = coalesce(t.root_id, t.id)
+			WHERE e.type = 'tool_use' AND e.at >= s.created_at AND json_extract(e.data, '$.name') IN ('Write', 'Edit'))
+		WHERE instr(file, dir) > 0;`,
 }
 
 // Open opens the database at path and applies pending migrations.

@@ -16,7 +16,7 @@ Addresses: `app`, `project:<name>`, `task:<root>/<child>`, `session:<id8>`, `art
 
 ## Read first, then act
 
-1. Read `layer8://here`. Its `fields` give `branch`, `base`, `worktree`, `artifacts` (the shared artifacts folder, also in `$LAYER8_ARTIFACTS`), `artifactFiles` (the files in that folder), `parent`, and `workflow` when a workflow is running. Its `children` are sub-tasks and sessions.
+1. Read `layer8://here`. Its `fields` give `branch`, `base`, `worktree`, `artifacts` (the shared artifacts folder, also in `$LAYER8_ARTIFACTS`), `artifactFiles` (the files in that folder written for this task or a task above it, each with the `sessions` known to have written it), `otherArtifacts` (how many more were written for other tasks of the tree; absent when none), `parent`, and `workflow` when a workflow is running. Its `children` are sub-tasks and sessions.
 2. Its `actions` list **only what is valid right now**, each with a JSON Schema for `args`. Never guess an action: if it is not listed, it is not available.
 3. Put several ops in one `do` call. Each op runs on its own and returns its own `ok`/`error` line, so check every result.
 
@@ -36,11 +36,11 @@ Always give `start-session` a one-line `prompt` with the skill: it is the first 
 
 ## Artifacts
 
-All tasks in a tree share one artifacts folder. Name new files `NN-<type>-<slug>.md`, where `NN` is one more than the highest two-digit prefix already in the folder (`01` when empty), `<type>` is what the file is (`research`, `plan`, `review`…), and `<slug>` is a few words in kebab case. Write them with your normal file tools.
+All tasks in a tree share one artifacts folder. Name new files `NN-<type>-<slug>.md`, where `NN` is one more than the highest two-digit prefix already in the folder (`01` when empty; check with `ls`, as `artifactFiles` can leave some out), `<type>` is what the file is (`research`, `plan`, `review`…), and `<slug>` is a few words in kebab case. Write them with your normal file tools.
 
 The folder also holds the files of other tasks, so choose what you read:
 
-1. List the names; do not open everything.
+1. Start from the names in `artifactFiles`; do not open everything. When `otherArtifacts` is set and you need another task's file, `ls "$LAYER8_ARTIFACTS"` shows the rest.
 2. Keep the types your step needs, and the files about this task: the slug matches it, or its plan or ticket names them.
 3. Of several versions of the same document, read the newest.
 4. If a name is unclear, read its first 20 lines before deciding.

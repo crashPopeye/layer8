@@ -347,7 +347,7 @@ func (s *Service) get(ctx context.Context, a tree.Addr) (tree.Node, error) {
 	if err != nil {
 		return tree.Node{}, err
 	}
-	files, err := s.listArtifacts(t.Root())
+	files, err := s.artifactFiles(ctx, t)
 	if err != nil {
 		return tree.Node{}, err
 	}

@@ -10,6 +10,11 @@ export interface Summary {
   children?: Summary[];
 }
 
+/** A file of a task tree's artifacts folder, with the sessions known to have written it. */
+export interface ArtifactFile extends Summary {
+  sessions?: Addr[];
+}
+
 export interface Action {
   name: string;
   help: string;
