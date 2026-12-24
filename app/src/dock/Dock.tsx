@@ -65,6 +65,7 @@ import {
   type Params,
   type View,
 } from "./content";
+import { pinnable, usePins } from "./pins";
 import { panel, usePanels, type Slot } from "./registry";
 import { closedStack, othersOf, rightOf, stripDrop, stripOf, stripPoint, zoneAt, type StripGroup, type TabState } from "./tabs";
 
@@ -532,12 +533,14 @@ function AddMenu({ group }: { group?: DockviewGroupPanel }) {
   );
 }
 
-/** The tab menu: close the tab, the others or those to its right (in the strip, or in its own group), move it to a new pane beside or below or to the other column, or pop it out. */
+/** The tab menu: close the tab, the others or those to its right (in the strip, or in its own group), move it to a new pane beside or below or to the other column, pop it out, or pin its panel to the sidebar menu. */
 function TabMenuItems({ panel }: { panel: IDockviewPanel }) {
   const popout = panel.api.location.type === "popout";
   const other: Area = areaOfGroup(panel.group) === "right" ? "center" : "right";
   const ids = isCenter(panel.group) ? strip.map((t) => t.id) : panel.group.panels.map((p) => p.id);
   const alone = panel.group.panels.length < 2;
+  const { pins, pin } = usePins();
+  const pinned = pins.includes(panel.id);
   return (
     <>
       <ContextMenuItem onSelect={() => closeTab(panel.id)}>Close</ContextMenuItem>
@@ -560,6 +563,12 @@ function TabMenuItems({ panel }: { panel: IDockviewPanel }) {
       <ContextMenuItem disabled={popout || !!areasOf(panel.id)} onSelect={() => dock?.addPopoutGroup(panel, { popoutUrl: "/popout.html" })}>
         Pop out
       </ContextMenuItem>
+      {pinnable(panel.id) && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => pin(panel.id, !pinned)}>{pinned ? "Unpin from sidebar" : "Pin to sidebar"}</ContextMenuItem>
+        </>
+      )}
     </>
   );
 }

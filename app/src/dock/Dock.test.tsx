@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Puzzle } from "lucide-react";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { ClientProvider } from "@/lib/react";
@@ -63,6 +63,27 @@ function mount(client: Client = mockClient(demoSeed)) {
   );
   return screen.findAllByText("Artifacts");
 }
+
+it("pins a panel to the sidebar and unpins it from its tab menu, except the ones the menu already lists", async () => {
+  const client = mockClient(demoSeed);
+  const pinned = async () => (await client.getNode("ui:settings", 0)).fields?.pinnedPanels;
+  await mount(client);
+
+  fireEvent.contextMenu(await openLinear());
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Pin to sidebar" }));
+  await waitFor(async () => expect(await pinned()).toEqual(["linear-browser"]));
+
+  fireEvent.contextMenu(tab()!);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Unpin from sidebar" }));
+  await waitFor(async () => expect(await pinned()).toEqual([]));
+
+  act(() => openPanel("workflows"));
+  fireEvent.contextMenu(screen.getAllByRole("tab").find((t) => t.textContent?.includes("Workflows"))!);
+  await screen.findByRole("menuitem", { name: "Close" });
+  expect(screen.queryByRole("menuitem", { name: /sidebar/ })).toBeNull();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  act(closeActive);
+});
 
 const strip = () => screen.getByRole("tablist", { name: "Tabs" });
 const welcome = () => within(strip()).queryAllByRole("tab").find((t) => t.textContent?.includes("Welcome"));
