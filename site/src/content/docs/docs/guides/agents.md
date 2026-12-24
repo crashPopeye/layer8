@@ -115,7 +115,7 @@ This shows a notification inside the layer8 window, not a macOS one.
 | Act when the action isn't valid | Refused, with the reason | Same |
 | Everything else in [Actions](../reference/actions.md) | Yes, if you approve the `do` call | Yes |
 
-"Everything else" includes archiving a task, pushing, opening a pull request and installing a plugin. The check on those is the approval of the `do` call.
+"Everything else" includes archiving a task, removing one for good, pushing, opening a pull request and installing a plugin. The check on those is the approval of the `do` call.
 
 ### Approving do calls
 
@@ -139,6 +139,7 @@ What an agent reads takes space in its context, so layer8 keeps it small:
 
 - **One copy per node.** Reading a node returns its JSON once, with each artifact listed once. For a task with 54 artifacts this went from 29,897 to 10,543 characters when it was introduced.
 - **Read by name, not by folder.** Every session is told that the artifacts folder is shared by the whole task tree, and to pick the files its step needs by their names. An agent on `pr1-store` opens the plan that covers it, not every plan.
+- **Only the files that concern the task.** The list an agent gets has the artifacts written for its task and the tasks above it, and those with no recorded author. Files written only for other tasks of the tree are counted, not listed; the agent can still find them in the folder.
 - **A fresh session per workflow step.** Steps hand over through artifacts, so each one starts with an empty conversation.
 
 You can help by keeping artifact names clear: `02-plan-rate-limit.md` says more than `notes.md`.

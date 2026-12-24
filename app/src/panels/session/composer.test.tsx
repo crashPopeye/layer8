@@ -386,6 +386,17 @@ describe("vim mode", () => {
     expect([box.selectionStart, box.selectionEnd]).toEqual([1, 2]);
   });
 
+  it("moves by WORD and deletes a text object", async () => {
+    const { box, type } = await vim();
+    type("a.b/c foo bar");
+    for (const key of ["Escape", "0", "W"]) fireEvent.keyDown(box, { key });
+    expect([box.selectionStart, box.selectionEnd]).toEqual([6, 7]);
+    for (const key of ["d", "a", "w"]) expect(fireEvent.keyDown(box, { key })).toBe(false);
+    await waitFor(() => expect(box.value).toBe("a.b/c bar"));
+    expect([box.selectionStart, box.selectionEnd]).toEqual([6, 7]);
+    expect(screen.getByText("NORMAL")).toBeTruthy();
+  });
+
   it("selects with v and shows the mode", async () => {
     const { box, type } = await vim();
     type("foo bar");
@@ -464,6 +475,25 @@ describe("vim mode", () => {
     fireEvent.keyDown(box, { key: "Enter" });
 
     await waitFor(() => expect(doOps).toHaveBeenCalledWith([{ target: session, action: "say", args: { text: "Use a token bucket" } }]));
+  });
+
+  it("forgets a change that a send ends, and . repeats the one before it", async () => {
+    const { box, type } = await vim();
+    type("a");
+    for (const key of ["Escape", "x", "i"]) fireEvent.keyDown(box, { key });
+    type("Use a token bucket");
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(box.value).toBe(""));
+    for (const key of ["Escape", "."]) fireEvent.keyDown(box, { key });
+    expect(box.value).toBe("");
+
+    fireEvent.keyDown(box, { key: "i" });
+    type("Again");
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(box.value).toBe(""));
+    type("abc");
+    for (const key of ["Escape", "."]) fireEvent.keyDown(box, { key });
+    await waitFor(() => expect(box.value).toBe("ab"));
   });
 
   it("lets ⌘⏎ send now in normal mode", async () => {

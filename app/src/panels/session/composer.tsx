@@ -15,7 +15,8 @@ import { arm, useArmed } from "@/lib/armed";
 import { editable } from "@/lib/editable";
 import type { UiSettings } from "@/lib/keymap";
 import { useClient, useNode } from "@/lib/react";
-import { whenInSight } from "@/lib/sight";
+import { inSight, whenInSight } from "@/lib/sight";
+import { readDropped } from "@/lib/tauri";
 import type { Addr, Client, Result, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { initial, isEsc, normalCaret, press, refocus, selection, type Buffer, type EditorState, type Mode } from "@/lib/vim-edit";
@@ -110,6 +111,10 @@ export function Composer({
   const [caret, setCaret] = useState(0);
   const [images, setImages] = useState<(Image & { name: string })[]>([]);
   const [files, setFiles] = useState<string[]>([]);
+  /** How many attachments are still being read. */
+  const [reading, setReading] = useState(0);
+  /** A send that waits for them, with its `now`. */
+  const queued = useRef<{ now: boolean } | null>(null);
   const [held, setHeld] = useState<Held[]>([]);
   const pasteNo = useRef(0);
   const ui = useNode("ui:settings", 0).node?.fields as UiSettings | undefined;
@@ -198,7 +203,7 @@ export function Composer({
       getCurrentWebview()
         .onDragDropEvent((e) => {
           const p = e.payload;
-          if (p.type === "drop") setFiles((old) => [...new Set([...old, ...p.paths])]);
+          if (p.type === "drop" && inSight(box.current)) addDropped(p.paths);
         })
         .then((u) => (alive ? (off = u) : u())),
     );
@@ -234,6 +239,10 @@ export function Composer({
   }
 
   async function send(now = false) {
+    if (reading) {
+      queued.current = { now };
+      return;
+    }
     const { text: body, pastes } = expand(text.trim(), held);
     if (busy || (!body && !images.length && !files.length)) return;
     setBusy(true);
@@ -263,13 +272,20 @@ export function Composer({
     if (!ok) return;
     edit("", 0);
     const v = vim.current;
-    vim.current = { ...v, undo: [], redo: [], insertStart: v.mode === "insert" ? { text: "", caret: 0 } : undefined };
+    vim.current = { ...v, undo: [], redo: [], insertStart: v.mode === "insert" ? { text: "", caret: 0 } : undefined, recording: undefined };
     shown.current = null;
-    setImages([]);
-    setFiles([]);
+    // What was attached while the message was on its way stays for the next one.
+    setImages((old) => old.filter((x) => !images.includes(x)));
+    setFiles((old) => old.filter((x) => !files.includes(x)));
     setHeld([]);
     pasteNo.current = 0;
   }
+  useEffect(() => {
+    const q = queued.current;
+    if (reading || !q) return;
+    queued.current = null;
+    send(q.now);
+  }, [reading]);
 
   async function createOnce(body: string) {
     if (created.current) return created.current;
@@ -385,10 +401,35 @@ export function Composer({
     }
   }
 
-  async function addImages(list: FileList | File[]) {
+  function addImages(list: FileList | File[]) {
     const imgs = [...list].filter((x) => x.type.startsWith("image/"));
-    if (imgs.length) setImages([...images, ...(await Promise.all(imgs.map(readImage)))]);
-    return imgs.length;
+    return attach(imgs.map((f) => ({ name: f.name, read: readImage(f) })));
+  }
+
+  /** Attaches files dropped on the window: as images when only the app may read them, otherwise by their path. */
+  function addDropped(paths: string[]) {
+    return attach(paths.map((path) => ({ name: path.split("/").pop()!, path, read: readDropped(path) })));
+  }
+
+  /** Attaches each item as the image it reads, or by its path when it reads null. The drop listener keeps the first render's copy of this, so it must not read state. */
+  async function attach(items: { name: string; path?: string; read: Promise<(Image & { name: string }) | null> }[]) {
+    if (!items.length) return;
+    setReading((n) => n + 1);
+    const imgs: (Image & { name: string })[] = [];
+    const paths: string[] = [];
+    const failed: string[] = [];
+    (await Promise.allSettled(items.map((x) => x.read))).forEach((r, i) => {
+      const { name, path } = items[i];
+      if (r.status === "rejected") failed.push(`Could not attach ${name}: ${r.reason}.${path ? " Paste the image instead." : ""}`);
+      else if (r.value) imgs.push(r.value);
+      else if (path) paths.push(path);
+    });
+    setImages((old) => [...old, ...imgs]);
+    setFiles((old) => [...new Set([...old, ...paths])]);
+    setError(failed.length ? failed.join(" ") : null);
+    // The user decides whether to send without the file.
+    if (failed.length) queued.current = null;
+    setReading((n) => n - 1);
   }
 
   function onPaste(e: ClipboardEvent<HTMLTextAreaElement>) {

@@ -130,8 +130,18 @@ func AddWorktree(ctx context.Context, repo, path, branch, start string) error {
 }
 
 // RemoveWorktree deletes the worktree at path, discarding its changes; the branch stays.
+// It also deletes a leftover of an attempt that failed halfway, known by its missing .git file.
 func RemoveWorktree(ctx context.Context, repo, path string) error {
-	_, err := Run(ctx, repo, "worktree", "remove", "--force", path)
+	_, err := RunEnv(ctx, repo, []string{"LC_ALL=C"}, "worktree", "remove", "--force", path)
+	if err != nil {
+		gitFile := filepath.Join(path, ".git")
+		if strings.Contains(err.Error(), "failed to delete") {
+			os.Remove(gitFile)
+		}
+		if _, statErr := os.Lstat(gitFile); errors.Is(statErr, os.ErrNotExist) {
+			err = os.RemoveAll(path)
+		}
+	}
 	if _, statErr := os.Stat(path); errors.Is(statErr, os.ErrNotExist) {
 		_, err = Run(ctx, repo, "worktree", "prune")
 	}

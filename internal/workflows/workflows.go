@@ -86,6 +86,8 @@ func (w Workflow) validate() error {
 			errs = append(errs, fmt.Errorf("step %s: harness, model and effort apply to skill steps only", s.Name))
 		case slices.Contains(runActions, s.Action):
 			errs = append(errs, fmt.Errorf("step %s: action %q drives workflows and cannot be a step", s.Name, s.Action))
+		case s.Action == "remove":
+			errs = append(errs, fmt.Errorf("step %s: action %q deletes the task it runs on and cannot be a step", s.Name, s.Action))
 		}
 		if !slices.Contains([]string{"", "claude", "codex"}, s.Harness) {
 			errs = append(errs, fmt.Errorf("step %s: harness %q is not claude or codex", s.Name, s.Harness))

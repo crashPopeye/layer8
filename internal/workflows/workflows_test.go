@@ -32,6 +32,7 @@ func TestParse(t *testing.T) {
 		"steps:\n  - name: a\n    skill: x\n    action: done\n":                      "exactly one of skill and action",
 		"steps:\n  - name: a\n    action: done\n    harness: claude\n":               "skill steps only",
 		"steps:\n  - name: a\n    action: advance\n":                                 "drives workflows",
+		"steps:\n  - name: a\n    action: remove\n":                                  "deletes the task",
 		"steps:\n  - name: a\n    action: set-link\n    args: {url: x}\n":            "",
 		"steps:\n  - name: a\n    skill: x\n    harness: gpt\n":                      `harness "gpt"`,
 		"steps:\n  - name: a\n    skill: x\n    fanout: all\n":                       `fanout "all"`,
@@ -303,6 +304,39 @@ func TestFanoutFollowsTheStack(t *testing.T) {
 	w, _ := e.workflow("task:feat")
 	if w["status"] != "waiting" || w["next"] != "describe-pr" {
 		t.Fatalf("after the last sub-task: %v", w)
+	}
+}
+
+func TestRemovedSubtaskLeavesTheRunningStep(t *testing.T) {
+	e := newEnv(t)
+	e.ok("user", "task:feat", "create-subtask", `{"name":"pr1"}`)
+	e.ok("user", "task:feat", "create-subtask", `{"name":"pr2","base":"pr1"}`)
+	e.write("ship.yaml", "steps:\n  - name: implement\n    skill: layer8:implement\n    fanout: subtasks\n  - name: describe-pr\n    skill: layer8:describe-pr\n")
+	e.ok("user", "task:feat", "run-workflow", `{"workflow":"ship"}`)
+
+	e.ok("user", "task:feat/pr1", "remove", `{}`)
+	if want := []tree.Addr{"task:feat/pr1", "task:feat/pr2"}; !slices.Equal(e.started, want) {
+		t.Fatalf("started %v, want %v", e.started, want)
+	}
+	e.ok("user", "task:feat/pr2", "advance", `{}`)
+	if w, _ := e.workflow("task:feat"); w["status"] != "waiting" || w["next"] != "describe-pr" {
+		t.Fatalf("after the last sub-task: %v", w)
+	}
+}
+
+func TestRemovingTheOnlySubtaskDoesNotFinishTheStep(t *testing.T) {
+	e := newEnv(t)
+	e.ok("user", "task:feat", "create-subtask", `{"name":"pr1"}`)
+	e.write("ship.yaml", "steps:\n  - name: implement\n    skill: layer8:implement\n    fanout: subtasks\n  - name: describe-pr\n    skill: layer8:describe-pr\n")
+	e.ok("user", "task:feat", "run-workflow", `{"workflow":"ship","autopilot":true}`)
+
+	e.ok("user", "task:feat/pr1", "remove", `{}`)
+	if w, _ := e.workflow("task:feat"); w["status"] != "running" || w["step"] != "implement" || len(e.started) != 1 {
+		t.Fatalf("workflow moved on: %v, started %v", w, e.started)
+	}
+	e.ok("user", "task:feat", "advance", `{}`)
+	if want := []tree.Addr{"task:feat/pr1", "task:feat"}; !slices.Equal(e.started, want) {
+		t.Fatalf("after advance: started %v, want %v", e.started, want)
 	}
 }
 

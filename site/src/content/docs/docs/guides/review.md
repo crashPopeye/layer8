@@ -93,9 +93,20 @@ Both push the branch first. If a pull request is already open for the branch, la
 | top | number, base branch, state, review decision, conflicts |
 | **Checks** | failures first, with the end of the log of failed GitHub Actions jobs |
 | **Unresolved threads** | each open review comment; click one to open it on GitHub |
-| **Sub-task PRs** | the state of each pull request in the stack |
+| **Pull requests** | the list, when there are several: state, checks and unresolved threads of each |
 
-It refreshes every 90 seconds, or when you click **Refresh**. Two buttons start a new session on the task:
+When a task has several pull requests, click one in the list to see its details below; its number opens it on GitHub. The list holds:
+
+| Pull request | Found by |
+|---|---|
+| the task's own | its branch |
+| others opened by the task's sessions | the output of `gh pr create` in the session |
+| an earlier one from the same branch | it stays listed when a new one replaces it |
+| the sub-tasks' | the same rules, in each sub-task |
+
+One opened on the GitHub site from another branch is not found. For a sub-task's pull request, **Open sub-task** goes to the sub-task.
+
+It refreshes every 90 seconds, or when you click **Refresh**. Two buttons start a new session for the pull request shown, on the task it belongs to:
 
 - **Fix CI**, when checks fail: reads the log, reproduces the failure, fixes it and pushes, until the checks pass or it is stuck.
 - **Address comments**, when there are unresolved threads or requested changes: changes the code or answers, pushes, and replies on GitHub as you.

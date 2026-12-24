@@ -91,19 +91,21 @@ Address: `task:<slug>`, and `task:<slug>/<child>` for a sub-task, at any depth. 
 | `branch`, `base` | its branch, and the branch it is compared with and opens its pull request against |
 | `worktree` | the folder agents work in |
 | `artifacts` | the folder shared by the whole task tree |
-| `artifactFiles` | the artifacts in it, `[{addr, kind, title}]` |
+| `artifactFiles` | the artifacts in it, `[{addr, kind, title, sessions, elsewhere}]`. `sessions` are the sessions known to have written the file, absent when none is recorded. `elsewhere` is true when the file was written only for other tasks of the tree |
+| `otherArtifacts` | sent to agents only: how many `elsewhere` files were left out of their `artifactFiles`. Absent when none |
 | `git` | `{branch, head, ahead, behind, changed}`; `changed` counts uncommitted paths. Absent when archived |
 | `changes` | `{files, added, deleted}` against the base. Absent when archived |
 | `ahead`, `behind` | commits ahead of and behind the base. Absent when archived |
 | `link` | `{url, label}` or null |
 | `pr` | the pull request, or null (see below) |
 | `prs` | the sub-tasks' pull requests, `[{addr, title, pr}]` |
+| `linkedPrs` | other pull requests opened by sessions of the task or its sub-tasks, or replaced by a newer one on the branch, in the same shape; none that is in `pr` or `prs` |
 | `comments` | comments on this task's diff and on the tree's artifacts, in the [comment](#comment) shape |
 | `shortcuts` | pinned shortcuts, `[{label, url?, panel?}]` |
 | `workflow` | the run in progress or the last one (see below). A sub-task shows its parent's run. Absent when there is none |
 | `createdBy` | who created it |
 
-`pr` holds `number`, `url`, `state`, `draft`, `base`, `mergeable`, `reviewDecision`, `checksState`, `checks` (`[{name, state, url, job?, logTail?}]`), `unresolvedThreads` and `threads` (`[{path, line, author, body, url, outdated, replies}]`). `logTail` is the end of a failed job's log.
+`pr` holds `number`, `title`, `head` (its branch), `url`, `state`, `draft`, `base`, `mergeable`, `reviewDecision`, `checksState`, `checks` (`[{name, state, url, job?, logTail?}]`), `unresolvedThreads` and `threads` (`[{path, line, author, body, url, outdated, replies}]`). `logTail` is the end of a failed job's log.
 
 `workflow` holds `name`, `task` (the task it runs on), `status` (`running`, `waiting`, `done` or `stopped`), `step`, `next`, `autopilot`, `steps` and `progress`. `progress` maps a task address to `{state, session, error}`.
 
@@ -117,6 +119,7 @@ Address: `task:<slug>`, and `task:<slug>/<child>` for a sub-task, at any depth. 
 | `done` | none | active | marks it done; the worktree stays |
 | `reopen` | none | done or archived, when its project still exists | makes it active again and restores its worktree |
 | `archive` | none | active, done | archives it and its sub-tasks and removes their worktrees. Branches and artifacts stay |
+| `remove` | none | always | stops the sessions and closes the terminals of the task and its sub-tasks, then deletes them all from layer8 with their comments and worktrees. Can't be undone, and only the window asks first. Branches and artifacts stay |
 
 ### Links and opening
 
@@ -146,7 +149,7 @@ Address: `task:<slug>`, and `task:<slug>/<child>` for a sub-task, at any depth. 
 | `commit` | **`message`**; `paths` array, default all changes | active, with uncommitted changes | commits in the worktree |
 | `push` | none | active, ahead of its base, not a quick task | pushes the branch to `origin`. It replaces the remote branch only if it has not moved since the last fetch |
 | `open-pr` | `title` default the task's; `body` default the `pr-description.md` artifact, or `pr-description-<sub-task name>.md` on a sub-task, empty when that file is missing; `draft` boolean | active, ahead of its base, no open pull request, not a quick task | pushes, then opens the pull request against `base`, or links the one already open |
-| `refresh-pr` | none | not archived, not a quick task | finds the branch's pull request and reads its state, checks and threads now. layer8 also does this every 90 seconds |
+| `refresh-pr` | none | not archived, not a quick task | finds the branch's pull request and those the task's sessions opened with `gh pr create`, and reads their state, checks and threads now. layer8 also does this every 90 seconds |
 | `add-comment` | **`path`** relative to the worktree; **`body`**; `line`; `lineEnd`; `col` and `colEnd`, the first and last characters, from 1; `side` `new` (default) or `old`; `sideEnd` the side of `lineEnd`, for a range over deleted and added lines; `quote` | always | comments on lines of the diff, or on exact columns of them |
 | `send-comments` | `session` address or id, default the most recent session that is not done or failed | there are open comments | sends the open comments to a session in one message and marks them `sent` |
 
@@ -362,6 +365,7 @@ Panel ids are listed in [The window](../guides/panels.md#built-in-panels). Two m
 | `sound` | `{on, name}` |
 | `vimKeys` | whether the vim-style keys work outside text fields |
 | `vimEditor` | whether the message box has vim mode |
+| `pinnedPanels` | ids of the panels pinned to the sidebar menu, in order, null when there are none |
 
 | Action | Arguments | Does |
 |---|---|---|
@@ -373,6 +377,7 @@ Panel ids are listed in [The window](../guides/panels.md#built-in-panels). Two m
 | `set-sound` | `on` boolean; `name` `chime`, `ding`, `pop` or `bell` | changes the end-of-turn sound |
 | `set-vim-keys` | **`on`** boolean | turns the vim-style keys outside text fields on or off |
 | `set-vim-editor` | **`on`** boolean | turns vim mode in the message box on or off |
+| `pin-panel` | **`panel`** id; **`on`** boolean | pins a panel to the sidebar menu, or unpins it |
 
 ### ui:marketplace
 

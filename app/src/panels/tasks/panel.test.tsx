@@ -1,6 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Puzzle } from "lucide-react";
 import { afterEach, expect, it, vi } from "vitest";
 import { openPanel } from "@/dock/Dock";
+import { registerPanel } from "@/dock/registry";
 import type { Client } from "@/lib/types";
 import { getFocus, setFocus } from "@/lib/focus";
 import { demoSeed, mockClient } from "@/lib/mock";
@@ -145,6 +147,22 @@ it("keeps the menu above the scrolling tree and the focused card below it", asyn
   expect(tree.parentElement!.lastElementChild).toBe(card);
 });
 
+it("lists the pinned panels under the fixed entries, skipping unknown ones, and unpins one by right-click", async () => {
+  const off = registerPanel({ id: "pr", title: "PR", icon: Puzzle, component: () => null, defaultPosition: "right" });
+  await renderPanel(mockClient(demoSeed, { pinnedPanels: ["gone", "workflows", "pr"] }));
+  const menu = screen.getByRole("navigation", { name: "Menu" });
+  const labels = () => [...menu.querySelectorAll("button > span")].map((b) => b.textContent);
+  const entry = await within(menu).findByRole("button", { name: "PR" });
+  expect(labels()).toEqual(["Projects", "Search", "Workflows", "New task", "PR"]);
+  fireEvent.click(entry);
+  expect(openPanel).toHaveBeenCalledWith("pr");
+
+  fireEvent.contextMenu(entry);
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Unpin from sidebar" }));
+  await waitFor(() => expect(labels()).toEqual(["Projects", "Search", "Workflows", "New task"]));
+  off();
+});
+
 it("shows a spinner in place of a row's dot while an action runs on it", async () => {
   const client = mockClient(demoSeed);
   const real = client.doOps;
@@ -181,7 +199,7 @@ it("shows a task's whole menu at once, even while the daemon does not answer", a
     </ClientProvider>,
   );
   fireEvent.contextMenu(await screen.findByText("pr2-middleware"));
-  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Open", "done", "archive", "rename", "Status"]);
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Open", "done", "archive", "rename", "Status", "remove"]);
 });
 
 const dragRow = (from: string, to: string, clientY: number) => {

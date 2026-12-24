@@ -27,14 +27,20 @@ function remove(addr: Addr, action: string) {
   notify();
 }
 
+/** Reports whether an action takes a task and its sub-tasks out of the tree. */
+export const takesAway = (action: string | null) => action === "archive" || action === "remove";
+
 function pendingOn(addr: Addr): string | null {
   const own = running.get(addr);
   if (own) return own[own.length - 1];
-  for (const [a, actions] of running) if (addr.startsWith(`${a}/`) && actions.includes("archive")) return "archive";
+  for (const [a, actions] of running) {
+    const action = addr.startsWith(`${a}/`) && actions.find(takesAway);
+    if (action) return action;
+  }
   return null;
 }
 
-/** The action running on addr, or "archive" when a task above it is being archived; re-renders when that changes. */
+/** The action running on addr, or "archive" or "remove" when that runs on a task above it; re-renders when that changes. */
 export function usePending(addr: Addr): string | null {
   return useSyncExternalStore(subscribe, () => pendingOn(addr));
 }

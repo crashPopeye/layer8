@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
+use std::path::{Component, Path};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tauri::webview::NewWindowResponse;
@@ -38,6 +40,49 @@ async fn pick_folder(app: tauri::AppHandle) -> Option<String> {
         .file()
         .blocking_pick_folder()
         .map(|p| p.to_string())
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DroppedImage {
+    name: String,
+    media_type: String,
+    /// The bytes in base64.
+    data: String,
+}
+
+/// Reads a dropped image that macOS lets only this process read, such as a screenshot's floating thumbnail.
+/// Returns None for any other file, which the agent reads by its path.
+#[tauri::command]
+async fn read_dropped(path: String) -> Result<Option<DroppedImage>, String> {
+    dropped_image(Path::new(&path), &std::env::temp_dir().join("TemporaryItems"))
+}
+
+/// Reads an image below the protected folder, and returns None for any other file.
+fn dropped_image(path: &Path, protected: &Path) -> Result<Option<DroppedImage>, String> {
+    let ext = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+    let media_type = match ext.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        _ => return Ok(None),
+    };
+    if path.components().any(|c| c == Component::ParentDir) {
+        return Ok(None);
+    }
+    // The temporary folder is behind a link, /var, and a file that is gone has no real path to compare.
+    let real_protected = protected.canonicalize().unwrap_or_else(|_| protected.into());
+    let inside = match path.canonicalize() {
+        Ok(real) => real.starts_with(&real_protected),
+        Err(_) => path.starts_with(protected) || path.starts_with(&real_protected),
+    };
+    if !inside {
+        return Ok(None);
+    }
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let bytes = std::fs::read(path).map_err(|e| format!("read {name}: {e}"))?;
+    Ok(Some(DroppedImage { name, media_type: media_type.into(), data: STANDARD.encode(bytes) }))
 }
 
 /// Opens an https URL in the default browser.
@@ -158,7 +203,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .invoke_handler(tauri::generate_handler![daemon_info, pick_folder, open_url])
+        .invoke_handler(tauri::generate_handler![daemon_info, pick_folder, open_url, read_dropped])
         .setup(|app| {
             let handle = app.handle().clone();
             let config = app.config().app.windows[0].clone();
@@ -208,5 +253,69 @@ mod tests {
         assert!(!ext("tauri://localhost/popout.html", None));
         assert!(!ext("about:blank", None));
         assert!(ext("http://localhost:5173/", None));
+    }
+
+    /// A new folder holding `TemporaryItems`, the protected one, removed on drop.
+    struct Temp(std::path::PathBuf);
+
+    impl Temp {
+        fn new() -> Self {
+            static COUNT: AtomicUsize = AtomicUsize::new(0);
+            let n = COUNT.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!("layer8-test-{}-{n}", std::process::id()));
+            std::fs::create_dir_all(dir.join("TemporaryItems")).unwrap();
+            Temp(dir)
+        }
+
+        fn file(&self, path: &str) -> std::path::PathBuf {
+            let path = self.0.join(path);
+            std::fs::write(&path, "hello").unwrap();
+            path
+        }
+
+        fn read(&self, path: &Path) -> Result<Option<DroppedImage>, String> {
+            dropped_image(path, &self.0.join("TemporaryItems"))
+        }
+    }
+
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn reads_a_dropped_image_in_the_protected_folder() {
+        let temp = Temp::new();
+        for (name, media_type) in [("a.png", "image/png"), ("b.PNG", "image/png"), ("c.jpeg", "image/jpeg")] {
+            let path = temp.file(&format!("TemporaryItems/{name}"));
+            let want = DroppedImage { name: name.into(), media_type: media_type.into(), data: "aGVsbG8=".into() };
+            assert_eq!(temp.read(&path), Ok(Some(want)));
+        }
+    }
+
+    #[test]
+    fn leaves_a_dropped_file_outside_the_protected_folder_to_its_path() {
+        let temp = Temp::new();
+        let outside = temp.file("a.png");
+        assert_eq!(temp.read(&outside), Ok(None));
+        assert_eq!(temp.read(&temp.0.join("TemporaryItems/../a.png")), Ok(None));
+        assert_eq!(temp.read(&temp.0.join("TemporaryItems/../missing.png")), Ok(None));
+        let link = temp.0.join("TemporaryItems/link.png");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        assert_eq!(temp.read(&link), Ok(None));
+    }
+
+    #[test]
+    fn leaves_a_dropped_file_that_is_no_image_to_its_path() {
+        let temp = Temp::new();
+        assert_eq!(temp.read(&temp.file("TemporaryItems/a.txt")), Ok(None));
+    }
+
+    #[test]
+    fn names_a_dropped_image_it_cannot_read() {
+        let temp = Temp::new();
+        let err = temp.read(&temp.0.join("TemporaryItems/gone.png")).unwrap_err();
+        assert!(err.starts_with("read gone.png: "), "{err}");
     }
 }

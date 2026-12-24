@@ -20,19 +20,20 @@ type StatusBar struct {
 // Settings are the user's preferences: Defaults for new sessions (harness, model, effort, permissionMode),
 // Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
 // the task Shortcuts rules, the ordered task Stages, the turn Sound, whether the VimKeys (j, k, h, l, gg, G, ⌃d,
-// ⌃u, ⏎ outside text fields) are on, whether the VimEditor (vim mode in the message box) is on, the marketplace
-// Sources, and the plugins Installed from them by id.
+// ⌃u, ⏎ outside text fields) are on, whether the VimEditor (vim mode in the message box) is on, the ids of the PinnedPanels
+// in the sidebar menu, in order, the marketplace Sources, and the plugins Installed from them by id.
 type Settings struct {
-	Defaults  map[string]string    `json:"defaults,omitempty"`
-	Keys      map[string]string    `json:"keys,omitempty"`
-	StatusBar *StatusBar           `json:"statusBar,omitempty"`
-	Shortcuts *[]Shortcut          `json:"shortcuts,omitempty"`
-	Stages    *[]string            `json:"stages,omitempty"`
-	Sound     *Sound               `json:"sound,omitempty"`
-	VimKeys   *bool                `json:"vimKeys,omitempty"`
-	VimEditor bool                 `json:"vimEditor,omitempty"`
-	Sources   []string             `json:"sources,omitempty"`
-	Installed map[string]Installed `json:"installed,omitempty"`
+	Defaults     map[string]string    `json:"defaults,omitempty"`
+	Keys         map[string]string    `json:"keys,omitempty"`
+	StatusBar    *StatusBar           `json:"statusBar,omitempty"`
+	Shortcuts    *[]Shortcut          `json:"shortcuts,omitempty"`
+	Stages       *[]string            `json:"stages,omitempty"`
+	Sound        *Sound               `json:"sound,omitempty"`
+	VimKeys      *bool                `json:"vimKeys,omitempty"`
+	VimEditor    bool                 `json:"vimEditor,omitempty"`
+	PinnedPanels []string             `json:"pinnedPanels,omitempty"`
+	Sources      []string             `json:"sources,omitempty"`
+	Installed    map[string]Installed `json:"installed,omitempty"`
 }
 
 // vimKeys says whether the vim-style keys are on; they are until the user turns them off.
@@ -114,6 +115,9 @@ func (s *Service) settingsActions() []tree.Action {
 			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},
 		{Name: "set-vim-editor", Help: "Turn vim mode in the message box on or off", When: when, Run: s.setVimEditor,
 			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},
+		{Name: "pin-panel", Help: "Pin a panel to the menu at the top of the sidebar, or unpin it", When: when, Run: s.pinPanel,
+			Args: json.RawMessage(`{"type":"object","required":["panel","on"],"properties":{
+				"panel":{"type":"string","minLength":1,"description":"Panel id, such as pr"},"on":{"type":"boolean"}}}`)},
 	}
 }
 
@@ -281,6 +285,34 @@ func (s *Service) setVimEditor(_ context.Context, _ tree.Node, args json.RawMess
 		return tree.Result{Message: "vim mode in the message box turned on"}, err
 	}
 	return tree.Result{Message: "vim mode in the message box turned off"}, err
+}
+
+func (s *Service) pinPanel(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	a, err := decode[struct {
+		Panel string
+		On    bool
+	}](args)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	if a.Panel == "" {
+		return tree.Result{}, errors.New("panel is required")
+	}
+	err = s.update(func(st *state) error {
+		pins := st.Settings.PinnedPanels
+		switch {
+		case !a.On:
+			pins = slices.DeleteFunc(pins, func(id string) bool { return id == a.Panel })
+		case !slices.Contains(pins, a.Panel):
+			pins = append(pins, a.Panel)
+		}
+		st.Settings.PinnedPanels = pins
+		return nil
+	})
+	if a.On {
+		return tree.Result{Message: "pinned " + a.Panel}, err
+	}
+	return tree.Result{Message: "unpinned " + a.Panel}, err
 }
 
 func orEmpty(ids *[]string) []string {

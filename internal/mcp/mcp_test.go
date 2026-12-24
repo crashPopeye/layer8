@@ -210,3 +210,56 @@ func TestReadListsArtifactsOnce(t *testing.T) {
 		t.Fatalf("children = %+v", node.Children)
 	}
 }
+
+func TestReadLeavesOutArtifactsOfOtherTasks(t *testing.T) {
+	c, db, repo := setup(t)
+	if out, err := exec.Command("git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "init").CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v %s", err, out)
+	}
+	do := func(session, target, action string, args map[string]any) {
+		t.Helper()
+		c.header = map[string]string{"X-Layer8-Session": session}
+		res, _, _ := c.call("tools/call", map[string]any{"name": "do", "arguments": map[string]any{"ops": []any{
+			map[string]any{"target": target, "action": action, "args": args},
+		}}})
+		if res["isError"] != false {
+			t.Fatalf("%s %s = %v", target, action, res)
+		}
+	}
+	do("", "app", "add-project", map[string]any{"path": repo})
+	do("", "project:api-gateway", "create-task", map[string]any{"title": "Auth", "slug": "eng-1"})
+	do("", "task:eng-1", "create-subtask", map[string]any{"name": "pr1"})
+	do("", "task:eng-1", "create-subtask", map[string]any{"name": "pr2"})
+	if _, err := db.Exec(`INSERT INTO sessions (id, id8, task_id, harness, title, created_by)
+		SELECT slug, replace(slug, 'eng-1', 's'), id, 'claude', 'S', 'user' FROM tasks`); err != nil {
+		t.Fatal(err)
+	}
+	do("s", "artifact:eng-1/01-plan.md", "write", map[string]any{"content": "x"})
+	do("s--pr1", "artifact:eng-1/02-review.md", "write", map[string]any{"content": "x"})
+
+	read := func(session string) (titles []string, others int) {
+		t.Helper()
+		c.header = map[string]string{"X-Layer8-Session": session}
+		res, e, _ := c.call("resources/read", map[string]any{"uri": "layer8://here"})
+		if e != nil {
+			t.Fatal(e)
+		}
+		var node struct {
+			Fields struct {
+				ArtifactFiles  []struct{ Title string }
+				OtherArtifacts int
+			}
+		}
+		json.Unmarshal([]byte(res["contents"].([]any)[0].(map[string]any)["text"].(string)), &node)
+		for _, f := range node.Fields.ArtifactFiles {
+			titles = append(titles, f.Title)
+		}
+		return titles, node.Fields.OtherArtifacts
+	}
+	if titles, others := read("s--pr2"); !slices.Equal(titles, []string{"01-plan.md"}) || others != 1 {
+		t.Errorf("pr2 reads %v and %d others", titles, others)
+	}
+	if titles, others := read("s--pr1"); !slices.Equal(titles, []string{"01-plan.md", "02-review.md"}) || others != 0 {
+		t.Errorf("pr1 reads %v and %d others", titles, others)
+	}
+}

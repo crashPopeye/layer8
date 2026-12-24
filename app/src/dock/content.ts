@@ -1,6 +1,7 @@
 import type { SerializedDockview } from "dockview-react";
 import type { Chrome } from "@/shell/chrome";
-import type { Addr } from "@/lib/types";
+import type { Addr, Summary } from "@/lib/types";
+import { latest, type TreeItem } from "@/panels/tasks/tree";
 
 /** The tool panels of the right column in the Default layout. */
 export const inspectorTools = ["artifacts", "changes", "pr", "files"];
@@ -33,10 +34,26 @@ export function keptViews(kept: View[], view: View): View[] {
   return next.some((v) => v === view) ? next : [...next, view];
 }
 
-/** What a content tab carries: the node it belongs to (a task, or the project of a draft) and, for a task's tab, what it shows. */
+/** A session and the task whose tab shows it. */
+export interface Origin {
+  task: Addr;
+  session: Addr;
+}
+
+/** What a content tab carries: the node it belongs to (a task, or the project of a draft), for a task's tab what it shows, and the session it was opened from. */
 export interface Params {
   task: Addr;
   view?: View;
+  from?: Origin;
+}
+
+/** The session a view goes back to: the one it was opened from while it exists, else its task's most recent one, or null without any. */
+export function returnTo(items: TreeItem[], task: Addr | null, from?: Origin): { task: Addr; session: Summary } | null {
+  const sessionsOf = (addr: Addr) => items.find((i) => i.addr === addr)?.sessions ?? [];
+  const origin = from && sessionsOf(from.task).find((s) => s.addr === from.session);
+  if (origin) return { task: from.task, session: origin };
+  const recent = task && latest(sessionsOf(task));
+  return recent ? { task, session: recent } : null;
 }
 
 /** A content tab: its dockview id, component and params. */

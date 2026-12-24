@@ -21,7 +21,7 @@ it("reports the running action on its target until it settles", async () => {
   expect(result.current).toBeNull();
 });
 
-it("shows an archive, but no other action, on the sub-tasks below it", async () => {
+it("shows an archive or a removal, but no other action, on the sub-tasks below it", async () => {
   const { client, open } = gated();
   const { result } = renderHook(() => usePending("task:a/b"));
   let done!: Promise<Result[]>;
@@ -29,11 +29,13 @@ it("shows an archive, but no other action, on the sub-tasks below it", async () 
   expect(result.current).toBeNull();
   await act(async () => (open(), await done));
 
-  const second = gated();
-  act(() => void (done = second.client.doOps([{ target: "task:a", action: "archive" }])));
-  expect(result.current).toBe("archive");
-  await act(async () => (second.open(), await done));
-  expect(result.current).toBeNull();
+  for (const action of ["archive", "remove"]) {
+    const next = gated();
+    act(() => void (done = next.client.doOps([{ target: "task:a", action }])));
+    expect(result.current).toBe(action);
+    await act(async () => (next.open(), await done));
+    expect(result.current).toBeNull();
+  }
 });
 
 it("keeps a second action on the same target pending when the first finishes", async () => {

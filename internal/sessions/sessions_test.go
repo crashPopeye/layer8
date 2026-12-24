@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,12 +43,13 @@ func (h *fakeHarness) Probe(context.Context, string) (harness.Capabilities, erro
 }
 
 type fakeProc struct {
-	opts harness.StartOptions
-	sink harness.Sink
-	sent chan harness.UserMessage
-	now  chan string
-	once sync.Once
-	done chan struct{}
+	opts       harness.StartOptions
+	sink       harness.Sink
+	sent       chan harness.UserMessage
+	now        chan string
+	once       sync.Once
+	done       chan struct{}
+	beforeExit func()
 }
 
 func (p *fakeProc) Send(msg harness.UserMessage) error { p.sent <- msg; return nil }
@@ -65,6 +67,9 @@ func (p *fakeProc) Done() <-chan struct{} { return p.done }
 
 func (p *fakeProc) exit(err error) {
 	p.once.Do(func() {
+		if p.beforeExit != nil {
+			p.beforeExit()
+		}
 		close(p.done)
 		p.sink.OnExit(err)
 	})
@@ -754,6 +759,54 @@ func TestArchivedTaskSessionsAreReadOnly(t *testing.T) {
 	}
 	if got := e.eventTypes(s); !slices.Contains(got, "user") || !slices.Contains(got, "result") {
 		t.Fatalf("events = %v", got)
+	}
+}
+
+func TestRemoveTaskStopsItsSessionsFirst(t *testing.T) {
+	e := newEnv(t, sessions.Options{Max: 2})
+	sub := e.ok(e.task, "create-subtask", `{"name":"pr1"}`).Addr
+	worktree := e.get(e.task).Fields["worktree"].(string)
+	s, p := e.start(`{"prompt":"hi"}`)
+	p.take(t)
+	running := e.ok(sub, "start-session", `{"prompt":"hi"}`).Addr
+	subProc := recv(t, e.h.starts)
+	queued := e.ok(sub, "start-session", `{"prompt":"hi"}`).Addr
+	e.waitStatus(queued, "queued")
+
+	stopped := false
+	var late, said tree.Result
+	var messages int
+	ctx, cancel := context.WithCancel(t.Context())
+	p.beforeExit = func() {
+		_, err := os.Stat(worktree)
+		stopped = err == nil
+		late = e.as(tree.Actor{Kind: "user"}, sub, "start-session", `{"prompt":"late"}`)
+		said = e.as(tree.Actor{Kind: "user"}, s, "say", `{"text":"late"}`)
+		messages = len(e.userEvents(s))
+		cancel()
+	}
+	own := tree.Actor{Kind: "session", ID: s.Path()}
+	if r := e.tree.Do(ctx, own, []tree.Op{{Target: e.task, Action: "remove"}})[0]; !r.OK {
+		t.Fatalf("a session removing its own task: %s", r.Message)
+	}
+	if late.OK || said.OK {
+		t.Fatalf("work started while the task was being removed: %+v, %+v", late, said)
+	}
+	if messages != 1 {
+		t.Fatalf("the transcript has %d user messages, want only the first", messages)
+	}
+
+	recv(t, subProc.done)
+	if !stopped {
+		t.Fatal("the worktree was gone before its session stopped")
+	}
+	for _, a := range []tree.Addr{e.task, sub, s, running, queued} {
+		if _, err := e.tree.Get(t.Context(), tree.Actor{Kind: "user"}, a, 0); !errors.Is(err, tree.ErrNotFound) {
+			t.Fatalf("get %s err = %v, want not found", a, err)
+		}
+	}
+	if e.m.Busy() {
+		t.Fatal("a removed session is still busy")
 	}
 }
 

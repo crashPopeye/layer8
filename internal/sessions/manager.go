@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -78,9 +79,12 @@ func (m *Manager) say(id8 string, msg harness.UserMessage, pastes []Paste, by tr
 	if len(pastes) > 0 {
 		data["pastes"] = pastes
 	}
-	m.record(id8, harness.EventUser, data)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.beingRemoved(m.taskSlug(id8)) {
+		return "", errBeingRemoved
+	}
+	m.record(id8, harness.EventUser, data)
 	r := m.runs[id8]
 	switch {
 	case r == nil:
@@ -243,8 +247,9 @@ func (m *Manager) spawn(r *run) (harness.Proc, float64, error) {
 		AllowedTools: allowed,
 		AppendSystemPrompt: fmt.Sprintf("You are running inside layer8 as session:%s in %s. The task tree's shared artifacts folder is %s ($LAYER8_ARTIFACTS). "+
 			"Every task in the tree writes there, so do not read it all: pick the files this step needs by name (`NN-<type>-<slug>.md`), and open others only when those refer to them or something is missing. "+
+			"`artifactFiles` on layer8://here lists the files of this task and the tasks above it; list the folder to find the others. "+
 			"Read the layer8://here MCP resource for your task and the actions you can apply with the layer8 do tool.", r.id8, t.Addr(), t.Artifacts),
-	}, &sink{m: m, r: r, harness: s.Harness})
+	}, &sink{m: m, r: r, harness: s.Harness, root: t.Root(), artifacts: t.Artifacts, calls: map[string]call{}})
 	return p, s.CostUSD, err
 }
 
@@ -286,9 +291,13 @@ func (m *Manager) setStatus(id8, status, errMsg string) {
 }
 
 func (m *Manager) changed(id8 string) {
+	m.tree.Changed(addr(id8), tasks.AddrOf(m.taskSlug(id8)))
+}
+
+func (m *Manager) taskSlug(id8 string) string {
 	var slug string
 	m.db.QueryRow(`SELECT t.slug FROM sessions s JOIN tasks t ON t.id = s.task_id WHERE s.id8 = ?`, id8).Scan(&slug)
-	m.tree.Changed(addr(id8), tasks.AddrOf(slug))
+	return slug
 }
 
 // record stores a transcript event and streams it, publishing events in id order.
@@ -382,6 +391,66 @@ func (m *Manager) closeSession(id8 string) {
 	}
 }
 
+var errBeingRemoved = errors.New("the task is being removed")
+
+// refuseNew keeps sessions of the task slug and its sub-tasks from starting until the returned function is called.
+func (m *Manager) refuseNew(slug string) (allow func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.removing = append(m.removing, slug)
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		i := slices.Index(m.removing, slug)
+		m.removing = slices.Delete(m.removing, i, i+1)
+	}
+}
+
+// beingRemoved reports whether the task slug or one above it is being removed; m.mu must be held.
+func (m *Manager) beingRemoved(slug string) bool {
+	return slices.ContainsFunc(m.removing, func(r string) bool { return slug == r || strings.HasPrefix(slug, r+"--") })
+}
+
+const closeTimeout = 30 * time.Second
+
+// closeTree ends every session of the task slug and its sub-tasks, and waits for their processes to exit.
+func (m *Manager) closeTree(ctx context.Context, slug string) error {
+	open, err := m.openSessions(ctx, slug)
+	if err != nil {
+		return err
+	}
+	for _, id8 := range open {
+		m.closeSession(id8)
+	}
+	for deadline := time.Now().Add(closeTimeout); len(open) > 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%d session(s) are still stopping; try again in a moment", len(open))
+		}
+		if open, err = m.openSessions(ctx, slug); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *Manager) openSessions(ctx context.Context, slug string) ([]string, error) {
+	rows, err := m.db.QueryContext(ctx, `SELECT s.id8 FROM sessions s JOIN tasks t ON t.id = s.task_id
+		WHERE (t.slug = ?1 OR t.slug LIKE ?1 || '--%') AND s.status != 'done'`, slug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id8 string
+		if err := rows.Scan(&id8); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id8)
+	}
+	return ids, rows.Err()
+}
+
 // interrupt denies pending approvals and stops the current turn.
 func (m *Manager) interrupt(ctx context.Context, id8 string) error {
 	m.mu.Lock()
@@ -446,11 +515,15 @@ func (m *Manager) restartAfterTurn(id8 string) {
 	}
 }
 
-// sink receives one process's output.
+// sink receives one process's output. root is the task tree whose artifacts folder is at
+// artifacts, and calls holds the running tool calls that may write there, by id.
 type sink struct {
-	m       *Manager
-	r       *run
-	harness string
+	m         *Manager
+	r         *run
+	harness   string
+	root      string
+	artifacts string
+	calls     map[string]call
 }
 
 func (s *sink) OnEvent(e harness.Event) {
@@ -464,8 +537,13 @@ func (s *sink) OnEvent(e harness.Event) {
 		m.stream(id8, Event{Type: e.Type, Partial: true, Data: e.Data})
 		return
 	}
+	if e.Type == harness.EventToolUse {
+		s.began(e)
+	}
 	m.record(id8, e.Type, e.Data)
 	switch {
+	case e.Type == harness.EventToolResult:
+		s.ended(e)
 	case e.Type == harness.EventSystem && e.Data["subtype"] == "init":
 		caps, _ := json.Marshal(map[string]any{"mcpServers": e.Data["mcp_servers"], "skills": e.Data["skills"],
 			"slashCommands": e.Data["slash_commands"], "plugins": e.Data["plugins"]})
