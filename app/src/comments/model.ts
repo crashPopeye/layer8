@@ -9,7 +9,10 @@ export interface Comment {
   path: string;
   line?: number;
   lineEnd?: number;
+  col?: number;
+  colEnd?: number;
   side?: "old" | "new";
+  sideEnd?: "old" | "new";
   quote?: string;
   body: string;
   status: "open" | "sent" | "resolved";
@@ -31,11 +34,6 @@ export function commentsOf(node: Node | null | undefined): Comment[] {
   return (node?.fields?.comments as Comment[] | undefined) ?? [];
 }
 
-/** Whether a comment covers the given line. */
-export function covers(c: Comment, line: number): boolean {
-  return !!c.line && c.line <= line && line <= (c.lineEnd || c.line);
-}
-
 /** The line ranges of the comments still to address. */
 export function marksOf(comments: Comment[]): Lines[] {
   return comments.filter((c) => c.line && c.status !== "resolved").map((c) => ({ line: c.line!, lineEnd: c.lineEnd || c.line! }));
@@ -46,10 +44,16 @@ export function liveSession(children: Summary[]): Summary | undefined {
   return [...children].reverse().find((c) => c.kind === "session" && c.status !== "done" && c.status !== "failed");
 }
 
-/** A short label for where a comment points, such as `L12-14`. */
-export function lineLabel(c: Pick<Comment, "line" | "lineEnd">): string {
+/** A short label for where a comment points, such as `L12-14`, `L42:16-18` or `L41 (base)-L42`. */
+export function lineLabel(c: Pick<Comment, "line" | "lineEnd" | "col" | "colEnd" | "side" | "sideEnd">): string {
   if (!c.line) return "";
-  return c.lineEnd && c.lineEnd > c.line ? `L${c.line}-${c.lineEnd}` : `L${c.line}`;
+  const lineEnd = c.lineEnd || c.line;
+  const start = c.col ? `${c.line}:${c.col}` : `${c.line}`;
+  const end = c.colEnd ? `${lineEnd}:${c.colEnd}` : `${lineEnd}`;
+  const base = (side?: string) => (side === "old" ? " (base)" : "");
+  if (c.sideEnd) return `L${start}${base(c.side)}-L${end}${base(c.sideEnd)}`;
+  if (lineEnd > c.line) return `L${start}-${end}`;
+  return c.colEnd ? `L${start}-${c.colEnd}` : `L${start}`;
 }
 
 const markup = /(?<=^|\n)[ \t]*(?:\d+[.)]|[-+*])[ \t]+(?:\[[ xX]\][ \t]+)?|<[^>\n]*>|\]\([^)\s]*\)|[*_`#>|~[\]\\]/y;

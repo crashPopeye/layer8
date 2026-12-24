@@ -147,7 +147,7 @@ Address: `task:<slug>`, and `task:<slug>/<child>` for a sub-task, at any depth. 
 | `push` | none | active, ahead of its base, not a quick task | pushes the branch to `origin`. It replaces the remote branch only if it has not moved since the last fetch |
 | `open-pr` | `title` default the task's; `body` default the `pr-description.md` artifact, or `pr-description-<sub-task name>.md` on a sub-task, empty when that file is missing; `draft` boolean | active, ahead of its base, no open pull request, not a quick task | pushes, then opens the pull request against `base`, or links the one already open |
 | `refresh-pr` | none | not archived, not a quick task | finds the branch's pull request and reads its state, checks and threads now. layer8 also does this every 90 seconds |
-| `add-comment` | **`path`** relative to the worktree; **`body`**; `line`; `lineEnd`; `side` `new` (default) or `old`; `quote` | always | comments on a line of the diff |
+| `add-comment` | **`path`** relative to the worktree; **`body`**; `line`; `lineEnd`; `col` and `colEnd`, the first and last characters, from 1; `side` `new` (default) or `old`; `sideEnd` the side of `lineEnd`, for a range over deleted and added lines; `quote` | always | comments on lines of the diff, or on exact columns of them |
 | `send-comments` | `session` address or id, default the most recent session that is not done or failed | there are open comments | sends the open comments to a session in one message and marks them `sent` |
 
 ```sh

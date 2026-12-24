@@ -203,6 +203,15 @@
   box-shadow: inset 2px 0 0 var(--primary);
 }
 
+.commented-text {
+  box-shadow: inset 0 -2px var(--primary);
+}
+
+[data-select="left"] [data-col="right"],
+[data-select="right"] [data-col="left"] {
+  user-select: none;
+}
+
 .strip-drop-target {
   background: var(--dv-drag-over-background-color);
   border: var(--dv-drag-over-border);

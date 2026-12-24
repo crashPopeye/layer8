@@ -64,8 +64,8 @@ func Format(list []Comment, artifacts string) string {
 		"{\"ops\":[{\"target\":\"%s\",\"action\":\"resolve\",\"args\":{\"reply\":\"what changed\"}}]}.\n", len(list), noun, list[0].Addr)
 	for i, c := range list {
 		fmt.Fprintf(&b, "\n%d. %s on %s\n", i+1, c.Addr, location(c, artifacts))
-		if q := strings.TrimSpace(c.Quote); q != "" {
-			b.WriteString("   > " + strings.ReplaceAll(q, "\n", "\n   > ") + "\n")
+		if strings.TrimSpace(c.Quote) != "" {
+			b.WriteString("   > " + strings.ReplaceAll(c.Quote, "\n", "\n   > ") + "\n")
 		}
 		b.WriteString("   " + strings.ReplaceAll(c.Body, "\n", "\n   ") + "\n")
 	}
@@ -79,16 +79,28 @@ func location(c Comment, artifacts string) string {
 	}
 	switch {
 	case c.Line == 0:
+	case c.SideEnd != "":
+		where += fmt.Sprintf(" from %s to %s", lineOn(c.Side, c.Line), lineOn(c.SideEnd, c.LineEnd))
 	case c.LineEnd > c.Line:
 		where += fmt.Sprintf(" lines %d-%d", c.Line, c.LineEnd)
 	default:
 		where += fmt.Sprintf(" line %d", c.Line)
 	}
+	if c.Col > 0 {
+		where += fmt.Sprintf(", columns %d-%d", c.Col, c.ColEnd)
+	}
 	switch {
-	case c.Target == "diff" && c.Side == "old":
+	case c.Target == "diff" && c.Side == "old" && c.SideEnd == "":
 		where += " (diff, base version)"
 	case c.Target == "diff":
 		where += " (diff)"
 	}
 	return where
+}
+
+func lineOn(side string, line int) string {
+	if side == "old" {
+		return fmt.Sprintf("base line %d", line)
+	}
+	return fmt.Sprintf("line %d", line)
 }

@@ -338,7 +338,7 @@ Write modifiers in the order ⌘ ⌃ ⌥ ⇧. These keys are fixed:
 | ↵ | moves to the message box of the active task's tab |
 | `h` `j` `k` `l` `gg` `G` ⌃d ⌃u ↵ | outside a text field, move between panes and rows, and scroll: see [Move with the keyboard](#move-with-the-keyboard) |
 | Esc | leaves the message box; twice interrupts the turn |
-| C | comments on the selected text of an artifact |
+| C | comments on the selected text of an artifact, or on the code selected in the diff |
 
 ## Updates
 

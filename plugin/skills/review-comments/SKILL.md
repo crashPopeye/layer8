@@ -17,13 +17,15 @@ Read `layer8://here` (MCP server `layer8`). Its `fields.comments` lists every co
  "line": 12, "lineEnd": 14, "quote": "token bucket per tenant", "body": "Why not a sliding window?",
  "status": "sent", "author": "user"}
 {"addr": "comment:b71e0d44", "target": "diff", "task": "task:eng-482/pr2", "path": "internal/http/ratelimit.go",
- "line": 42, "lineEnd": 42, "side": "new", "body": "Return 429, not 503", "status": "open"}
+ "line": 42, "lineEnd": 42, "col": 16, "colEnd": 18, "side": "new", "quote": "503", "body": "Return 429, not 503", "status": "open"}
 ```
 
 Address the comments whose `status` is `open` or `sent`; `resolved` ones are done. When the user named an artifact, keep to the comments on it.
 
 - `target: artifact`: the file is `path` in the artifacts folder (`fields.artifacts` on `here`). Lines count from 1 in the source file.
 - `target: diff`: the file is `path` in the worktree. `side: new` numbers lines in the current file, `side: old` in the base version (a deleted line).
+- `col` and `colEnd`, when present, narrow it to exact characters: from `col` on `line` to `colEnd` on `lineEnd`, both included and counted from 1 in UTF-16 units. Without them, whole lines are meant.
+- `sideEnd` is present when the range covers both deleted and added lines: `side` numbers `line`, `sideEnd` numbers `lineEnd`. Each line of the `quote` then starts with its diff sign (`+`, `-` or a space), which is not part of the code.
 - `quote` is the selected text; trust it over the line numbers when the file changed since.
 
 Each `addr` is a node too: read `layer8://comment/<id8>` for its current state and the actions it offers. An artifact node also lists its comments as children of kind `comment`.

@@ -1,30 +1,39 @@
 import { ChevronRight, Columns2, GitCompare, MessageSquare, RefreshCw, Rows2 } from "lucide-react";
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Loading, Spinner } from "@/components/ui/spinner";
-import { commentsOf, covers, type Comment } from "@/comments/model";
-import { CommentBox, CommentList, SendComments, useCShortcut } from "@/comments/ui";
+import { commentsOf, type Comment } from "@/comments/model";
+import { CommentBox, CommentButton, CommentList, SendComments, useCShortcut } from "@/comments/ui";
 import { openDiff } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useAction, useClient, useNode } from "@/lib/react";
+import { inSight } from "@/lib/sight";
 import type { Addr, Node as L8Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { languageOf } from "@/viewers/kind";
 import { cached, highlight, type Token, type Tokens } from "./highlight";
 import {
-  anchorOf,
   diffPath,
+  endsOn,
+  fileId,
   keepFiles,
-  rowAnchors,
+  linesOf,
+  paint,
+  placeOf,
+  quoteOf,
+  sign,
+  spansOf,
   splitRows,
   statusLetter,
   textOf,
-  type Anchor,
   type Diff,
   type DiffFile,
   type DiffMode,
   type Line,
+  type Place,
+  type Span,
 } from "./model";
+import { readSelection } from "./selection";
 
 /** The focused task's changed files with their line counts; a click opens the diff tab at that file. */
 export function ChangesList() {
@@ -119,22 +128,14 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
   const [split, setSplit] = useState(false);
   const [reload, setReload] = useState(0);
   const [message, setMessage] = useState("");
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Place | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
   // Other tasks' tabs stay in the page with their own changes, so a file's section is looked up in this one.
-  const section = (path: string) => [...(body.current?.querySelectorAll("section[id]") ?? [])].find((s) => s.id === fileId({ path } as DiffFile));
+  const section = (path: string) => [...(body.current?.querySelectorAll("section[id]") ?? [])].find((s) => s.id === fileId(path));
   const comments = useCommentsByPath(node);
-  useCShortcut(true, () => {
-    const sel = getSelection();
-    const quote = sel?.toString().trim();
-    if (!sel || !quote || !body.current?.contains(sel.anchorNode)) return;
-    const [a, f] = [cellOf(sel.anchorNode), cellOf(sel.focusNode)];
-    if (!a || !f || a.dataset.path !== f.dataset.path || a.dataset.side !== f.dataset.side) return;
-    const [x, y] = [Number(a.dataset.line), Number(f.dataset.line)];
-    setDraft({ path: a.dataset.path!, side: a.dataset.side as Anchor["side"], line: Math.min(x, y), lineEnd: Math.max(x, y), quote });
-  }, body);
   const saveComment = useCallback(
-    async (d: Draft, text: string) => {
+    async (d: Place, text: string) => {
       const r = await client.doOps([{ target: addr, action: "add-comment", args: { ...d, body: text } }]);
       if (r[0].ok) setDraft(null);
     },
@@ -142,6 +143,16 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
   );
 
   const { diff, error, loading } = useDiff(addr, mode, gitStamp(node?.fields), reload);
+  const { button, setButton } = useSelectionButton(page, diff);
+  const commentOnSelection = () => {
+    const selected = page.current && diff && readSelection(page.current, diff.files);
+    setButton(null);
+    if (!selected) return;
+    getSelection()?.removeAllRanges();
+    setDraft(selected.place);
+  };
+  useCShortcut(!draft, commentOnSelection, body);
+  const outside = useMemo(() => (diff ? outsideOf(diff, comments) : noComments), [diff, comments]);
   const loaded = !!diff;
   const [target, setTarget] = useState({ path: "", visit: 0 });
   const goTo = (path: string) => setTarget((t) => ({ path, visit: t.visit + 1 }));
@@ -198,18 +209,27 @@ export function Changes({ addr, file, at }: { addr: Addr; file?: string; at?: nu
             ))}
           </ul>
         )}
-        {diff?.files.map((f) => (
-          <FileDiff
-            key={f.path}
-            file={f}
-            split={split}
-            reveal={target.path === f.path ? target.visit : 0}
-            comments={comments.get(f.path) ?? noComments}
-            draft={draft?.path === f.path ? draft : null}
-            setDraft={setDraft}
-            saveComment={saveComment}
-          />
-        ))}
+        {outside.length > 0 && (
+          <div className="flex flex-col gap-1.5 border-b p-2">
+            <p className="text-muted-foreground">Not in this diff</p>
+            <CommentList comments={outside} />
+          </div>
+        )}
+        <div ref={page} className="relative" onMouseDown={lockColumn}>
+          {diff?.files.map((f) => (
+            <FileDiff
+              key={f.path}
+              file={f}
+              split={split}
+              reveal={target.path === f.path ? target.visit : 0}
+              comments={comments.get(f.path) ?? noComments}
+              draft={draft?.path === f.path ? draft : null}
+              setDraft={setDraft}
+              saveComment={saveComment}
+            />
+          ))}
+          {button && !draft && <CommentButton style={button} onClick={commentOnSelection} />}
+        </div>
       </div>
       <div className="flex flex-col gap-1.5 border-t p-2">
         <SendComments task={addr} />
@@ -250,25 +270,58 @@ const statusTone: Record<DiffFile["status"], string> = {
 };
 
 const lineTone: Record<Line["kind"], string> = { add: "bg-ok/10", del: "bg-bad/10", ctx: "" };
-const sign: Record<Line["kind"], string> = { add: "+", del: "-", ctx: " " };
+const buttonWidth = 110;
 
-function fileId(f: DiffFile) {
-  return `diff-${f.path}`;
+/** Where to float the Comment button while code of the diff in page is selected. */
+function useSelectionButton(page: RefObject<HTMLDivElement | null>, diff: Diff | null) {
+  const [button, setButton] = useState<CSSProperties | null>(null);
+  useEffect(() => {
+    const place = () => {
+      if (!page.current || !diff || !inSight(page.current)) return;
+      const selected = readSelection(page.current, diff.files);
+      const frame = page.current.getBoundingClientRect();
+      setButton(
+        selected && {
+          top: selected.rect.bottom - frame.top + 4,
+          left: Math.max(0, Math.min(selected.rect.left - frame.left, frame.width - buttonWidth)),
+        },
+      );
+    };
+    let timer = 0;
+    const later = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(place, 0);
+    };
+    const onKeyUp = (e: KeyboardEvent) => (e.shiftKey || e.key === "Shift") && later();
+    document.addEventListener("mouseup", later);
+    document.addEventListener("keyup", onKeyUp);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("mouseup", later);
+      document.removeEventListener("keyup", onKeyUp);
+    };
+  }, [page, diff]);
+  return { button, setButton };
 }
 
-/** A comment being written on a diff line range. */
-interface Draft extends Anchor {
-  path: string;
-  lineEnd: number;
-  quote: string;
+/** Keeps a side-by-side selection in the column it starts in. */
+function lockColumn(e: MouseEvent<HTMLElement>) {
+  e.currentTarget.dataset.select = (e.target as Element).closest<HTMLElement>("[data-col]")?.dataset.col ?? "";
+}
+
+/** The comments that end on no line of the diff. */
+function outsideOf(diff: Diff, comments: Map<string, Comment[]>): Comment[] {
+  const files = new Map(diff.files.map((f) => [f.path, f]));
+  const shown = (c: Comment) => files.get(c.path)?.hunks.some((h) => h.lines.some((l) => endsOn(l, c)));
+  return [...comments.values()].flat().filter((c) => !shown(c));
 }
 
 /** The comments of one file and the draft when it is in that file. */
 interface Threads {
   comments: Comment[];
-  draft: Draft | null;
-  setDraft: (d: Draft | null) => void;
-  saveComment: (d: Draft, body: string) => Promise<void>;
+  draft: Place | null;
+  setDraft: (d: Place | null) => void;
+  saveComment: (d: Place, body: string) => Promise<void>;
 }
 
 const noComments: Comment[] = [];
@@ -283,15 +336,11 @@ function useCommentsByPath(node: L8Node | null): Map<string, Comment[]> {
   }, [json]);
 }
 
-function cellOf(node: Node | null | undefined): HTMLElement | null | undefined {
-  return (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>("td[data-line]");
-}
-
-/** The rows under a line: the comments ending on it and the draft, if it ends there. */
-function threadRows(anchors: Anchor[], t: Threads, cols: number): ReactNode {
-  const at = (a: Anchor, side?: string, line?: number) => a.side === side && a.line === line;
-  const list = t.comments.filter((c) => anchors.some((a) => at(a, c.side, c.lineEnd || c.line)));
-  const d = t.draft && anchors.some((a) => at(a, t.draft!.side, t.draft!.lineEnd)) ? t.draft : null;
+/** The row under a row of lines: the comments ending on them and the draft, if it ends there. */
+function threadRows(lines: Line[], t: Threads, cols: number): ReactNode {
+  const endsHere = (p: Comment | Place) => lines.some((l) => endsOn(l, p));
+  const list = t.comments.filter(endsHere);
+  const d = t.draft && endsHere(t.draft) ? t.draft : null;
   if (!list.length && !d) return null;
   return (
     <tr>
@@ -340,6 +389,20 @@ function useTokens(file: DiffFile, wanted: boolean): Tokens {
   return done?.file === file ? done.tokens : known;
 }
 
+const hasLines = (c: Comment): c is Comment & Place => !!c.line;
+
+/** The spans to underline on each line some place covers; none on a line whose code is no longer what was quoted. */
+function marksIn(file: DiffFile, places: Place[]): Map<Line, Span[]> {
+  const marks = new Map<Line, Span[]>();
+  for (const p of places) {
+    const lines = linesOf(file, p);
+    const exact = !!p.col && quoteOf(lines, p) === p.quote;
+    const spans = spansOf(lines, p);
+    lines.forEach((l, i) => marks.set(l, [...(marks.get(l) ?? []), ...(exact ? [{ ...spans[i], className: "commented-text" }] : [])]));
+  }
+  return marks;
+}
+
 interface FileDiffProps extends Threads {
   file: DiffFile;
   split: boolean;
@@ -360,18 +423,24 @@ const FileDiff = memo(function FileDiff({ file, split, reveal, ...threads }: Fil
   }
   const near = useNear(section);
   const tokens = useTokens(file, near && !collapsed);
-  const unresolved = threads.comments.filter((c) => c.status !== "resolved");
+  const { comments, draft } = threads;
+  const unresolved = useMemo(() => comments.filter((c) => c.status !== "resolved"), [comments]);
+  const marks = useMemo(() => marksIn(file, [...unresolved.filter(hasLines), ...(draft ? [draft] : [])]), [file, unresolved, draft]);
+  const indexes = useMemo(() => new Map(file.hunks.flatMap((h) => h.lines).map((l, i) => [l, i])), [file]);
   const rows = split ? file.hunks.reduce((n, h) => n + splitRows(h.lines).length, 0) : lineCount;
   const height = collapsed ? 2 * rowHeight : (rows + file.hunks.length + 1) * rowHeight;
 
-  const draftLine = (l: Line) => threads.setDraft({ path: file.path, ...anchorOf(l), lineEnd: anchorOf(l).line, quote: l.text });
-  const marked = (l?: Line) => !!l && unresolved.some((c) => c.side === anchorOf(l).side && covers(c, anchorOf(l).line));
-  const num = (n: number | undefined, l?: Line) => <Num n={n} marked={marked(l)} onClick={l && (() => draftLine(l))} />;
-  const code = (l?: Line) => <Code line={l} tokens={l && tokens.get(l)} path={file.path} tinted={split} />;
+  const draftLine = (l: Line) => threads.setDraft(placeOf(file.path, [l], 0, textOf(l).length));
+  const num = (n: number | undefined, l?: Line, column?: Column) => (
+    <Num n={n} column={column} marked={!!l && marks.has(l)} onClick={l && (() => draftLine(l))} />
+  );
+  const code = (l?: Line, column?: Column) => (
+    <Code line={l} index={l && indexes.get(l)} tokens={l && tokens.get(l)} marks={l && marks.get(l)} column={column} />
+  );
   return (
     <section
       ref={section}
-      id={fileId(file)}
+      id={fileId(file.path)}
       className="border-b"
       style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${height}px` }}
     >
@@ -421,12 +490,12 @@ const FileDiff = memo(function FileDiff({ file, split, reveal, ...threads }: Fil
                   ? splitRows(h.lines).map((r, j) => (
                       <Fragment key={j}>
                         <tr>
-                          {num(r.left?.old, r.left)}
-                          {code(r.left)}
-                          {num(r.right?.new, r.right)}
-                          {code(r.right)}
+                          {num(r.left?.old, r.left, "left")}
+                          {code(r.left, "left")}
+                          {num(r.right?.new, r.right, "right")}
+                          {code(r.right, "right")}
                         </tr>
-                        {threadRows(rowAnchors(r), threads, 4)}
+                        {threadRows([r.left, r.right].filter((l) => !!l), threads, 4)}
                       </Fragment>
                     ))
                   : h.lines.map((l, j) => (
@@ -436,7 +505,7 @@ const FileDiff = memo(function FileDiff({ file, split, reveal, ...threads }: Fil
                           {num(l.new, l)}
                           {code(l)}
                         </tr>
-                        {threadRows([anchorOf(l)], threads, 3)}
+                        {threadRows([l], threads, 3)}
                       </Fragment>
                     ))}
               </Fragment>
@@ -448,9 +517,12 @@ const FileDiff = memo(function FileDiff({ file, split, reveal, ...threads }: Fil
   );
 });
 
-function Num({ n, marked, onClick }: { n?: number; marked?: boolean; onClick?: () => void }) {
+type Column = "left" | "right";
+
+function Num({ n, column, marked, onClick }: { n?: number; column?: Column; marked?: boolean; onClick?: () => void }) {
   return (
     <td
+      data-col={column}
       title={onClick && "Comment on this line"}
       onClick={onClick}
       className={cn(
@@ -464,24 +536,22 @@ function Num({ n, marked, onClick }: { n?: number; marked?: boolean; onClick?: (
   );
 }
 
-function Code({ line, tokens, path, tinted }: { line?: Line; tokens?: Token[]; path: string; tinted: boolean }) {
-  const at = line && anchorOf(line);
+/** A line's code cell; in a side-by-side column it carries the tint its row has otherwise. */
+function Code({ line, index, tokens, marks = [], column }: { line?: Line; index?: number; tokens?: Token[]; marks?: Span[]; column?: Column }) {
   return (
     <td
-      data-path={at && path}
-      data-side={at?.side}
-      data-line={at?.line}
-      className={cn("px-1 align-top break-all whitespace-pre-wrap", !line && "bg-muted/30", line && tinted && lineTone[line.kind])}
+      data-col={column}
+      className={cn("px-1 align-top break-all whitespace-pre-wrap", !line && "bg-muted/30", line && column && lineTone[line.kind])}
     >
       {line && (
         <>
           <span className="select-none text-muted-foreground">{sign[line.kind]}</span>
-          <span className="shiki">
-            {tokens?.map((t, i) => (
-              <span key={i} style={t.style}>
+          <span className="shiki" data-code={index}>
+            {paint(tokens ?? [{ text: textOf(line) }], marks).map((t, i) => (
+              <span key={i} style={t.style} className={t.className}>
                 {t.text}
               </span>
-            )) ?? textOf(line)}
+            ))}
           </span>
         </>
       )}
