@@ -18,6 +18,14 @@ import (
 	"github.com/crashPopeye/layer8/internal/tree"
 )
 
+// Artifact is a file of a task tree with the sessions that wrote it. Elsewhere marks a file
+// written only for other tasks of the tree, neither the task being read nor one above it.
+type Artifact struct {
+	tree.Summary
+	Sessions  []tree.Addr `json:"sessions,omitempty"`
+	Elsewhere bool        `json:"elsewhere,omitempty"`
+}
+
 func (s *Service) artifactsDir(root string) string {
 	return filepath.Join(s.o.Home, "tasks", root)
 }
@@ -72,7 +80,7 @@ func (s *Service) getArtifact(ctx context.Context, a tree.Addr) (tree.Node, erro
 	return tree.Node{Title: rel, Fields: fields}, nil
 }
 
-func (s *Service) writeArtifact(ctx context.Context, n tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+func (s *Service) writeArtifact(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
 	var a struct{ Content string }
 	json.Unmarshal(args, &a)
 	root, rel, err := s.artifactPath(ctx, n.Addr)
@@ -90,7 +98,11 @@ func (s *Service) writeArtifact(ctx context.Context, n tree.Node, args json.RawM
 	if err := r.WriteFile(rel, []byte(a.Content), 0o644); err != nil {
 		return tree.Result{}, err
 	}
-	s.artifactsChanged(ctx, root)
+	if by.Kind != "session" {
+		s.artifactsChanged(ctx, root)
+	} else if err := s.Wrote(ctx, root, by.ID, rel); err != nil {
+		return tree.Result{}, err
+	}
 	return tree.Result{Message: fmt.Sprintf("wrote %d bytes to %s", len(a.Content), n.Addr)}, nil
 }
 
@@ -128,6 +140,67 @@ func (s *Service) listArtifacts(root string) ([]tree.Summary, error) {
 		list = append(list, tree.Summary{Addr: tree.Addr("artifact:" + root + "/" + rel), Kind: "artifact", Title: rel})
 	})
 	return list, err
+}
+
+// artifactFiles returns the artifacts of t's tree as t sees them.
+func (s *Service) artifactFiles(ctx context.Context, t Task) ([]Artifact, error) {
+	list, err := s.listArtifacts(t.Root())
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT a.path, s.id8, w.slug FROM artifact_sessions a
+		JOIN tasks r ON r.id = a.task_id JOIN sessions s ON s.id = a.session_id JOIN tasks w ON w.id = s.task_id
+		WHERE r.slug = ? ORDER BY a.rowid`, t.Root())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	sessions, relevant := map[string][]tree.Addr{}, map[string]bool{}
+	for rows.Next() {
+		var file, id8, writer string
+		if err := rows.Scan(&file, &id8, &writer); err != nil {
+			return nil, err
+		}
+		sessions[file] = append(sessions[file], tree.Addr("session:"+id8))
+		if t.concernedBy(writer) {
+			relevant[file] = true
+		}
+	}
+	files := make([]Artifact, len(list))
+	for i, f := range list {
+		by := sessions[f.Title]
+		files[i] = Artifact{Summary: f, Sessions: by, Elsewhere: len(by) > 0 && !relevant[f.Title]}
+	}
+	return files, rows.Err()
+}
+
+// concernedBy reports whether t should see what the task with slug writer writes: t itself,
+// a task above it, or a task of another tree that wrote into this one.
+func (t Task) concernedBy(writer string) bool {
+	return writer == t.Slug || strings.HasPrefix(t.Slug, writer+"--") || rootOf(writer) != t.Root()
+}
+
+// Wrote records that a session wrote paths, relative to root's artifacts folder. An unknown session records nothing.
+func (s *Service) Wrote(ctx context.Context, root, session string, paths ...string) error {
+	for _, p := range paths {
+		if _, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO artifact_sessions (task_id, path, session_id)
+			SELECT r.id, ?, s.id FROM tasks r, sessions s WHERE r.slug = ? AND s.id8 = ?`, p, root, session); err != nil {
+			return err
+		}
+	}
+	s.artifactsChanged(ctx, root)
+	return nil
+}
+
+// ModifiedSince returns the paths of root's artifacts modified at or after t.
+func (s *Service) ModifiedSince(root string, t time.Time) ([]string, error) {
+	var paths []string
+	err := s.walkArtifacts(root, func(rel string, info fs.FileInfo) {
+		if !info.ModTime().Before(t) {
+			paths = append(paths, rel)
+		}
+	})
+	return paths, err
 }
 
 func (s *Service) walkArtifacts(root string, fn func(rel string, info fs.FileInfo)) error {

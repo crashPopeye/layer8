@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -223,12 +224,13 @@ func TestRemoveDeletesTheTreeOfATask(t *testing.T) {
 		INSERT INTO approvals (session_id, request) SELECT id, '{}' FROM sessions;
 		INSERT INTO workflow_runs (task_id, workflow, steps, status, created_by) SELECT id, 'w', '[]', 'done', 'user' FROM tasks;
 		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/1', '{"number":1,"url":"u/1"}' FROM tasks;
+		INSERT INTO artifact_sessions (task_id, path, session_id) SELECT root_id, 'plan.md', slug FROM tasks;
 		INSERT INTO comments (id8, task_id, target, path, body, author) SELECT slug, id, 'diff', 'a.go', 'b', 'user' FROM tasks`); err != nil {
 		t.Fatal(err)
 	}
 	assertLeft := func(want int) {
 		t.Helper()
-		for _, table := range []string{"tasks", "sessions", "session_events", "approvals", "workflow_runs", "comments", "task_prs"} {
+		for _, table := range []string{"tasks", "sessions", "session_events", "approvals", "workflow_runs", "comments", "task_prs", "artifact_sessions"} {
 			var n int
 			if err := e.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != want {
 				t.Fatalf("%s has %d rows, want %d (%v)", table, n, want, err)
@@ -245,6 +247,9 @@ func TestRemoveDeletesTheTreeOfATask(t *testing.T) {
 		t.Fatalf("children after removing a sub-task = %+v", kids)
 	}
 
+	if _, err := e.db.Exec(`INSERT INTO artifact_sessions (task_id, path, session_id) SELECT id, 'brief.md', 'eng-10' FROM tasks WHERE slug = 'eng-1'`); err != nil {
+		t.Fatal(err)
+	}
 	r := e.ok("task:eng-1", "remove", "")
 	if got, _ := json.Marshal(r.Data); string(got) != `{"removed":["task:eng-1","task:eng-1/pr2"]}` {
 		t.Fatalf("remove data = %s", got)
@@ -369,12 +374,12 @@ func TestArtifacts(t *testing.T) {
 		t.Fatalf("root children = %+v", kids)
 	}
 	sub := e.get("task:eng-1/pr1")
-	if files := sub.Fields["artifactFiles"].([]tree.Summary); len(files) != 2 || len(sub.Children) != 0 {
+	if files := sub.Fields["artifactFiles"].([]tasks.Artifact); len(files) != 2 || len(sub.Children) != 0 {
 		t.Fatalf("sub-task artifacts = %+v children = %+v", files, sub.Children)
 	}
 
 	e.ok("artifact:eng-1/01-ticket.md", "delete", "")
-	if len(e.get("task:eng-1").Fields["artifactFiles"].([]tree.Summary)) != 1 {
+	if len(e.get("task:eng-1").Fields["artifactFiles"].([]tasks.Artifact)) != 1 {
 		t.Fatal("delete did not remove the artifact")
 	}
 	for _, addr := range []tree.Addr{"artifact:eng-1/../x", "artifact:eng-1//etc/passwd", "artifact:eng-1--pr1/x.md", "artifact:nope/x.md"} {
@@ -687,5 +692,53 @@ func TestMove(t *testing.T) {
 	e.ok("project:api-gateway", "create-task", `{"title":"d","slug":"d"}`)
 	if got := roots(); got != "task:a task:b task:c task:d" {
 		t.Fatalf("new task must come last: %s", got)
+	}
+}
+
+func TestArtifactSessions(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"t","slug":"eng-1"}`)
+	e.ok("task:eng-1", "create-subtask", `{"name":"pr1"}`)
+	e.ok("task:eng-1", "create-subtask", `{"name":"pr2"}`)
+	e.ok("project:api-gateway", "create-task", `{"title":"t","slug":"eng-2"}`)
+	for id8, slug := range map[string]string{"root": "eng-1", "one": "eng-1--pr1", "two": "eng-1--pr2", "far": "eng-2"} {
+		if _, err := e.db.Exec(`INSERT INTO sessions (id, id8, task_id, harness, title, created_by)
+			VALUES (?, ?, (SELECT id FROM tasks WHERE slug = ?), 'claude', 'S', 'user')`, "id-"+id8, id8, slug); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(by tree.Actor, file string) {
+		t.Helper()
+		op := tree.Op{Target: tree.Addr("artifact:eng-1/" + file), Action: "write", Args: json.RawMessage(`{"content":"x"}`)}
+		if r := e.tree.Do(t.Context(), by, []tree.Op{op})[0]; !r.OK {
+			t.Fatal(r.Message)
+		}
+	}
+	session := func(id8 string) tree.Actor { return tree.Actor{Kind: "session", ID: id8} }
+	write(session("root"), "plan.md")
+	write(session("one"), "review1.md")
+	write(session("two"), "review2.md")
+	write(session("one"), "shared.md")
+	write(session("two"), "shared.md")
+	write(session("two"), "shared.md")
+	write(session("far"), "brief.md")
+	write(session("ghost"), "ghost.md")
+	write(tree.Actor{Kind: "user"}, "notes.md")
+
+	for task, want := range map[tree.Addr]string{
+		"task:eng-1":     "brief.md[session:far] ghost.md[] notes.md[] plan.md[session:root] -review1.md[session:one] -review2.md[session:two] -shared.md[session:one session:two]",
+		"task:eng-1/pr1": "brief.md[session:far] ghost.md[] notes.md[] plan.md[session:root] review1.md[session:one] -review2.md[session:two] shared.md[session:one session:two]",
+	} {
+		var got []string
+		for _, f := range e.get(task).Fields["artifactFiles"].([]tasks.Artifact) {
+			mark := ""
+			if f.Elsewhere {
+				mark = "-"
+			}
+			got = append(got, fmt.Sprint(mark, f.Title, f.Sessions))
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%s sees\n%s, want\n%s", task, s, want)
+		}
 	}
 }

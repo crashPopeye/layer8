@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/crashPopeye/layer8/internal/server"
+	"github.com/crashPopeye/layer8/internal/tasks"
 	"github.com/crashPopeye/layer8/internal/tree"
 )
 
@@ -150,6 +152,7 @@ func (s *Server) call(r *http.Request, req request) (any, error) {
 			return nil, invalidParams(err)
 		}
 		n.Children = slices.DeleteFunc(slices.Clone(n.Children), func(c tree.Summary) bool { return c.Kind == "artifact" })
+		n.Fields = relevantArtifacts(n.Fields)
 		data, _ := json.Marshal(n)
 		return map[string]any{"contents": []map[string]string{{"uri": p.URI, "mimeType": "application/json", "text": string(data)}}}, nil
 	case "resources/subscribe", "resources/unsubscribe":
@@ -169,6 +172,18 @@ func (s *Server) call(r *http.Request, req request) (any, error) {
 		return toolResult(s.tree.Do(ctx, by, args.Ops)), nil
 	}
 	return nil, &rpcError{Code: -32601, Message: "method not found: " + req.Method}
+}
+
+// relevantArtifacts replaces the artifacts written for other tasks of the tree with their number in otherArtifacts.
+func relevantArtifacts(fields map[string]any) map[string]any {
+	files, _ := fields["artifactFiles"].([]tasks.Artifact)
+	kept := slices.DeleteFunc(slices.Clone(files), func(f tasks.Artifact) bool { return f.Elsewhere })
+	if len(kept) == len(files) {
+		return fields
+	}
+	fields = maps.Clone(fields)
+	fields["artifactFiles"], fields["otherArtifacts"] = kept, len(files)-len(kept)
+	return fields
 }
 
 func (s *Server) list(r *http.Request, by tree.Actor) (any, error) {

@@ -169,6 +169,24 @@ describe("Back to the session", () => {
     await waitFor(() => expect(active()).toBe("Two · Older"));
   });
 
+  it("returns from the artifacts clicked in the Artifacts panel, which keeps the session's groups", async () => {
+    const files = ["01-notes.md", "02-review.md"];
+    await act(() => client.doOps(files.map((f) => ({ target: `artifact:two/${f}`, action: "write", args: { content: "# Two" } }))));
+    const older = await showOlder();
+    act(() => openPanel("artifacts"));
+    const rest = () => screen.findByRole("region", { name: "Rest of the task" });
+    for (const file of files) {
+      fireEvent.click(await within(await rest()).findByRole("button", { name: file }));
+      await waitFor(() => expect(getFocus()).toBe(`artifact:two/${file}`));
+      await waitFor(() => expect(back()?.textContent).toBe("Back to Older"));
+    }
+    await rest();
+    fireEvent.click(back()!);
+    expect(getFocus()).toBe(older);
+    await waitFor(() => expect(active()).toBe("Two · Older"));
+    await rest();
+  });
+
   it("returns to the same session through every view opened after the first", async () => {
     await showOlder();
     act(() => openArtifact("artifact:one/03-plan.md"));

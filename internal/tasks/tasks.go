@@ -372,7 +372,7 @@ func (s *Service) get(ctx context.Context, a tree.Addr) (tree.Node, error) {
 	if err != nil {
 		return tree.Node{}, err
 	}
-	files, err := s.listArtifacts(t.Root())
+	files, err := s.artifactFiles(ctx, t)
 	if err != nil {
 		return tree.Node{}, err
 	}
@@ -742,6 +742,7 @@ func (s *Service) deleteRows(ctx context.Context, slug string) error {
 	for _, rows := range []string{
 		`session_events WHERE session_id` + inSessions,
 		`approvals WHERE session_id` + inSessions,
+		`artifact_sessions WHERE task_id` + inTasks + ` OR session_id` + inSessions,
 		`sessions WHERE task_id` + inTasks,
 		`comments WHERE task_id` + inTasks,
 		`workflow_runs WHERE task_id` + inTasks,

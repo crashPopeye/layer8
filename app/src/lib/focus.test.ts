@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getFocus, setFocus, taskOf } from "./focus";
+import { getFocus, sessionOf, setFocus, taskOf } from "./focus";
 import { mockClient } from "./mock";
 import { applyUi } from "./ui";
 
@@ -30,4 +30,20 @@ it("knows the task of a task, an artifact and a focused session", () => {
   expect(taskOf("session:9c41")).toBe("task:eng-1");
   expect(taskOf("session:unknown")).toBeNull();
   expect(taskOf("project:api")).toBeNull();
+});
+
+it("remembers the session while artifacts of its task tree are open", () => {
+  setFocus("session:9c41", "task:eng-1/pr2");
+  expect(sessionOf(getFocus())).toBe("session:9c41");
+  setFocus("artifact:eng-1/plan.md");
+  setFocus("artifact:eng-1/review.md");
+  expect(sessionOf(getFocus())).toBe("session:9c41");
+});
+
+it.each(["task:eng-1", "artifact:eng-2/plan.md"])("forgets the session once %s is focused", (addr) => {
+  setFocus("session:9c41", "task:eng-1");
+  setFocus(addr);
+  expect(sessionOf(getFocus())).toBeNull();
+  setFocus("artifact:eng-1/plan.md");
+  expect(sessionOf(getFocus())).toBeNull();
 });

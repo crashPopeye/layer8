@@ -6,10 +6,10 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { Loading } from "@/components/ui/spinner";
 import { commentsOf, marksOf } from "@/comments/model";
 import { CommentBox, CommentList, SendComments, useCShortcut } from "@/comments/ui";
-import { taskOf, useFocus } from "@/lib/focus";
+import { sessionOf, taskOf, useFocus } from "@/lib/focus";
 import { useClient, useNode } from "@/lib/react";
 import { runAction } from "@/lib/run-action";
-import type { Addr, Summary } from "@/lib/types";
+import type { Addr, ArtifactFile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Viewer, type TextSelection } from "@/viewers/viewer";
 
@@ -100,51 +100,78 @@ export function ArtifactTab({ addr, task }: { addr: Addr; task: Addr }) {
   );
 }
 
-/** The focused task tree's artifacts with their open comment counts; a click opens one as a tab, a right click offers to reveal it in Finder. */
-export function ArtifactList() {
+/** One artifact of the list, with its number of open comments. */
+function ArtifactRow({ file, comments }: { file: ArtifactFile; comments?: number }) {
   const client = useClient();
+  const focused = useFocus() === file.addr;
+  const Icon = iconOf(file.title);
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <button
+          data-nav-item
+          tabIndex={-1}
+          aria-current={focused || undefined}
+          onClick={() => openArtifact(file.addr)}
+          className={cn(
+            "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted outline-none focus-visible:ring-1 focus-visible:ring-ring",
+            focused && "bg-muted font-semibold",
+          )}
+        >
+          <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{file.title}</span>
+          {comments && <span className="ml-auto rounded-full bg-primary/15 px-1.5 text-[11px] text-primary">{comments}</span>}
+        </button>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={() => openArtifact(file.addr)}>Open</ContextMenuItem>
+        <ContextMenuItem onSelect={() => runAction(client, file.addr, { name: "reveal" })}>Reveal in Finder</ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+/** The focused task tree's artifacts with their open comment counts, those the focused session wrote first; a click opens one as a tab, a right click offers to reveal it in Finder. */
+export function ArtifactList() {
   const focus = useFocus();
   const task = taskOf(focus);
+  const session = sessionOf(focus);
   const { node } = useNode(task ?? "app", 0);
   if (!task) return <p className="p-3 text-muted-foreground">Focus a task to see its artifacts.</p>;
+  if (node?.addr !== task)
+    return (
+      <div className="p-1.5">
+        <Loading />
+      </div>
+    );
 
-  const files = (node?.addr === task ? (node.fields?.artifactFiles ?? []) : []) as Summary[];
+  const files = (node.fields?.artifactFiles ?? []) as ArtifactFile[];
   const counts = new Map<Addr, number>();
   for (const c of commentsOf(node)) {
     if (c.artifact && c.status !== "resolved") counts.set(c.artifact, (counts.get(c.artifact) ?? 0) + 1);
   }
+  const rows = (list: ArtifactFile[]) => list.map((f) => <ArtifactRow key={f.addr} file={f} comments={counts.get(f.addr)} />);
+  const wrote = (f: ArtifactFile) => !!session && !!f.sessions?.includes(session);
+  const own = files.filter(wrote);
+  const rest = files.filter((f) => !wrote(f));
 
   return (
     <div className="h-full overflow-auto p-1.5">
-      {files.map((f) => {
-        const Icon = iconOf(f.title);
-        return (
-          <ContextMenu key={f.addr}>
-            <ContextMenuTrigger asChild>
-              <button
-                data-nav-item
-                tabIndex={-1}
-                aria-current={f.addr === focus || undefined}
-                onClick={() => openArtifact(f.addr)}
-                className={cn(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted outline-none focus-visible:ring-1 focus-visible:ring-ring",
-                  f.addr === focus && "bg-muted font-semibold",
-                )}
-              >
-                <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="truncate">{f.title}</span>
-                {counts.get(f.addr) && <span className="ml-auto rounded-full bg-primary/15 px-1.5 text-[11px] text-primary">{counts.get(f.addr)}</span>}
-              </button>
-            </ContextMenuTrigger>
-            <ContextMenuContent>
-              <ContextMenuItem onSelect={() => openArtifact(f.addr)}>Open</ContextMenuItem>
-              <ContextMenuItem onSelect={() => runAction(client, f.addr, { name: "reveal" })}>Reveal in Finder</ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenu>
-        );
-      })}
-      {node?.addr !== task && <Loading />}
-      {node?.addr === task && files.length === 0 && <p className="p-1.5 text-muted-foreground">No artifacts yet.</p>}
+      {session && (
+        <section aria-label="This session">
+          <h3 className="px-2 py-1 text-[11px] text-muted-foreground">This session</h3>
+          {rows(own)}
+          {own.length === 0 && <p className="px-2 py-1 text-muted-foreground">Nothing recorded for this session yet.</p>}
+        </section>
+      )}
+      {session && rest.length > 0 && (
+        <section aria-label="Rest of the task" className="mt-2">
+          <h3 className="px-2 py-1 text-[11px] text-muted-foreground">Rest of the task</h3>
+          {rows(rest)}
+        </section>
+      )}
+      {!session && rows(files)}
+      {!session && files.length === 0 && <p className="p-1.5 text-muted-foreground">No artifacts yet.</p>}
     </div>
   );
 }
