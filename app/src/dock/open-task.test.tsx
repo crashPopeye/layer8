@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Puzzle } from "lucide-react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getFocus } from "@/lib/focus";
 import { mockClient } from "@/lib/mock";
@@ -7,7 +8,9 @@ import { ClientProvider } from "@/lib/react";
 import type { Addr, Client } from "@/lib/types";
 import "@/panels";
 import { paneOf } from "@/panels/session/terminal-store";
-import { applyPreset, closeActive, closeTabsOf, Dock, flushLayout, moveTab, newDraft, newSession, openArtifact, openDiff, openPanel, openSession, openTask, show, Strip } from "./Dock";
+import { SidebarMenu } from "@/panels/tasks/menu";
+import { applyPreset, closeActive, closeTab, closeTabsOf, Dock, flushLayout, moveTab, newDraft, newSession, openArtifact, openDiff, openPanel, openSession, openTask, show, Strip } from "./Dock";
+import { registerPanel } from "./registry";
 
 let client: Client;
 
@@ -196,6 +199,26 @@ describe("Back to the session", () => {
     act(() => void show("project:api"));
     act(open);
     await waitFor(() => expect(back()?.textContent).toBe("Back to Older"));
+  });
+
+  it("returns from a pinned panel the sidebar opened in the center, which can be unpinned from its tab", async () => {
+    const off = registerPanel({ id: "board", title: "Board", icon: Puzzle, component: () => null, defaultPosition: "center" });
+    const menu = render(<SidebarMenu />, { wrapper: ({ children }) => <ClientProvider client={client}>{children}</ClientProvider> });
+    await act(() => client.doOps([{ target: "ui:settings", action: "pin-panel", args: { panel: "board", on: true } }]));
+    const older = await showOlder();
+
+    fireEvent.click(await within(menu.container).findByText("Board"));
+    await waitFor(() => expect(active()).toBe("Board"));
+    expect(back()?.textContent).toBe("Back to Older");
+    fireEvent.contextMenu(tabs().find((t) => t.textContent === "Board")!);
+    fireEvent.click(await screen.findByText("Unpin from sidebar"));
+    await waitFor(() => expect(within(menu.container).queryByText("Board")).toBeNull());
+
+    fireEvent.click(back()!);
+    expect(getFocus()).toBe(older);
+    act(() => closeTab("board"));
+    menu.unmount();
+    off();
   });
 
   it("returns to the session a restored layout shows when its right column was the active one", async () => {
