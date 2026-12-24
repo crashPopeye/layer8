@@ -4,9 +4,23 @@ import type { Comment } from "@/comments/model";
 import { ClientProvider } from "@/lib/react";
 import type { Client, L8Event, Node, Op } from "@/lib/types";
 import { Changes } from ".";
-import type { Diff } from "./model";
+import type { Diff, DiffFile, Line } from "./model";
 
 afterEach(cleanup);
+
+Blob.prototype.stream ??= function (this: Blob) {
+  const blob = this;
+  return new ReadableStream({
+    start(controller) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        controller.enqueue(new Uint8Array(reader.result as ArrayBuffer));
+        controller.close();
+      };
+      reader.readAsArrayBuffer(blob);
+    },
+  });
+};
 
 const diff: Diff = {
   mode: "all",
@@ -49,7 +63,7 @@ const comment: Comment = {
   createdAt: "2026-11-27T10:00:00Z",
 };
 
-function fakeClient(ops: Op[]): Client {
+function fakeClient(ops: Op[], shown: Diff = diff): Client {
   const task: Node = {
     addr: "task:feat",
     kind: "task",
@@ -62,7 +76,7 @@ function fakeClient(ops: Op[]): Client {
     mode: "mock",
     label: "fake",
     getNode: async (addr) => (addr === "task:feat" ? task : { ...task, addr, kind: "comment", fields: {}, children: [] }),
-    getJSON: async <T,>() => diff as T,
+    getJSON: async <T,>() => shown as T,
     doOps: vi.fn(async (list: Op[]) => (ops.push(...list), list.map((o) => ({ ok: true, addr: o.target })))),
     raw: async () => new Blob(),
     subscribe: () => () => {},
@@ -150,3 +164,57 @@ it("scrolls to a file in its own changes when another tab shows the same file", 
     Element.prototype.scrollIntoView = before;
   }
 });
+
+function show(shown: Diff) {
+  return render(
+    <ClientProvider client={fakeClient([], shown)}>
+      <Changes addr="task:feat" />
+    </ClientProvider>,
+  );
+}
+
+const colored = (root: HTMLElement) => root.querySelector<HTMLElement>("td[data-line] .shiki span[style*='--shiki-dark']");
+
+it("colors the code", async () => {
+  const { container } = show(diff);
+  await waitFor(() => expect(colored(container)).toBeTruthy(), { timeout: 20_000 });
+  expect(container.querySelector("td[data-side=old]")?.textContent).toBe("-func old() {}");
+}, 30_000);
+
+it("starts a large file collapsed and expands it from the file list", async () => {
+  const lines: Line[] = Array.from({ length: 1501 }, (_, i) => ({ kind: "add", new: i + 1, text: `line ${i + 1}` }));
+  const file: DiffFile = { path: "deps.lock", status: "added", added: 1501, deleted: 0, hunks: [{ header: "@@", oldStart: 0, newStart: 1, lines }] };
+  const before = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = () => {};
+  try {
+    const { container } = show({ ...diff, files: [file] });
+    expect(await screen.findByRole("button", { name: "Show diff (1,501 lines)" })).toBeTruthy();
+    expect(container.querySelector("td[data-line]")).toBeNull();
+
+    fireEvent.click(container.querySelector("li button")!);
+
+    expect(container.querySelectorAll("td[data-line]")).toHaveLength(1501);
+  } finally {
+    Element.prototype.scrollIntoView = before;
+  }
+}, 30_000);
+
+it("does not render files again while a commit message is typed", async () => {
+  let reads = 0;
+  const [file] = diff.files;
+  const counting = {
+    ...file,
+    get hunks() {
+      reads++;
+      return file.hunks;
+    },
+  };
+  const { container } = show({ ...diff, files: [counting] });
+  await waitFor(() => expect(colored(container)).toBeTruthy(), { timeout: 20_000 });
+  const settled = reads;
+
+  fireEvent.change(screen.getByPlaceholderText("Commit message"), { target: { value: "feat: serve" } });
+
+  expect(settled).toBeGreaterThan(0);
+  expect(reads).toBe(settled);
+}, 30_000);

@@ -87,3 +87,18 @@ export function rowAnchors(r: SplitRow): Anchor[] {
   const list = [r.left, r.right].filter((l): l is Line => !!l).map(anchorOf);
   return list.filter((a, i) => list.findIndex((b) => b.side === a.side && b.line === a.line) === i);
 }
+
+/** A line's text without the carriage return of a CRLF file. */
+export function textOf(l: Line): string {
+  return l.text.replace(/\r$/, "");
+}
+
+/** The next diff with the previous file objects wherever their content is the same. */
+export function keepFiles(previous: Diff | null, next: Diff): Diff {
+  const known = new Map(previous?.files.map((f) => [f.path, f]));
+  const same = (f: DiffFile) => {
+    const old = known.get(f.path);
+    return old && JSON.stringify(old) === JSON.stringify(f) ? old : f;
+  };
+  return { ...next, files: next.files.map(same) };
+}

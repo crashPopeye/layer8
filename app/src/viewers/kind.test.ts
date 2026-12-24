@@ -1,3 +1,4 @@
+import { bundledLanguages } from "shiki";
 import { expect, it } from "vitest";
 import { languageOf, viewerFor } from "./kind";
 
@@ -20,4 +21,35 @@ it("names the highlighting language", () => {
   expect(languageOf("Makefile")).toBe("make");
   expect(languageOf("go.mod")).toBe("go");
   expect(languageOf("LICENSE")).toBe("text");
+});
+
+it.each([
+  ["include/util.h", "c"],
+  ["a.hpp", "cpp"],
+  ["a.cc", "cpp"],
+  ["a.hh", "cpp"],
+  ["a.cxx", "cpp"],
+  ["App.m", "objective-c"],
+  ["index.htm", "html"],
+  ["logo.svg", "xml"],
+  ["Info.plist", "xml"],
+  ["a.ex", "elixir"],
+  ["a.exs", "elixir"],
+  ["a.ml", "ocaml"],
+  ["a.pl", "perl"],
+  ["rules.mk", "make"],
+  ["makefile", "make"],
+  ["fix.patch", "diff"],
+  ["nginx.conf", "ini"],
+  [".env", "dotenv"],
+  [".env.local", "dotenv"],
+  ["deploy/Dockerfile.dev", "docker"],
+  ["CMakeLists.txt", "cmake"],
+  ["Gemfile", "ruby"],
+  ["Rakefile", "ruby"],
+  ["Jenkinsfile", "groovy"],
+  ["Justfile", "just"],
+])("highlights %s as %s", (name, lang) => {
+  expect(languageOf(name)).toBe(lang);
+  expect(bundledLanguages).toHaveProperty(lang);
 });

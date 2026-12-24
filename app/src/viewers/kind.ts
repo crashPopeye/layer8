@@ -13,9 +13,48 @@ export function viewerFor(name: string, type: string): ViewerKind {
   return "binary";
 }
 
-/** Returns the highlighting language for a file name: its extension, or a well-known file name. */
+const languageByName = new Map([
+  ["makefile", "make"],
+  ["dockerfile", "docker"],
+  ["go.mod", "go"],
+  ["cmakelists.txt", "cmake"],
+  ["gemfile", "ruby"],
+  ["rakefile", "ruby"],
+  ["jenkinsfile", "groovy"],
+  ["justfile", "just"],
+]);
+
+const languageByPrefix: [string, string][] = [
+  [".env.", "dotenv"],
+  ["dockerfile.", "docker"],
+];
+
+const languageByExtension = new Map([
+  ["h", "c"],
+  ["hpp", "cpp"],
+  ["cc", "cpp"],
+  ["hh", "cpp"],
+  ["cxx", "cpp"],
+  ["m", "objective-c"],
+  ["htm", "html"],
+  ["svg", "xml"],
+  ["plist", "xml"],
+  ["ex", "elixir"],
+  ["exs", "elixir"],
+  ["ml", "ocaml"],
+  ["pl", "perl"],
+  ["mk", "make"],
+  ["patch", "diff"],
+  ["conf", "ini"],
+  ["env", "dotenv"],
+]);
+
+/** Returns the highlighting language for a file name: a well-known file name, or its extension. */
 export function languageOf(name: string): string {
-  const base = name.split("/").pop()!;
-  const known: Record<string, string> = { Makefile: "make", Dockerfile: "docker", "go.mod": "go" };
-  return known[base] ?? (base.includes(".") ? base.split(".").pop()!.toLowerCase() : "text");
+  const base = name.split("/").pop()!.toLowerCase();
+  const known = languageByName.get(base) ?? languageByPrefix.find(([prefix]) => base.startsWith(prefix))?.[1];
+  if (known) return known;
+  if (!base.includes(".")) return "text";
+  const ext = base.split(".").pop()!;
+  return languageByExtension.get(ext) ?? ext;
 }

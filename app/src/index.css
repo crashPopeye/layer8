@@ -153,6 +153,9 @@
 .shiki span {
   color: var(--shiki-light);
 }
+.diff {
+  tab-size: 4;
+}
 .code pre {
   margin: 0;
   padding: 10px 12px;
