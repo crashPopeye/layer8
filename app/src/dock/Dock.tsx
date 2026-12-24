@@ -10,11 +10,12 @@ import {
   type IDockviewPanelHeaderProps,
   type IDockviewPanelProps,
 } from "dockview-react";
-import { FileText, GitCompare, MessageSquare, MessageSquarePlus, Plus, Puzzle, SquareTerminal, X } from "lucide-react";
+import { ArrowLeft, FileText, GitCompare, MessageSquare, MessageSquarePlus, Plus, Puzzle, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore, type FunctionComponent, type HTMLAttributes, type PointerEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "@/components/error-card";
 import { TerminalView } from "@/components/terminal";
+import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import {
   DropdownMenu,
@@ -40,7 +41,7 @@ import { SessionTab, statusDot } from "@/panels/session";
 import { DraftTask } from "@/panels/session/draft";
 import { hideTerminal, paneOf, showTerminal } from "@/panels/session/terminal-store";
 import { latest, walk } from "@/panels/tasks/tree";
-import { currentTree } from "@/panels/tasks/use-tree";
+import { currentTree, useTree } from "@/panels/tasks/use-tree";
 import { FirstRun } from "@/panels/welcome";
 import { getChrome, onChrome, setChrome } from "@/shell/chrome";
 import { toast } from "@/shell/Toasts";
@@ -54,11 +55,13 @@ import {
   isCurrent,
   keptViews,
   kindOf,
+  returnTo,
   taskTab,
   terminalTab,
   viewKey,
   type Content,
   type Layout,
+  type Origin,
   type Params,
   type View,
 } from "./content";
@@ -76,6 +79,7 @@ const stripSubscribers = new Set<() => void>();
 
 let right = new Set<string>();
 const lastActive: Partial<Record<Area, string>> = {};
+let lastContent = "";
 const hiddenSizes = new Map<string, { width: number; height: number }>();
 const rightWidth = 380;
 
@@ -170,14 +174,24 @@ export function moveTab(id: string, area: Area) {
   if (area === "right") setChrome({ inspector: true });
 }
 
-function openContent(c: Content, at: Area | AddPanelPositionOptions = "center") {
+/** The session a view opened now comes from: the focused one, else the one the last active content tab shows or was itself opened from. */
+function origin(): Origin | undefined {
+  const focus = getFocus();
+  const task = taskOf(focus);
+  if (task && focus.startsWith("session:")) return { task, session: focus };
+  const last = dock?.getPanel(lastContent)?.params as Params | undefined;
+  return last?.view?.kind === "session" ? { task: last.task, session: last.view.addr } : last?.from;
+}
+
+function openContent(c: Content, at: Area | AddPanelPositionOptions = "center", from?: Origin) {
   if (!dock) return;
+  const params = { ...c.params, from };
   const open = dock.getPanel(c.id);
   if (open) {
-    open.api.updateParameters(c.params);
+    open.api.updateParameters(params);
     return open.api.setActive();
   }
-  dock.addPanel({ id: c.id, component: c.kind, tabComponent: "node", title: c.id, params: c.params, position: typeof at === "string" ? { referenceGroup: groupFor(dock, at) } : at });
+  dock.addPanel({ id: c.id, component: c.kind, tabComponent: "node", title: c.id, params, position: typeof at === "string" ? { referenceGroup: groupFor(dock, at) } : at });
   if (at === "right") setChrome({ inspector: true });
 }
 
@@ -220,9 +234,9 @@ function onEnter(e: KeyboardEvent) {
   if (focusActiveComposer()) e.preventDefault();
 }
 
-/** Shows view in a task's tab, opening the tab where at says when it is not open yet. */
-function openView(task: Addr, view: View, at: Area | AddPanelPositionOptions = "center") {
-  openContent(taskTab(task, view), at);
+/** Shows view in a task's tab, opening the tab where at says when it is not open yet; from is the session it goes back to. */
+function openView(task: Addr, view: View, at: Area | AddPanelPositionOptions = "center", from?: Origin) {
+  openContent(taskTab(task, view), at, from);
   if (view.kind === "session") rememberSession(task, view.addr);
 }
 
@@ -236,10 +250,11 @@ async function chatView(task: Addr): Promise<View> {
 /** Focuses a task and shows its tab: as it is when open, else on its chat. */
 export async function openTask(task: Addr) {
   const open = dock?.getPanel(task);
+  const from = origin();
   setFocus(focusOf(task, open?.params) ?? task, task);
   if (open) return open.api.setActive();
   const view = await chatView(task);
-  openView(task, view);
+  openView(task, view, "center", from);
   if (view.kind === "session") setFocus(view.addr, task);
   focusComposer(task);
 }
@@ -256,32 +271,36 @@ export function openSession(session: Addr, task: Addr, replacing?: string) {
 export function newSession(area: Area = "center") {
   const task = taskOf(getFocus());
   if (!task) return;
+  const from = origin();
   setFocus(task);
-  openView(task, { kind: "new" }, area);
+  openView(task, { kind: "new" }, area, from);
 }
 
 /** Opens the draft tab of a new task in a project. */
 export function newDraft(project: Addr) {
+  const from = origin();
   setFocus(project);
-  openContent(draftTab(project));
+  openContent(draftTab(project), "center", from);
 }
 
 /** Shows an artifact in its task's tab, opening the tab in the center unless another area is given. */
 export function openArtifact(artifact: Addr, area: Area = "center") {
   const task = taskOf(artifact);
+  const from = origin();
   setFocus(artifact);
-  if (task) openView(task, { kind: "artifact", addr: artifact }, area);
+  if (task) openView(task, { kind: "artifact", addr: artifact }, area, from);
 }
 
 /** Shows a task's changes in its tab, scrolled to file when given. */
 export function openDiff(task: Addr, file?: string) {
+  const from = origin();
   setFocus(task);
-  openView(task, diffView(file));
+  openView(task, diffView(file), "center", from);
 }
 
 /** Shows a terminal in its task's chat pane and opens the task, or in its own tab when it belongs to no task. */
 export function openTerminal(terminal: Addr, task: Addr) {
-  if (!task) return openContent(terminalTab(terminal));
+  if (!task) return openContent(terminalTab(terminal), "center", origin());
   showTerminal(task, terminal);
   return openTask(task);
 }
@@ -303,9 +322,10 @@ function arrange(api: DockviewApi, name: string) {
   const view = (api.activePanel?.params as Params | undefined)?.view;
   const session = focus.startsWith("session:") ? focus : view?.kind === "session" ? view.addr : task && latest(sessionsOf(task))?.addr;
   const a = arrangement(name, task, session ?? null);
+  const from = origin();
   api.clear();
   right = new Set();
-  a.tabs.forEach((c) => openContent(c));
+  a.tabs.forEach((c) => openContent(c, "center", from));
   inspectorTools.forEach((id) => openPanel(id, "right"));
   api.getPanel(inspectorTools[0])?.api.setActive();
   if (a.tabs[0]) api.getPanel(a.tabs[0].id)?.api.setActive();
@@ -318,7 +338,9 @@ export function applyPreset(name: string, layout?: unknown) {
   if (!isCurrent(layout)) return arrange(dock, layout ? "Default" : name);
   try {
     right = new Set(layout.right);
+    lastContent = "";
     dock.fromJSON(layout.dock);
+    lastContent ||= groupsOf(dock, "center").flatMap((g) => [g.activePanel, ...g.panels]).find((p) => p && kindOf(p.id))?.id ?? "";
     enforce(dock);
     setChrome(layout.chrome);
   } catch (e) {
@@ -395,8 +417,9 @@ export function focusPanel(n: number) {
   if (strip[n - 1]) dock?.getPanel(strip[n - 1].id)?.api.setActive();
 }
 
-/** Re-reads the workspace panes into the strip, and hides the tab bars of the panes the strip stands in for. */
+/** Re-reads the workspace panes into the strip, notes the active content tab, and hides the tab bars of the panes the strip stands in for. */
 function refreshStrip(api: DockviewApi) {
+  if (api.activePanel && kindOf(api.activePanel.id)) lastContent = api.activePanel.id;
   for (const g of api.groups) if (g.header.hidden !== isCenter(g)) g.header.hidden = isCenter(g);
   panes = api.groups
     .filter(isCenter)
@@ -844,11 +867,47 @@ function TaskPanel({ api, params: { task, view = { kind: "new" } } }: IDockviewP
   );
 }
 
+/** The bar above a tab that shows no session, with the button back to the one it came from; a tool panel has it only in the center column. */
+function BackBar({ api, params }: IDockviewPanelProps<Params>) {
+  const focus = useFocus();
+  const { tree, loose } = useTree();
+  const center = useSyncExternalStore(onStrip, () => isCenter(api.group));
+  useSyncExternalStore(onStrip, () => lastContent);
+  const tool = !kindOf(api.id);
+  if (tool ? !center : params.view?.kind === "session") return null;
+  const target = returnTo(walk([...tree, ...loose]), tool ? taskOf(focus) : params.task, tool ? origin() : params.from);
+  if (!target) return null;
+  const { task, session } = target;
+  const back = () => {
+    openSession(session.addr, task);
+    focusComposer(task);
+  };
+  return (
+    <div className="flex h-8 shrink-0 items-center border-b px-1.5">
+      <Button variant="ghost" size="xs" className="min-w-0 shrink" title="Back to the session" onClick={back}>
+        <ArrowLeft />
+        <span className="truncate">Back to {session.title}</span>
+      </Button>
+    </div>
+  );
+}
+
+function withBack(Body: FunctionComponent<IDockviewPanelProps<Params>>) {
+  return (props: IDockviewPanelProps<Params>) => (
+    <div className="flex h-full flex-col">
+      <BackBar {...props} />
+      <div className="min-h-0 flex-1">
+        <Body {...props} />
+      </div>
+    </div>
+  );
+}
+
 const components = {
-  panel: PanelHost,
-  task: TaskPanel,
-  draft: guarded("New task", ({ params }) => <DraftTask key={params.task} project={params.task} />),
-  terminal: guarded("Terminal", ({ api }) => <TerminalView key={api.id} addr={api.id} onClosed={() => api.close()} />),
+  panel: withBack(PanelHost),
+  task: withBack(TaskPanel),
+  draft: withBack(guarded("New task", ({ params }) => <DraftTask key={params.task} project={params.task} />)),
+  terminal: withBack(guarded("Terminal", ({ api }) => <TerminalView key={api.id} addr={api.id} onClosed={() => api.close()} />)),
 };
 
 const tabComponents = { node: HeaderTab };
