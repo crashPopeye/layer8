@@ -745,6 +745,7 @@ func (s *Service) deleteRows(ctx context.Context, slug string) error {
 		`sessions WHERE task_id` + inTasks,
 		`comments WHERE task_id` + inTasks,
 		`workflow_runs WHERE task_id` + inTasks,
+		`task_prs WHERE task_id` + inTasks,
 		`tasks WHERE id` + inTasks,
 	} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+rows, slug); err != nil {

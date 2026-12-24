@@ -222,12 +222,13 @@ func TestRemoveDeletesTheTreeOfATask(t *testing.T) {
 		INSERT INTO session_events (session_id, type, data) SELECT id, 'text', '{}' FROM sessions;
 		INSERT INTO approvals (session_id, request) SELECT id, '{}' FROM sessions;
 		INSERT INTO workflow_runs (task_id, workflow, steps, status, created_by) SELECT id, 'w', '[]', 'done', 'user' FROM tasks;
+		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/1', '{"number":1,"url":"u/1"}' FROM tasks;
 		INSERT INTO comments (id8, task_id, target, path, body, author) SELECT slug, id, 'diff', 'a.go', 'b', 'user' FROM tasks`); err != nil {
 		t.Fatal(err)
 	}
 	assertLeft := func(want int) {
 		t.Helper()
-		for _, table := range []string{"tasks", "sessions", "session_events", "approvals", "workflow_runs", "comments"} {
+		for _, table := range []string{"tasks", "sessions", "session_events", "approvals", "workflow_runs", "comments", "task_prs"} {
 			var n int
 			if err := e.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != want {
 				t.Fatalf("%s has %d rows, want %d (%v)", table, n, want, err)
