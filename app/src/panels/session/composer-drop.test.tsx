@@ -59,7 +59,7 @@ async function composer({ inert = false } = {}) {
     await waitFor(() => expect(doOps).toHaveBeenCalled());
     return doOps.mock.calls[0][0][0].args;
   };
-  return { drop, sent };
+  return { drop, sent, doOps };
 }
 
 it("attaches a dropped screenshot as an image", async () => {
@@ -96,4 +96,72 @@ it("ignores a drop while out of sight", async () => {
   await drop(`${shots}/shot.png`, "/Users/me/notes.txt");
   expect(screen.queryByAltText("shot.png")).toBeNull();
   expect(screen.queryByTitle("/Users/me/notes.txt")).toBeNull();
+});
+
+/** Makes the next read of a dropped file wait until the returned function gives its result. */
+function slowRead() {
+  let finish!: (r: { name: string; mediaType: string; data: string } | Promise<never>) => void;
+  tauri.invoke.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+  return (r: Parameters<typeof finish>[0]) => act(async () => finish(r));
+}
+const slow = { name: "slow.png", mediaType: "image/png", data: "c2xvdw==" };
+const pasteImage = (name: string) =>
+  fireEvent.paste(screen.getByLabelText("Message"), {
+    clipboardData: { files: [new File(["pasted"], name, { type: "image/png" })], getData: () => "" },
+  });
+
+it("sends once a dropped file is read, with the file", async () => {
+  const { drop, sent, doOps } = await composer();
+  const finish = slowRead();
+  await drop(`${shots}/slow.png`);
+  const args = sent();
+  await act(async () => {});
+  expect(doOps).not.toHaveBeenCalled();
+  await finish(slow);
+  expect(await args).toEqual({ text: "Look", images: [{ mediaType: "image/png", data: slow.data }] });
+  expect(doOps).toHaveBeenCalledTimes(1);
+});
+
+it("does not send without a dropped file it could not read", async () => {
+  const { drop, doOps } = await composer();
+  const finish = slowRead();
+  await drop(`${shots}/slow.png`);
+  fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Look" } });
+  fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+  await finish(Promise.reject("read slow.png: gone"));
+  expect(screen.getByText(/^Could not attach slow\.png/)).toBeTruthy();
+  expect(doOps).not.toHaveBeenCalled();
+  expect((screen.getByLabelText("Message") as HTMLTextAreaElement).value).toBe("Look");
+});
+
+it("keeps what is dropped while a message is on its way", async () => {
+  const { drop, sent, doOps } = await composer();
+  let arrive!: () => void;
+  doOps.mockImplementationOnce(() => new Promise((resolve) => (arrive = () => resolve([{ ok: true, addr: "" }]))));
+  await drop(`${shots}/one.png`, "/Users/me/one.txt");
+  await sent();
+  await drop(`${shots}/two.png`, "/Users/me/two.txt");
+  await act(async () => arrive());
+  expect(screen.getAllByRole("img").map((i) => i.getAttribute("alt"))).toEqual(["two.png"]);
+  expect(screen.queryByTitle("/Users/me/one.txt")).toBeNull();
+  expect(screen.getByTitle("/Users/me/two.txt")).toBeTruthy();
+});
+
+it("clears the error once an image is pasted", async () => {
+  const { drop } = await composer();
+  await drop(`${shots}/broken.png`);
+  expect(screen.getByText(/^Could not attach/)).toBeTruthy();
+  pasteImage("pasted.png");
+  expect(await screen.findByAltText("pasted.png")).toBeTruthy();
+  expect(screen.queryByText(/^Could not attach/)).toBeNull();
+});
+
+it("keeps both a pasted image and one dropped at the same time", async () => {
+  const { drop } = await composer();
+  const finish = slowRead();
+  await drop(`${shots}/slow.png`);
+  pasteImage("pasted.png");
+  await finish(slow);
+  await screen.findByAltText("pasted.png");
+  expect(screen.getAllByRole("img").map((i) => i.getAttribute("alt")).sort()).toEqual(["pasted.png", "slow.png"]);
 });
