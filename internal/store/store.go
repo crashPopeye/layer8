@@ -174,6 +174,9 @@ var migrations = []string{
 			JOIN tasks r ON r.id = coalesce(t.root_id, t.id)
 			WHERE e.type = 'tool_use' AND e.at >= s.created_at AND json_extract(e.data, '$.name') IN ('Write', 'Edit'))
 		WHERE instr(file, dir) > 0;`,
+	`ALTER TABLE comments ADD COLUMN side_end TEXT NOT NULL DEFAULT '';
+	ALTER TABLE comments ADD COLUMN col INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE comments ADD COLUMN col_end INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // Open opens the database at path and applies pending migrations.

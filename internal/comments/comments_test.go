@@ -186,3 +186,67 @@ func TestSendNeedsALiveSession(t *testing.T) {
 		t.Fatal("comments changed without a send")
 	}
 }
+
+func TestDiffCommentPlaces(t *testing.T) {
+	const quote = "\tw.WriteHeader(503)"
+	e, log := newEnv(t, map[string]string{"aaaa0001": "idle"})
+	for _, tt := range []struct {
+		name  string
+		args  map[string]any
+		where string
+	}{
+		{"a word", map[string]any{"line": 42, "col": 16, "colEnd": 18}, "line 42, columns 16-18 (diff)"},
+		{"a deleted word", map[string]any{"line": 41, "side": "old", "col": 2, "colEnd": 2}, "line 41, columns 2-2 (diff, base version)"},
+		{"several lines", map[string]any{"line": 42, "lineEnd": 44, "col": 16, "colEnd": 3}, "lines 42-44, columns 16-3 (diff)"},
+		{"deleted to added", map[string]any{"line": 41, "side": "old", "lineEnd": 42, "sideEnd": "new"}, "from base line 41 to line 42 (diff)"},
+		{"base line after the current one", map[string]any{"line": 50, "side": "old", "lineEnd": 42, "sideEnd": "new", "col": 9, "colEnd": 4}, "from base line 50 to line 42, columns 9-4 (diff)"},
+		{"added to deleted", map[string]any{"line": 7, "lineEnd": 9, "sideEnd": "old"}, "from line 7 to base line 9 (diff)"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			args := map[string]any{"path": "main.go", "body": "Return 429", "quote": quote}
+			for k, v := range tt.args {
+				args[k] = v
+			}
+			addr := e.OK("task:feat", "add-comment", args).Addr
+
+			got := e.Get(addr).Fields
+			for k, v := range tt.args {
+				if n, ok := v.(int); ok {
+					v = float64(n)
+				}
+				if got[k] != v {
+					t.Errorf("%s = %v, want %v", k, got[k], v)
+				}
+			}
+
+			e.OK("task:feat", "send-comments", nil)
+			want := "1. " + string(addr) + " on main.go " + tt.where + "\n   > " + quote + "\n   Return 429\n"
+			if text := (*log)[len(*log)-1].text; !strings.HasSuffix(text, want) {
+				t.Errorf("message lacks %q:\n%s", want, text)
+			}
+		})
+	}
+}
+
+func TestDiffCommentRejectsBadPlaces(t *testing.T) {
+	e, _ := newEnv(t, nil)
+	for _, tt := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"line": -1}, "start at 1"},
+		{map[string]any{"line": 1, "col": 3}, "come together"},
+		{map[string]any{"line": 1, "colEnd": 3}, "come together"},
+		{map[string]any{"line": 1, "col": -1, "colEnd": 3}, "start at 1"},
+		{map[string]any{"col": 1, "colEnd": 3}, "need a line"},
+		{map[string]any{"line": 1, "col": 5, "colEnd": 4}, "before col"},
+		{map[string]any{"line": 1, "lineEnd": 1, "side": "new", "sideEnd": "new", "col": 5, "colEnd": 4}, "before col"},
+		{map[string]any{"line": 1, "sideEnd": "new"}, "needs line and lineEnd"},
+		{map[string]any{"lineEnd": 1, "sideEnd": "new"}, "needs line and lineEnd"},
+	} {
+		tt.args["path"], tt.args["body"] = "main.go", "x"
+		if r := e.Do("task:feat", "add-comment", tt.args); r.OK || !strings.Contains(r.Message, tt.want) {
+			t.Errorf("%v: %+v, want an error with %q", tt.args, r, tt.want)
+		}
+	}
+}

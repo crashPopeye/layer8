@@ -153,6 +153,9 @@
 .shiki span {
   color: var(--shiki-light);
 }
+.diff {
+  tab-size: 4;
+}
 .code pre {
   margin: 0;
   padding: 10px 12px;
@@ -198,6 +201,22 @@
 .commented {
   background: color-mix(in oklab, var(--primary) 14%, transparent);
   box-shadow: inset 2px 0 0 var(--primary);
+}
+
+.changed-add {
+  background: color-mix(in oklab, var(--ok) 10%, transparent);
+}
+.changed-del {
+  background: color-mix(in oklab, var(--bad) 10%, transparent);
+}
+
+.commented-text {
+  box-shadow: inset 0 -2px var(--primary);
+}
+
+[data-select="left"] [data-col="right"],
+[data-select="right"] [data-col="left"] {
+  user-select: none;
 }
 
 .strip-drop-target {

@@ -51,7 +51,9 @@ The **Changes** panel lists the files the task changed against its base branch. 
 | **Committed** | what is |
 | **Side by side** / **Unified** | two columns, or one |
 
-Click a line number to comment on that line. For several lines, select them and press `C`.
+Code is colored by language, and the words that changed inside a modified line have a stronger background.
+
+Click a line number to comment on that line. Select any code and click **Comment** or press `C` to comment on exactly that. Comments on lines that are no longer in the diff are listed under **Not in this diff**.
 
 ## Send the comments
 

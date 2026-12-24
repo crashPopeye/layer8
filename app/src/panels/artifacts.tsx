@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Loading } from "@/components/ui/spinner";
 import { commentsOf, marksOf } from "@/comments/model";
-import { CommentBox, CommentList, SendComments, useCShortcut } from "@/comments/ui";
+import { CommentBox, CommentButton, CommentList, SendComments, useCShortcut } from "@/comments/ui";
 import { sessionOf, taskOf, useFocus } from "@/lib/focus";
 import { useClient, useNode } from "@/lib/react";
 import { runAction } from "@/lib/run-action";
@@ -58,12 +58,7 @@ function ArtifactView({ addr, task }: { addr: Addr; task: Addr }) {
     <>
       <div ref={box} className="relative flex min-h-0 flex-1 flex-col">
         <Viewer src={node.fields.url as string} name={node.title} version={node.fields.modified} marks={marks} onSelectText={pick} />
-        {at && !writing && (
-          <Button size="xs" className="absolute z-20" style={at} onMouseDown={(e) => e.preventDefault()} onClick={open}>
-            <MessageSquarePlus />
-            Comment <kbd className="opacity-60">C</kbd>
-          </Button>
-        )}
+        {at && !writing && <CommentButton style={at} onClick={open} />}
         {writing && (
           <CommentBox
             className="absolute z-20 w-72"

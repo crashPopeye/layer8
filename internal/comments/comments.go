@@ -27,7 +27,10 @@ type Comment struct {
 	Path       string    `json:"path"`
 	Line       int       `json:"line,omitempty"`
 	LineEnd    int       `json:"lineEnd,omitempty"`
+	Col        int       `json:"col,omitempty"`
+	ColEnd     int       `json:"colEnd,omitempty"`
 	Side       string    `json:"side,omitempty"`
+	SideEnd    string    `json:"sideEnd,omitempty"`
 	Quote      string    `json:"quote,omitempty"`
 	Body       string    `json:"body"`
 	Status     string    `json:"status"`
@@ -83,13 +86,16 @@ func Register(t *tree.Tree, db *sql.DB) *Service {
 	t.AddChildren("artifact", s.artifactChildren)
 	t.Extend("task",
 		tree.Action{
-			Name: "add-comment", Help: "Comment on a line of the task's diff", Run: s.addDiffComment,
+			Name: "add-comment", Help: "Comment on lines of the task's diff, or on exact columns of them", Run: s.addDiffComment,
 			Args: json.RawMessage(`{"type":"object","required":["path","body"],"properties":{
 				"path":{"type":"string","description":"File path relative to the worktree"},
 				"body":{"type":"string"},
 				"line":{"type":"integer","description":"Line number on the given side"},
-				"lineEnd":{"type":"integer"},
+				"lineEnd":{"type":"integer","description":"Last line, defaults to line"},
+				"col":{"type":"integer","description":"First character commented on in line, from 1 in UTF-16 units; needs colEnd"},
+				"colEnd":{"type":"integer","description":"Last character commented on in lineEnd, included"},
 				"side":{"enum":["old","new"],"description":"new (default) numbers lines in the current file, old in the base"},
+				"sideEnd":{"enum":["old","new"],"description":"Side lineEnd is numbered on, for a range over both deleted and added lines"},
 				"quote":{"type":"string"}}}`),
 		},
 		tree.Action{
@@ -111,7 +117,7 @@ func hasOpen(n tree.Node) bool {
 	return slices.ContainsFunc(list, func(c Comment) bool { return c.Status == "open" })
 }
 
-const commentQuery = `SELECT c.id8, c.target, t.slug, c.path, c.line, c.line_end, c.side, c.quote, c.body, c.status, c.reply,
+const commentQuery = `SELECT c.id8, c.target, t.slug, c.path, c.line, c.line_end, c.col, c.col_end, c.side, c.side_end, c.quote, c.body, c.status, c.reply,
 	c.author, c.resolved_by, c.sent_to, c.created_at
 	FROM comments c JOIN tasks t ON t.id = c.task_id `
 
@@ -125,8 +131,8 @@ func (s *Service) query(ctx context.Context, where string, args ...any) ([]Comme
 	for rows.Next() {
 		var c Comment
 		var id8, slug string
-		if err := rows.Scan(&id8, &c.Target, &slug, &c.Path, &c.Line, &c.LineEnd, &c.Side, &c.Quote, &c.Body, &c.Status, &c.Reply,
-			&c.Author, &c.ResolvedBy, &c.SentTo, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&id8, &c.Target, &slug, &c.Path, &c.Line, &c.LineEnd, &c.Col, &c.ColEnd, &c.Side, &c.SideEnd, &c.Quote,
+			&c.Body, &c.Status, &c.Reply, &c.Author, &c.ResolvedBy, &c.SentTo, &c.CreatedAt); err != nil {
 			return nil, err
 		}
 		c.Addr, c.Task, c.root = tree.Addr("comment:"+id8), tasks.AddrOf(slug), rootOf(slug)
@@ -202,8 +208,30 @@ func (s *Service) taskFields(ctx context.Context, n tree.Node) (map[string]any, 
 }
 
 type place struct {
-	Body, Quote, Side string
-	Line, LineEnd     int
+	Body, Quote   string
+	Side, SideEnd string
+	Line, LineEnd int
+	Col, ColEnd   int
+}
+
+// check reports why the place cannot be stored.
+func (p place) check() error {
+	oneLine := p.Line == p.LineEnd && (p.SideEnd == "" || p.SideEnd == p.Side)
+	switch {
+	case p.Line < 0 || p.LineEnd < 0:
+		return errors.New("line numbers start at 1")
+	case p.SideEnd != "" && (p.Line == 0 || p.LineEnd == 0):
+		return errors.New("sideEnd needs line and lineEnd")
+	case p.Col == 0 && p.ColEnd == 0:
+		return nil
+	case p.Col < 1 || p.ColEnd < 1:
+		return errors.New("col and colEnd come together and start at 1")
+	case p.Line == 0:
+		return errors.New("col and colEnd need a line")
+	case oneLine && p.ColEnd < p.Col:
+		return errors.New("colEnd is before col")
+	}
+	return nil
 }
 
 func (s *Service) insert(ctx context.Context, slug, target, path string, p place, by tree.Actor) (tree.Addr, error) {
@@ -211,17 +239,19 @@ func (s *Service) insert(ctx context.Context, slug, target, path string, p place
 	if p.Body == "" {
 		return "", errors.New("comment body is empty")
 	}
-	if p.Line < 0 || p.LineEnd < 0 {
-		return "", errors.New("line numbers start at 1")
+	if p.SideEnd == "" {
+		p.LineEnd = max(p.LineEnd, p.Line)
 	}
-	p.LineEnd = max(p.LineEnd, p.Line)
+	if err := p.check(); err != nil {
+		return "", err
+	}
 	for {
 		b := make([]byte, 4)
 		rand.Read(b)
 		id8 := hex.EncodeToString(b)
-		_, err := s.db.ExecContext(ctx, `INSERT INTO comments (id8, task_id, target, path, line, line_end, side, quote, body, author)
-			SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks WHERE slug = ?`,
-			id8, target, path, p.Line, p.LineEnd, p.Side, p.Quote, p.Body, by.String(), slug)
+		_, err := s.db.ExecContext(ctx, `INSERT INTO comments (id8, task_id, target, path, line, line_end, col, col_end, side, side_end, quote, body, author)
+			SELECT ?, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tasks WHERE slug = ?`,
+			id8, target, path, p.Line, p.LineEnd, p.Col, p.ColEnd, p.Side, p.SideEnd, p.Quote, p.Body, by.String(), slug)
 		if err == nil {
 			return tree.Addr("comment:" + id8), nil
 		}

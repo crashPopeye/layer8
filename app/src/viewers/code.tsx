@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Lines } from "@/comments/model";
+import { shikiOptions } from "./shiki";
 
 const maxHighlighted = 300_000;
 
@@ -14,8 +15,7 @@ export function Code({ text, lang, marks }: { text: string; lang: string; marks?
       .then(({ codeToHtml, bundledLanguages }) =>
         codeToHtml(text, {
           lang: lang in bundledLanguages ? lang : "text",
-          themes: { light: "github-light", dark: "github-dark" },
-          defaultColor: false,
+          ...shikiOptions,
         }),
       )
       .then(

@@ -1,4 +1,4 @@
-import { Check, Pencil, RotateCcw, Send, Trash2 } from "lucide-react";
+import { Check, MessageSquarePlus, Pencil, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useEffect, useState, type CSSProperties, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -58,6 +58,16 @@ export function CommentBox({
         </Button>
       </div>
     </div>
+  );
+}
+
+/** The floating button that opens a comment on the selected text; pressing it keeps the selection. */
+export function CommentButton({ style, onClick }: { style: CSSProperties; onClick: () => void }) {
+  return (
+    <Button size="xs" className="absolute z-20" style={style} onMouseDown={(e) => e.preventDefault()} onClick={onClick}>
+      <MessageSquarePlus />
+      Comment <kbd className="opacity-60">C</kbd>
+    </Button>
   );
 }
 

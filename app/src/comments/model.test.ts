@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { covers, lineLabel, liveSession, locate, type Comment } from "./model";
+import { lineLabel, liveSession, locate } from "./model";
 
 const plan = `# Plan: rate-limit uploads
 
@@ -48,15 +48,13 @@ describe("locate", () => {
   });
 });
 
-const comment = (c: Partial<Comment>) => ({ line: 0, ...c }) as Comment;
-
-it("covers a line range, and a single line without lineEnd", () => {
-  expect(covers(comment({ line: 3, lineEnd: 5 }), 5)).toBe(true);
-  expect(covers(comment({ line: 3, lineEnd: 5 }), 6)).toBe(false);
-  expect(covers(comment({ line: 3 }), 3)).toBe(true);
-  expect(covers(comment({}), 0)).toBe(false);
+it("labels lines, columns and ranges over both sides", () => {
+  expect(lineLabel({})).toBe("");
   expect(lineLabel({ line: 3, lineEnd: 5 })).toBe("L3-5");
   expect(lineLabel({ line: 3, lineEnd: 3 })).toBe("L3");
+  expect(lineLabel({ line: 42, lineEnd: 42, col: 16, colEnd: 18 })).toBe("L42:16-18");
+  expect(lineLabel({ line: 3, lineEnd: 5, col: 7, colEnd: 2 })).toBe("L3:7-5:2");
+  expect(lineLabel({ side: "old", line: 41, sideEnd: "new", lineEnd: 42 })).toBe("L41 (base)-L42");
 });
 
 it("sends to the last session that is neither done nor failed", () => {
