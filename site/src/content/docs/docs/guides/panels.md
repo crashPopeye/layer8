@@ -104,7 +104,7 @@ Open a panel from **+**, from ⌘K, or with `layer8 do ui:layout open-panel pane
 |---|---|---|---|
 | **Artifacts** | `artifacts` | right | the task tree's shared files; click one to open it in the task's tab |
 | **Changes** | `changes` | right | the changed files against the base branch, and **Open diff** |
-| **PR** | `pr` | right | the pull request of the task and of its sub-tasks: state, checks, failing logs, review threads |
+| **PR** | `pr` | right | the pull requests of the task and of its sub-tasks: state, checks, failing logs, review threads |
 | **Files** | `files` | right | the worktree, with a file viewer |
 | **Theme** | `theme` | right | the [theme editor](#themes) |
 | **Plugins** | `plugins` | right | each plugin's status, what it registered, and its error |

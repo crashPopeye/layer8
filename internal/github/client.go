@@ -165,6 +165,8 @@ var timestamp = regexp.MustCompile(`^\d{4}-\d\d-\d\dT[\d:.]+Z `)
 // PR is a pull request's state as a task shows it.
 type PR struct {
 	Number            int      `json:"number"`
+	Title             string   `json:"title"`
+	Head              string   `json:"head"`
 	URL               string   `json:"url"`
 	State             string   `json:"state"`
 	Draft             bool     `json:"draft"`
@@ -200,7 +202,7 @@ type Thread struct {
 const statusQuery = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
-      number url state isDraft baseRefName mergeable reviewDecision
+      number title url state isDraft headRefName baseRefName mergeable reviewDecision
       reviewThreads(first: 100) { nodes { isResolved isOutdated path line
         comments(first: 50) { totalCount nodes { author { login } body url } } } }
       commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
@@ -216,9 +218,11 @@ type statusData struct {
 	Repository struct {
 		PullRequest *struct {
 			Number         int
+			Title          string
 			URL            string
 			State          string
 			IsDraft        bool
+			HeadRefName    string
 			BaseRefName    string
 			Mergeable      string
 			ReviewDecision string
@@ -275,7 +279,7 @@ func (c *Client) Status(ctx context.Context, repo string, number int) (PR, error
 	if p == nil {
 		return PR{}, fmt.Errorf("%s has no pull request #%d", repo, number)
 	}
-	pr := PR{Number: p.Number, URL: p.URL, State: strings.ToLower(p.State), Draft: p.IsDraft, Base: p.BaseRefName,
+	pr := PR{Number: p.Number, Title: p.Title, Head: p.HeadRefName, URL: p.URL, State: strings.ToLower(p.State), Draft: p.IsDraft, Base: p.BaseRefName,
 		Mergeable: strings.ToLower(p.Mergeable), ReviewDecision: strings.ToLower(p.ReviewDecision), Checks: []Check{}, Threads: []Thread{}}
 	for _, t := range p.ReviewThreads.Nodes {
 		if t.IsResolved || len(t.Comments.Nodes) == 0 {

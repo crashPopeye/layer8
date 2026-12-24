@@ -1,6 +1,7 @@
 package github_test
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -26,6 +27,8 @@ type fakeGitHub struct {
 	pulls    map[string][]pull
 	created  []github.NewPR
 	state    string
+	states   map[int]string
+	reads    []int
 	graphql  int
 	logFetch int
 }
@@ -55,7 +58,8 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.graphql++
 		var q struct{ Variables struct{ Number int } }
 		json.NewDecoder(r.Body).Decode(&q)
-		w.Write([]byte(strings.NewReplacer("NUMBER", itoa(q.Variables.Number), "STATE", f.state).Replace(statusJSON)))
+		f.reads = append(f.reads, q.Variables.Number)
+		w.Write([]byte(strings.NewReplacer("NUMBER", itoa(q.Variables.Number), "STATE", cmp.Or(f.states[q.Variables.Number], f.state)).Replace(statusJSON)))
 	case r.URL.Path == "/repos/o/api/actions/jobs/55/logs":
 		http.Redirect(w, r, "/blob/55", http.StatusFound)
 	case r.URL.Path == "/blob/55":
@@ -73,7 +77,7 @@ func itoa(n int) string {
 }
 
 const statusJSON = `{"data":{"repository":{"pullRequest":{
-  "number":NUMBER,"url":"https://github.com/o/api/pull/NUMBER","state":"STATE","isDraft":true,"baseRefName":"rate-limit",
+  "number":NUMBER,"title":"Title NUMBER","headRefName":"head-NUMBER","url":"https://github.com/o/api/pull/NUMBER","state":"STATE","isDraft":true,"baseRefName":"rate-limit",
   "mergeable":"MERGEABLE","reviewDecision":"CHANGES_REQUESTED",
   "reviewThreads":{"nodes":[
     {"isResolved":false,"isOutdated":false,"path":"limit.go","line":12,"comments":{"totalCount":2,"nodes":[{"author":{"login":"rev"},"body":"use a const","url":"https://x/c1"}]}},
@@ -87,18 +91,19 @@ type env struct {
 	*testkit.Env
 	gh      *fakeGitHub
 	svc     *github.Service
+	client  *github.Client
 	changes [][]tree.Addr
 }
 
 func setup(t *testing.T) *env {
 	t.Helper()
-	e := &env{gh: &fakeGitHub{pulls: map[string][]pull{}, state: "OPEN"}}
+	e := &env{gh: &fakeGitHub{pulls: map[string][]pull{}, state: "OPEN", states: map[int]string{}}}
 	srv := httptest.NewServer(e.gh)
 	t.Cleanup(srv.Close)
-	client := &github.Client{API: srv.URL, HTTP: srv.Client(), Token: github.GHToken("t0k")}
+	e.client = &github.Client{API: srv.URL, HTTP: srv.Client(), Token: github.GHToken("t0k")}
 	e.Env = testkit.New(t, map[string]string{"a.txt": "a\n"}, func(k *testkit.Env) {
 		diff.Register(k.Tree)
-		e.svc = github.Register(k.Tree, k.DB, client)
+		e.svc = github.Register(k.Tree, k.DB, e.client)
 	})
 	e.Tree.OnChange = func(addrs []tree.Addr) { e.changes = append(e.changes, addrs) }
 	testkit.Git(t, e.Repo, "config", "remote.origin.url", "https://github.com/o/api.git")
