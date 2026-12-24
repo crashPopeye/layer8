@@ -231,10 +231,17 @@ function open(ops: Op[], shown: Diff, comments: Comment[]) {
 const codeOf = (text: string) => [...document.querySelectorAll("[data-code]")].find((el) => el.textContent === text)!;
 const underlined = () => [...document.querySelectorAll(".commented-text")].map((el) => el.textContent).join("");
 
-/** Selects characters of a line shown without colors yet. */
+/** The text node and offset of a character of a line. */
+function pointIn(el: Element, offset: number): [globalThis.Node, number] {
+  const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let text = texts.nextNode()!;
+  for (; offset > text.textContent!.length; text = texts.nextNode()!) offset -= text.textContent!.length;
+  return [text, offset];
+}
+
+/** Selects characters of a line. */
 function selectIn(el: Element, from: number, to: number) {
-  const text = el.firstChild!.firstChild!;
-  getSelection()!.setBaseAndExtent(text, from, text, to);
+  getSelection()!.setBaseAndExtent(...pointIn(el, from), ...pointIn(el, to));
 }
 
 const plain: Diff = { ...diff, files: [{ ...diff.files[0], path: "notes.unknown" }] };
@@ -242,7 +249,7 @@ const plain: Diff = { ...diff, files: [{ ...diff.files[0], path: "notes.unknown"
 it("comments on selected code with the button, and keeps the draft when C is pressed", async () => {
   const ops: Op[] = [];
   open(ops, plain, []);
-  await screen.findByText("func serve() {}");
+  await waitFor(() => expect(codeOf("func serve() {}")).toBeTruthy());
   selectIn(codeOf("func serve() {}"), 5, 10);
   fireEvent.mouseUp(document);
   fireEvent.click(await screen.findByRole("button", { name: /Comment C/ }));
@@ -266,7 +273,7 @@ it("comments on selected code with the button, and keeps the draft when C is pre
 
 it("comments on selected code with C, and hides the button once nothing is selected", async () => {
   open([], plain, []);
-  await screen.findByText("func serve() {}");
+  await waitFor(() => expect(codeOf("func serve() {}")).toBeTruthy());
   selectIn(codeOf("func serve() {}"), 5, 10);
   fireEvent.keyUp(document, { key: "ArrowRight", shiftKey: true });
   await screen.findByRole("button", { name: /Comment C/ });
@@ -303,4 +310,18 @@ it("shows a comment on a base context line once side by side, and lists the ones
   expect(screen.getByText("Rename the package").closest("section")).toBeTruthy();
   expect(screen.getByText("Not in this diff").parentElement?.textContent).toContain("Line that left");
   expect(screen.getByText("Not in this diff").parentElement?.textContent).not.toContain("Rename the package");
+});
+
+it("marks the changed words of a line in both layouts, along with a comment on them", async () => {
+  open([], diff, [{ ...comment, col: 6, colEnd: 10, quote: "serve" }]);
+  await screen.findByText("Name it Serve", { selector: "p" });
+  const textsOf = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.textContent);
+  const expectMarks = () => {
+    expect(textsOf(".changed-del")).toEqual(["old"]);
+    expect(textsOf(".changed-add")).toEqual(["serve"]);
+    expect(textsOf(".changed-add.commented-text")).toEqual(["serve"]);
+  };
+  expectMarks();
+  fireEvent.click(screen.getByTitle("Side by side"));
+  expectMarks();
 });

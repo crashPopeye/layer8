@@ -34,6 +34,7 @@ import {
   type Span,
 } from "./model";
 import { readSelection } from "./selection";
+import { changesIn } from "./words";
 
 /** The focused task's changed files with their line counts; a click opens the diff tab at that file. */
 export function ChangesList() {
@@ -325,6 +326,7 @@ interface Threads {
 }
 
 const noComments: Comment[] = [];
+const noSpans = new Map<Line, Span[]>();
 
 /** The diff comments of a node by file path, the same map until one of them changes. */
 function useCommentsByPath(node: L8Node | null): Map<string, Comment[]> {
@@ -422,7 +424,9 @@ const FileDiff = memo(function FileDiff({ file, split, reveal, ...threads }: Fil
     if (reveal) setCollapsed(false);
   }
   const near = useNear(section);
-  const tokens = useTokens(file, near && !collapsed);
+  const wanted = near && !collapsed;
+  const tokens = useTokens(file, wanted);
+  const changes = useMemo(() => (wanted ? changesIn(file) : noSpans), [file, wanted]);
   const { comments, draft } = threads;
   const unresolved = useMemo(() => comments.filter((c) => c.status !== "resolved"), [comments]);
   const marks = useMemo(() => marksIn(file, [...unresolved.filter(hasLines), ...(draft ? [draft] : [])]), [file, unresolved, draft]);
@@ -434,8 +438,9 @@ const FileDiff = memo(function FileDiff({ file, split, reveal, ...threads }: Fil
   const num = (n: number | undefined, l?: Line, column?: Column) => (
     <Num n={n} column={column} marked={!!l && marks.has(l)} onClick={l && (() => draftLine(l))} />
   );
+  const spans = (l: Line) => [...(changes.get(l) ?? []), ...(marks.get(l) ?? [])];
   const code = (l?: Line, column?: Column) => (
-    <Code line={l} index={l && indexes.get(l)} tokens={l && tokens.get(l)} marks={l && marks.get(l)} column={column} />
+    <Code line={l} index={l && indexes.get(l)} tokens={l && tokens.get(l)} spans={l && spans(l)} column={column} />
   );
   return (
     <section
@@ -537,7 +542,7 @@ function Num({ n, column, marked, onClick }: { n?: number; column?: Column; mark
 }
 
 /** A line's code cell; in a side-by-side column it carries the tint its row has otherwise. */
-function Code({ line, index, tokens, marks = [], column }: { line?: Line; index?: number; tokens?: Token[]; marks?: Span[]; column?: Column }) {
+function Code({ line, index, tokens, spans = [], column }: { line?: Line; index?: number; tokens?: Token[]; spans?: Span[]; column?: Column }) {
   return (
     <td
       data-col={column}
@@ -547,7 +552,7 @@ function Code({ line, index, tokens, marks = [], column }: { line?: Line; index?
         <>
           <span className="select-none text-muted-foreground">{sign[line.kind]}</span>
           <span className="shiki" data-code={index}>
-            {paint(tokens ?? [{ text: textOf(line) }], marks).map((t, i) => (
+            {paint(tokens ?? [{ text: textOf(line) }], spans).map((t, i) => (
               <span key={i} style={t.style} className={t.className}>
                 {t.text}
               </span>
