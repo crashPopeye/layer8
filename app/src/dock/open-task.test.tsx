@@ -7,7 +7,7 @@ import { ClientProvider } from "@/lib/react";
 import type { Addr, Client } from "@/lib/types";
 import "@/panels";
 import { paneOf } from "@/panels/session/terminal-store";
-import { applyPreset, closeActive, closeTabsOf, Dock, newDraft, openArtifact, openDiff, openSession, openTask, show, Strip } from "./Dock";
+import { applyPreset, closeActive, closeTabsOf, Dock, moveTab, newDraft, newSession, openArtifact, openDiff, openSession, openTask, show, Strip } from "./Dock";
 
 let client: Client;
 
@@ -139,6 +139,36 @@ it("focuses the composer of a task opened in a new tab once the tab shows", asyn
   await act(() => openTask("task:none"));
   await waitFor(() => expect(document.activeElement?.getAttribute("aria-label")).toBe("Message"));
   expect(document.activeElement?.closest("[inert]")).toBeNull();
+});
+
+describe("Back to the session", () => {
+  const back = () => screen.queryAllByTitle("Back to the session").find(inSight);
+
+  it("returns to the session a view was opened from, through every view opened after it", async () => {
+    const [older] = await sessionsOf("task:two");
+    for (const open of [() => newSession(), () => openDiff("task:two"), () => openArtifact("artifact:one/03-plan.md"), () => newDraft("project:api"), () => moveTab("files", "center")]) {
+      act(() => openSession(older, "task:two"));
+      await waitFor(() => expect(active()).toBe("Two · Older"));
+      expect(back()).toBeUndefined();
+      act(open);
+      await waitFor(() => expect(back()?.textContent).toBe("Back to Older"));
+      fireEvent.click(back()!);
+      expect(getFocus()).toBe(older);
+      await waitFor(() => expect(active()).toBe("Two · Older"));
+    }
+
+    act(() => openArtifact("artifact:one/03-plan.md"));
+    act(() => openDiff("task:one"));
+    await waitFor(() => expect(back()?.textContent).toBe("Back to Older"));
+  });
+
+  it("is not shown for a task without sessions", async () => {
+    await act(() => client.doOps([{ target: "project:api", action: "create-task", args: { title: "Bare", slug: "bare" } }]));
+    await act(() => openTask("task:bare"));
+    await waitFor(() => expect(active()).toBe("Bare · New session"));
+    expect(back()).toBeUndefined();
+    act(closeActive);
+  });
 });
 
 describe("Enter outside an input", () => {

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { arrangement, draftTab, focusOf, isCurrent, keptViews, kindOf, taskTab, terminalTab, type View } from "./content";
+import { arrangement, draftTab, focusOf, isCurrent, keptViews, kindOf, returnTo, taskTab, terminalTab, type View } from "./content";
 
 it("opens the built-in presets on one tab of the focused task, on its chat or its changes", () => {
   expect(arrangement("Default", "task:a", "session:s1")).toEqual({
@@ -76,4 +76,18 @@ it("keeps a task's last chat and last document mounted behind the view it shows,
   expect(kept).toEqual([{ kind: "diff" }, other, term]);
   kept = keptViews(kept, { kind: "new" });
   expect(kept).toEqual([{ kind: "diff" }, { kind: "new" }]);
+});
+
+it("goes back to the session a view was opened from, else its task's most recent one, else nowhere", () => {
+  const session = (id: string) => ({ addr: `session:${id}`, kind: "session", title: id, status: "running" });
+  const task = (id: string, ...sessions: string[]) => ({ addr: `task:${id}`, kind: "task", title: id, children: [], sessions: sessions.map(session) });
+  const items = [task("a", "s1", "s2"), task("a/pr1", "s3"), task("none")];
+  const to = (addr: string | null, from?: { task: string; session: string }) => returnTo(items, addr, from)?.session.addr;
+
+  expect(to("task:a", { task: "task:a", session: "session:s1" })).toBe("session:s1");
+  expect(returnTo(items, "task:a", { task: "task:a/pr1", session: "session:s3" })).toMatchObject({ task: "task:a/pr1", session: { addr: "session:s3" } });
+  expect(to("task:a")).toBe("session:s2");
+  expect(to("task:a", { task: "task:a", session: "session:gone" })).toBe("session:s2");
+  expect(to("task:none")).toBeUndefined();
+  expect(to(null)).toBeUndefined();
 });
