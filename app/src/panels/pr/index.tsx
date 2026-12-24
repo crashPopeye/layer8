@@ -1,16 +1,17 @@
 import { GitPullRequest, RefreshCw } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Loading, Spinner } from "@/components/ui/spinner";
 import { show } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useAction, useNode } from "@/lib/react";
 import { openUrl } from "@/lib/tauri";
-import type { Addr } from "@/lib/types";
+import type { Addr, Node } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { prIcon } from "./badge";
-import { checkTone, prOf, prStatus, prsOf, prView, rollup, toneText, type Label, type PRRef, type Tone } from "./model";
+import { allPRs, checkTone, defaultPR, prOf, prStatus, prView, rollup, toneText, type Label, type PRRef, type Tone } from "./model";
 
-/** The focused task's pull request and its sub-tasks' pull requests: state, checks with failing logs, review threads, and the fix buttons. */
+/** The focused task's pull requests, linked and sub-tasks' ones included: state, checks with failing logs, review threads, and the fix buttons. */
 export function PRPanel() {
   const task = taskOf(useFocus());
   if (!task) {
@@ -30,43 +31,67 @@ function Pill({ label }: { label: Label }) {
   return <span className={cn("rounded-full border px-2 py-0.5 text-[11px]", toneText[label.tone])}>{label.text}</span>;
 }
 
+/** The task's pull requests: one alone in full, several as a list with the picked one below it. */
 function PullRequest({ addr }: { addr: Addr }) {
   const { node, error } = useNode(addr, 0);
-  const action = useAction(addr);
-  const can = (name: string) => node?.actions.some((a) => a.name === name) ?? false;
-  const pr = prOf(node);
-  const feedback = !action.busy && action.result && (
-    <p className={cn("select-text", action.result.ok ? "text-muted-foreground" : "text-bad")}>{action.result.message}</p>
-  );
-
+  const [picked, setPicked] = useState<string | null>(null);
   if (error) return <p className="p-3 text-bad">{error.message}</p>;
   if (!node) return <Loading className="p-3" />;
-  const subs = prsOf(node);
-  if (!pr) {
-    return (
-      <div className="flex h-full flex-col gap-4 overflow-auto p-3">
-        <div className="flex flex-col items-start gap-2 text-muted-foreground">
-          <p>No pull request yet.</p>
-          <div className="flex gap-2">
-            {can("open-pr") && (
-              <Button size="sm" disabled={!!action.busy} onClick={() => action.run("open-pr")}>
-                {action.busy === "open-pr" && <Spinner className="text-current" />}
-                Open PR
-              </Button>
-            )}
-            {can("refresh-pr") && (
-              <Button size="sm" variant="ghost" disabled={!!action.busy} onClick={() => action.run("refresh-pr")}>
-                {action.busy === "refresh-pr" && <Spinner className="text-current" />}
-                Find PR
-              </Button>
-            )}
-          </div>
-          {feedback}
-        </div>
-        {subs.length > 0 && <SubPRs prs={subs} root={addr} />}
+
+  const own = prOf(node);
+  const refs = allPRs(node);
+  const shown = refs.find((r) => r.pr.url === picked) ?? defaultPR(refs, own);
+  if (!shown) return <NoPR node={node} text="No pull request yet." />;
+  if (own && refs.length === 1) return <Detail key={own.url} item={shown} />;
+  return (
+    <div className="flex h-full flex-col">
+      {!own && <NoPR node={node} text="No pull request from this task's branch." />}
+      <PRList prs={refs} root={addr} shown={shown.pr.url} onPick={setPicked} />
+      <div className="min-h-0 flex-1 border-t">
+        <Detail key={shown.pr.url} item={shown} root={addr} />
       </div>
-    );
-  }
+    </div>
+  );
+}
+
+function Feedback({ action }: { action: ReturnType<typeof useAction> }) {
+  if (action.busy || !action.result) return null;
+  return <p className={cn("select-text", action.result.ok ? "text-muted-foreground" : "text-bad")}>{action.result.message}</p>;
+}
+
+const offers = (node: Node | null, name: string) => node?.actions.some((a) => a.name === name) ?? false;
+
+/** What a task without its own pull request offers: opening it, or looking for it on GitHub. */
+function NoPR({ node, text }: { node: Node; text: string }) {
+  const action = useAction(node.addr);
+  return (
+    <div className="flex flex-col items-start gap-2 p-3 text-muted-foreground">
+      <p>{text}</p>
+      <div className="flex gap-2">
+        {offers(node, "open-pr") && (
+          <Button size="sm" disabled={!!action.busy} onClick={() => action.run("open-pr")}>
+            {action.busy === "open-pr" && <Spinner className="text-current" />}
+            Open PR
+          </Button>
+        )}
+        {offers(node, "refresh-pr") && (
+          <Button size="sm" variant="ghost" disabled={!!action.busy} onClick={() => action.run("refresh-pr")}>
+            {action.busy === "refresh-pr" && <Spinner className="text-current" />}
+            Find PR
+          </Button>
+        )}
+      </div>
+      <Feedback action={action} />
+    </div>
+  );
+}
+
+/** One pull request in full, acting on the task it belongs to; root is the task whose list it was picked from. */
+function Detail({ item: { addr, pr }, root }: { item: PRRef; root?: Addr }) {
+  const { node } = useNode(addr, 0);
+  const action = useAction(addr);
+  const can = (name: string) => offers(node, name);
+  const start = (skill: string, title: string) => action.run("start-session", { skill, prompt: pr.url, title: `${title} #${pr.number}` });
 
   const v = prView(pr);
   return (
@@ -83,6 +108,16 @@ function PullRequest({ addr }: { addr: Addr }) {
           {action.busy === "refresh-pr" ? <Spinner className="text-current" /> : <RefreshCw />}
         </Button>
       </div>
+      {root && (pr.title || pr.head) && (
+        <p className="select-text">
+          {pr.title} <span className="font-mono text-[11px] text-muted-foreground">{pr.head}</span>
+        </p>
+      )}
+      {root && addr !== root && (
+        <Button size="sm" variant="outline" className="self-start" onClick={() => show(addr)}>
+          Open sub-task
+        </Button>
+      )}
 
       <section className="flex flex-col gap-1">
         <h3 className="flex text-[11px] text-muted-foreground">
@@ -120,56 +155,65 @@ function PullRequest({ addr }: { addr: Addr }) {
 
       {can("start-session") && (
         <div className="flex gap-2">
-          <Button size="sm" disabled={!v.canFixCI || !!action.busy} onClick={() => action.run("start-session", { skill: "fix-ci" })}>
+          <Button size="sm" disabled={!v.canFixCI || !!action.busy} onClick={() => start("fix-ci", "Fix CI")}>
             Fix CI
           </Button>
-          <Button size="sm" variant="outline" disabled={!v.canAddress || !!action.busy} onClick={() => action.run("start-session", { skill: "address-comments" })}>
+          <Button size="sm" variant="outline" disabled={!v.canAddress || !!action.busy} onClick={() => start("address-comments", "Address comments")}>
             Address comments
           </Button>
         </div>
       )}
-      {feedback}
-      {subs.length > 0 && <SubPRs prs={subs} root={addr} />}
+      <Feedback action={action} />
     </div>
   );
 }
 
 const segments = (addr: Addr) => addr.split("/").length;
 
-/** The sub-tasks' pull requests, indented by depth below root; a row focuses its sub-task, its number opens the PR. */
-function SubPRs({ prs, root }: { prs: PRRef[]; root: Addr }) {
+/** The pull requests, indented by depth below root; a row shows its PR in the panel, its number opens it on GitHub. */
+function PRList({ prs, root, shown, onPick }: { prs: PRRef[]; root: Addr; shown: string; onPick: (url: string) => void }) {
   const sum = rollup(prs.map((r) => r.pr));
   return (
-    <section className="flex flex-col gap-1">
+    <section className="flex max-h-[45%] shrink-0 flex-col gap-1 overflow-auto p-3">
       <h3 className="flex text-[11px] text-muted-foreground">
-        Sub-task PRs<span className={cn("ml-auto", toneText[sum.label.tone])}>{`${sum.merged}/${sum.total} merged`}</span>
+        Pull requests<span className={cn("ml-auto", toneText[sum.label.tone])}>{`${sum.merged}/${sum.total} merged`}</span>
       </h3>
-      {prs.map((r) => {
-        const { Icon, className } = prIcon(r.pr);
-        const status = prStatus(r.pr);
+      {prs.map(({ addr, title, pr }) => {
+        const { Icon, className } = prIcon(pr);
+        const status = prStatus(pr);
+        const checks = pr.state === "open" && pr.checksState;
         return (
           <div
-            key={r.addr}
+            key={pr.url}
             role="button"
             tabIndex={0}
             data-nav-item
-            className="flex cursor-default items-center gap-2 rounded-md px-1 py-0.5 hover:bg-muted"
-            style={{ paddingLeft: `${0.25 + (segments(r.addr) - segments(root) - 1) * 0.75}rem` }}
-            onClick={() => show(r.addr)}
-            onKeyDown={(e) => e.key === "Enter" && show(r.addr)}
+            aria-current={pr.url === shown}
+            className="flex cursor-default items-center gap-2 rounded-md px-1 py-0.5 hover:bg-muted aria-[current=true]:bg-muted"
+            style={{ paddingLeft: `${0.25 + Math.max(0, segments(addr) - segments(root) - 1) * 0.75}rem` }}
+            onClick={() => onPick(pr.url)}
+            onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onPick(pr.url)}
           >
             <Icon className={cn("size-3.5 shrink-0", className)} />
             <button
               className="shrink-0 font-mono text-[11px] hover:underline"
               onClick={(e) => {
                 e.stopPropagation();
-                openUrl(r.pr.url);
+                openUrl(pr.url);
               }}
             >
-              #{r.pr.number}
+              #{pr.number}
             </button>
-            <span className="truncate">{r.title}</span>
-            <span className={cn("ml-auto shrink-0 text-[11px]", toneText[status.tone])}>{status.text}</span>
+            <span className="truncate">{title}</span>
+            <span className="ml-auto flex shrink-0 items-center gap-2 text-[11px]">
+              {pr.unresolvedThreads > 0 && (
+                <span className="text-muted-foreground">{`${pr.unresolvedThreads} ${pr.unresolvedThreads === 1 ? "thread" : "threads"}`}</span>
+              )}
+              {checks && (
+                <span role="img" aria-label={`Checks: ${checks}`} title={`Checks: ${checks}`} className={cn("size-2 rounded-full", dot[checkTone[checks]])} />
+              )}
+              <span className={toneText[status.tone]}>{status.text}</span>
+            </span>
           </div>
         );
       })}

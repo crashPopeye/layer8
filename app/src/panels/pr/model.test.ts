@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { prStatus, prsOf, rollup, type PR } from "./model";
+import { allPRs, defaultPR, prStatus, prsOf, rollup, type PR, type PRRef } from "./model";
 
 const pr = (p: Partial<PR>): PR => ({
   number: 42,
@@ -47,4 +47,31 @@ it("rolls sub-task PRs up to a merged count and the most urgent status", () => {
 
 it("reads no sub-task PRs from a node without the field", () => {
   expect(prsOf({ addr: "task:a", kind: "task", title: "a", fields: {}, children: [], actions: [] })).toEqual([]);
+});
+
+const ref = (number: number, p: Partial<PR> = {}, addr: PRRef["addr"] = "task:a"): PRRef => ({ addr, title: `T${number}`, pr: pr({ number, url: `u/${number}`, ...p }) });
+
+it("lists the task's own PR, then linked ones, then the sub-tasks'", () => {
+  const node = { addr: "task:a" as const, kind: "task", title: "A", children: [], actions: [] };
+  const own = pr({ url: "u/42" });
+  expect(allPRs({ ...node, fields: { pr: own, prs: [ref(2, {}, "task:a/b")], linkedPrs: [ref(3)] } }).map((r) => [r.addr, r.title, r.pr.number])).toEqual([
+    ["task:a", "A", 42],
+    ["task:a", "T3", 3],
+    ["task:a/b", "T2", 2],
+  ]);
+  expect(allPRs({ ...node, fields: { pr: { ...own, title: "Own" } } }).map((r) => r.title)).toEqual(["Own"]);
+  expect(allPRs({ ...node, fields: {} })).toEqual([]);
+});
+
+it("shows the task's own open PR first, else the open one that most needs attention", () => {
+  const own = ref(1);
+  const failing = ref(2, { checksState: "failure" });
+  const approved = ref(3, { reviewDecision: "approved" });
+  const closed = ref(4, { state: "closed" });
+  expect(defaultPR([own, failing], own.pr)).toBe(own);
+  const merged = ref(1, { state: "merged" });
+  expect(defaultPR([merged, approved, failing], merged.pr)).toBe(failing);
+  expect(defaultPR([closed, approved], null)).toBe(approved);
+  expect(defaultPR([merged, closed], merged.pr)).toBe(merged);
+  expect(defaultPR([], null)).toBeUndefined();
 });

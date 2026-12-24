@@ -64,9 +64,6 @@ func get(h http.Handler, path string) (int, string) {
 func TestManifestRewritesAssetsToTheDaemon(t *testing.T) {
 	h := proxy(fakeGitHub(t, true, "Bearer gh-token"), withToken)
 
-	if code, _ := get(h, "/api/update/asset/12"); code != http.StatusNotFound {
-		t.Fatalf("asset before any manifest: %d, want 404", code)
-	}
 	code, body := get(h, "/api/update/latest.json")
 	if code != http.StatusOK {
 		t.Fatalf("manifest: %d %s", code, body)
@@ -90,6 +87,22 @@ func TestManifestRewritesAssetsToTheDaemon(t *testing.T) {
 	}
 	if code, _ := get(h, "/api/update/asset/13"); code != http.StatusNotFound {
 		t.Errorf("unlisted asset: %d, want 404", code)
+	}
+}
+
+func TestAssetSurvivesADaemonRestart(t *testing.T) {
+	gh := fakeGitHub(t, true, "Bearer gh-token")
+	get(proxy(gh, withToken), "/api/update/latest.json")
+
+	restarted := proxy(gh, withToken)
+	if code, body := get(restarted, "/api/update/asset/12"); code != http.StatusOK || body != "bundle" {
+		t.Errorf("asset listed before the restart: %d %q, want 200", code, body)
+	}
+	if code, _ := get(proxy(gh, withToken), "/api/update/asset/13"); code != http.StatusNotFound {
+		t.Errorf("unlisted asset after a restart: %d, want 404", code)
+	}
+	if code, _ := get(proxy(fakeGitHub(t, false, "Bearer gh-token"), withToken), "/api/update/asset/12"); code != http.StatusNotFound {
+		t.Errorf("asset without a release: %d, want 404", code)
 	}
 }
 

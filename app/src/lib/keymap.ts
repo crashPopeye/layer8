@@ -59,6 +59,7 @@ export interface UiSettings {
   sound?: Sound;
   vimKeys?: boolean;
   vimEditor?: boolean;
+  pinnedPanels?: string[] | null;
 }
 
 /** The key of every shortcut, following the bindings saved in ui:settings. */

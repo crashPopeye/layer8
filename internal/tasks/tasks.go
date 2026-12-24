@@ -321,7 +321,7 @@ func (s *Service) move(ctx context.Context, n tree.Node, args json.RawMessage, _
 	return tree.Result{Message: msg}, nil
 }
 
-// PRRef is a sub-task's pull request, as its ancestors list it.
+// PRRef is a pull request in a task's lists, with the task it belongs to.
 type PRRef struct {
 	Addr  tree.Addr       `json:"addr"`
 	Title string          `json:"title"`
@@ -336,6 +336,30 @@ func (s *Service) subPRs(ctx context.Context, slug string) ([]PRRef, error) {
 		refs[i] = PRRef{Addr: t.Addr(), Title: t.Title, PR: t.PR}
 	}
 	return refs, err
+}
+
+// linkedPRs returns the other pull requests linked to the task at slug and those below it, each once, without those in pr or prs.
+func (s *Service) linkedPRs(ctx context.Context, slug string) ([]PRRef, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT slug, title, pr FROM (
+			SELECT slug, title, pr, 1 AS rank FROM tasks WHERE pr IS NOT NULL AND (slug = ?1 OR slug LIKE ?1 || '--%')
+			UNION ALL
+			SELECT t.slug, coalesce(nullif(l.pr ->> '$.title', ''), t.title), l.pr, 2 FROM task_prs l JOIN tasks t ON t.id = l.task_id
+			WHERE l.pr IS NOT NULL AND (t.slug = ?1 OR t.slug LIKE ?1 || '--%')
+		) GROUP BY pr ->> '$.url' HAVING min(rank) = 2 ORDER BY slug, pr ->> '$.number'`, slug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	refs := []PRRef{}
+	for rows.Next() {
+		var t Task
+		var pr string
+		if err := rows.Scan(&t.Slug, &t.Title, &pr); err != nil {
+			return nil, err
+		}
+		refs = append(refs, PRRef{Addr: t.Addr(), Title: t.Title, PR: json.RawMessage(pr)})
+	}
+	return refs, rows.Err()
 }
 
 // subtree returns the task with slug and all its descendants.
@@ -356,8 +380,12 @@ func (s *Service) get(ctx context.Context, a tree.Addr) (tree.Node, error) {
 	if err != nil {
 		return tree.Node{}, err
 	}
+	linked, err := s.linkedPRs(ctx, t.Slug)
+	if err != nil {
+		return tree.Node{}, err
+	}
 	fields := map[string]any{
-		"prs": prs, "slug": t.Slug, "branch": t.Branch, "base": t.Base, "status": t.Status, "stage": t.Stage, "worktree": t.Worktree,
+		"prs": prs, "linkedPrs": linked, "slug": t.Slug, "branch": t.Branch, "base": t.Base, "status": t.Status, "stage": t.Stage, "worktree": t.Worktree,
 		"artifacts": t.Artifacts, "artifactFiles": files, "project": string(t.project()), "parent": t.parent(),
 		"createdBy": t.CreatedBy, "link": t.Link, "pr": t.PR, "shortcuts": t.Shortcuts,
 	}

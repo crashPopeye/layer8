@@ -49,7 +49,7 @@ When the message starts a workflow, these settings are not used. Each step takes
 | Esc | leave the message box (in [vim mode](#vim-mode), go to normal mode first) |
 | Esc Esc | interrupt the agent |
 
-⏎ anywhere outside a field or a button puts the cursor back in the message box. Paste or pick images, or drop files on the window to attach their paths.
+⏎ anywhere outside a field or a button puts the cursor back in the message box. Paste or pick images, or drop files on the window to attach their paths. A screenshot dropped from its macOS thumbnail is attached as an image.
 
 Outside the message box, `j` and `k` scroll the conversation, ⌃d and ⌃u scroll it by half a page, and `gg` and `G` go to its top and its bottom. See [Move with the keyboard](panels.md#move-with-the-keyboard).
 
@@ -65,20 +65,24 @@ The box starts in insert mode each time it takes the focus, so you type as usual
 
 | Mode | Keys |
 |---|---|
-| normal: moves | `h` `l` `j` `k` (and the arrow keys), `w` `b` `e`, `0` `^` `$`, `gg` `G`, `f` `F` `t` `T` followed by a character, `;` `,` (repeat the last of these, forward or back) |
+| normal: moves | `h` `l` `j` `k` (and the arrow keys), `w` `b` `e` `ge`, `W` `B` `E` `gE`, `0` `^` `$`, `gg` `G`, `{` `}` (paragraph), `%` (matching bracket), `f` `F` `t` `T` and a character (find in the line), `;` `,` (repeat the find, or reverse it) |
 | normal: to insert | `i` `a` `I` `A` `o` `O` |
-| normal: edits | `x`, `D`, `C`, `J` (join lines), `p` `P`, `u` (undo), ⌃r (redo) |
-| normal: operators | `d`, `c`, `y`, followed by a move (`dw`, `c$`, `yb`, `dj`, `dG`, `dt)`…), or doubled for the whole line (`dd` `cc` `yy`) |
-| normal: counts | a number before a move, an edit or an operator, or between an operator and its move: `3w`, `2dd`, `d3w`, `3x`, `2p` |
+| normal: edits | `x` `X`, `D`, `C`, `s` `S`, `Y`, `r` and a character (replace), `~` (change case), `J` (join lines), `p` `P`, `u` (undo), ⌃r (redo), `.` (repeat the last change) |
+| normal: operators | `d`, `c`, `y`, `>` (indent), `<` (unindent), followed by a move (`dw`, `c$`, `yb`, `dj`, `dt,`, `>}`…), or doubled for the whole line (`dd` `cc` `yy` `>>` `<<`) |
+| text objects | after an operator or in visual mode, `i` (inside) or `a` (around), then `w` `W` (word), `"` `'` `` ` `` (quotes), `(` `[` `{` `<` (brackets, by either side; also `b` for `(` and `B` for `{`) or `p` (paragraph): `daw`, `ci"`, `di(`, `yip`, `vaW` |
+| normal: counts | a number before a move, an edit or an operator, or between an operator and its move: `3w`, `2dd`, `d3w`, `3x`, `2p`, `2daw`, `2fa`, `3J`. A number before `.` replaces the number of the change |
 | normal: visual | `v` (characters), `V` (lines) |
-| visual, visual line | the moves above extend the selection; `d` or `x` deletes, `c` changes, `y` copies, `J` joins the lines; `v`, `V` switch or leave; Esc leaves |
+| visual, visual line | the moves above extend the selection; `d` or `x` deletes, `c` or `s` changes, `y` copies, `p` `P` replace the selection; `r` and a character, `~`, `u` (lower case), `U` (upper case), `J`, `>` `<` edit it; `o` goes to its other end; `v`, `V` switch or leave; Esc leaves |
 | insert | every key types, as before; Esc goes to normal mode |
 
 - ⌃[ is the same as Esc in vim mode.
 - Esc in normal mode leaves the box. So from insert mode, Esc Esc Esc interrupts the agent.
 - ⏎ sends in insert and normal mode. ⌘⏎ sends now in every mode.
 - Keys with ⌘, ⌃ or ⌥ keep their meaning in every mode, except ⌃[ and ⌃r. So ⌘K, ⌘C and ⌘V work as before. In normal mode, ⌘V pastes before the cursor.
-- `y`, `d`, `c` and `x` keep the text in the box's own register for `p` and `P`. They do not touch the clipboard.
+- `W`, `B`, `E` and `gE` stop only at blanks, so one `W` crosses `src/app.ts`. `w`, `b`, `e` and `ge` also stop at punctuation.
+- `y`, `d`, `c` and `x` keep the text in the box's own register for `p` and `P`. They do not touch the clipboard. In visual mode, `p` keeps the text it replaces, and `P` leaves the register as it was.
+- `>` and `<` add or remove two spaces on each line.
+- `.` repeats the last edit from the cursor, with the text you typed up to Esc. After a change in a visual mode, it takes the same number of characters or lines. It does nothing if you also typed in another place before Esc.
 - `j`, `k`, `0`, `$` and `dd` work on the lines of the text, not on lines that only wrap on screen.
 - The `/` and `@` lists only open in insert mode.
 

@@ -46,13 +46,17 @@ func (p *Proxy) ServeManifest(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(manifest)
 }
 
-// ServeAsset answers GET /api/update/asset/{id} for the assets the last served manifest listed.
+// ServeAsset answers GET /api/update/asset/{id} for the assets the latest manifest lists. An unknown id reads the
+// manifest again: the app can hold an update that it found before the daemon restarted.
 func (p *Proxy) ServeAsset(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	p.mu.Lock()
-	ok := p.allowed[id]
-	p.mu.Unlock()
-	if !ok {
+	if !p.listed(id) {
+		if _, err := p.manifest(r.Context()); err != nil && err != errNoRelease {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+	}
+	if !p.listed(id) {
 		http.Error(w, "unknown update asset", http.StatusNotFound)
 		return
 	}
@@ -67,6 +71,12 @@ func (p *Proxy) ServeAsset(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", strconv.FormatInt(res.ContentLength, 10))
 	}
 	io.Copy(w, res.Body)
+}
+
+func (p *Proxy) listed(id int64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.allowed[id]
 }
 
 var errNoRelease = fmt.Errorf("no release")

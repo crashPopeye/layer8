@@ -38,7 +38,7 @@ flowchart TD
 | `ui:layout` | The window's panels and presets | `open-panel`, `focus`, `preset`, `save-preset`, `notify` |
 | `ui:theme` | Theme, accent and light or dark mode | `set`, `set-accent`, `save` |
 | `ui:plugins` | Loaded plugins and the plugin SDK text | `reload` |
-| `ui:settings` | Session defaults, keys, status bar, statuses, sound | `set-defaults`, `bind`, `set-status-bar`, `set-stages`, `set-sound` |
+| `ui:settings` | Session defaults, keys, status bar, statuses, sound, pinned panels | `set-defaults`, `bind`, `set-status-bar`, `set-stages`, `set-sound`, `pin-panel` |
 | `ui:marketplace` | Plugin sources and what they offer | `add-source`, `install`, `uninstall`, `refresh` |
 | `connections` | The list of services layer8 is signed in to | none |
 | `connection:<id>` | One service, GitHub or one a plugin declares | `connect`, `cancel`, `disconnect` |

@@ -328,6 +328,7 @@ func TestSettings(t *testing.T) {
 	delete(fields, "sound")
 	delete(fields, "vimKeys")
 	delete(fields, "vimEditor")
+	delete(fields, "pinnedPanels")
 	b, _ := json.Marshal(fields)
 	want := `{"defaults":{"autopilot":"true","harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"},"statusBar":null}`
 	if string(b) != want {
@@ -484,4 +485,40 @@ func TestVimEditor(t *testing.T) {
 		t.Fatalf("vimEditor after off = %v", got)
 	}
 	e.fails("ui:settings", "set-vim-editor", `{}`, "on")
+}
+
+func TestPinPanel(t *testing.T) {
+	e := newEnv(t)
+	want := func(want string) {
+		t.Helper()
+		if got, _ := json.Marshal(e.fields("ui:settings")["pinnedPanels"]); string(got) != want {
+			t.Fatalf("pinnedPanels = %s, want %s", got, want)
+		}
+	}
+	uiJSON := func() string {
+		data, _ := os.ReadFile(filepath.Join(e.home, "ui.json"))
+		return string(data)
+	}
+
+	want("null")
+	e.ok("ui:settings", "pin-panel", `{"panel":"pr","on":true}`)
+	e.ok("ui:settings", "pin-panel", `{"panel":"linear-browser","on":true}`)
+	e.ok("ui:settings", "pin-panel", `{"panel":"pr","on":true}`)
+	want(`["pr","linear-browser"]`)
+	if !strings.Contains(uiJSON(), `"pinnedPanels"`) {
+		t.Fatalf("ui.json = %s", uiJSON())
+	}
+
+	e.ok("ui:settings", "pin-panel", `{"panel":"files","on":false}`)
+	e.ok("ui:settings", "pin-panel", `{"panel":"pr","on":false}`)
+	want(`["linear-browser"]`)
+
+	e.fails("ui:settings", "pin-panel", `{"panel":"","on":true}`, "panel")
+	e.fails("ui:settings", "pin-panel", `{"panel":"pr"}`, "on")
+	want(`["linear-browser"]`)
+
+	e.ok("ui:settings", "pin-panel", `{"panel":"linear-browser","on":false}`)
+	if strings.Contains(uiJSON(), "pinnedPanels") {
+		t.Fatalf("ui.json after the last unpin = %s", uiJSON())
+	}
 }

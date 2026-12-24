@@ -153,6 +153,12 @@ var migrations = []string{
 	UPDATE projects SET position = (SELECT count(*) FROM projects p WHERE p.name < projects.name);
 	ALTER TABLE tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
 	UPDATE tasks SET position = id;`,
+	`CREATE TABLE task_prs (
+		task_id INTEGER NOT NULL REFERENCES tasks(id),
+		url TEXT NOT NULL,
+		pr TEXT,
+		PRIMARY KEY (task_id, url)
+	);`,
 }
 
 // Open opens the database at path and applies pending migrations.

@@ -2,6 +2,7 @@ import { NotFound } from "./client";
 import type { UiSettings } from "./keymap";
 import { mockSessions, startSession } from "./mock-sessions";
 import type { Action, Addr, Client, L8Event, Node, Op, Result, Summary } from "./types";
+import type { PR } from "@/panels/pr/model";
 
 const schema = (required: string[], properties: Record<string, unknown>) => ({ type: "object", required, properties });
 
@@ -53,6 +54,11 @@ const actions: Record<string, Action> = {
     name: "set-vim-editor",
     help: "Turn vim mode in the message box on or off",
     args: { type: "object", required: ["on"], properties: { on: { type: "boolean" } } },
+  },
+  "pin-panel": {
+    name: "pin-panel",
+    help: "Pin a panel to the menu at the top of the sidebar, or unpin it",
+    args: schema(["panel", "on"], { panel: { type: "string", minLength: 1, description: "Panel id, such as pr" }, on: { type: "boolean" } }),
   },
   reopen: { name: "reopen", help: "Make the task active again, restoring its worktree" },
   archive: {
@@ -112,7 +118,7 @@ const workflows: Record<string, { name: string; skill: string; model?: string; f
   ],
 };
 
-const mockPR = (number: number, p: Record<string, unknown>) => ({
+const mockPR = (number: number, p: Partial<PR>): PR => ({
   number,
   url: `https://github.com/acme/api-gateway/pull/${number}`,
   state: "open",
@@ -128,7 +134,7 @@ const mockPR = (number: number, p: Record<string, unknown>) => ({
 });
 
 /** The pull request of each demo task, keyed by slug. */
-const mockPRs: Record<string, ReturnType<typeof mockPR>> = {
+const mockPRs: Record<string, PR> = {
   "eng-482--pr1-store": mockPR(41, { state: "merged", reviewDecision: "approved", checks: [{ name: "test", state: "success", url: "" }] }),
   "eng-482--pr2-middleware": mockPR(42, {
     base: "eng-482-pr1-store",
@@ -139,6 +145,18 @@ const mockPRs: Record<string, ReturnType<typeof mockPR>> = {
     ],
   }),
   "eng-482--pr3-docs": mockPR(43, { draft: true, base: "eng-482-pr2-middleware", checksState: "pending", checks: [{ name: "test", state: "pending", url: "" }] }),
+};
+
+/** The other pull requests of each demo task, keyed by slug. */
+const mockLinkedPRs: Record<string, PR[]> = {
+  "eng-482": [
+    mockPR(44, {
+      title: "Fix flaky limiter test",
+      head: "fix-flaky",
+      checksState: "failure",
+      checks: [{ name: "test", state: "failure", url: "", logTail: "--- FAIL: TestBurst (2.00s)\n    burst_test.go:18: timed out" }],
+    }),
+  ],
 };
 
 interface Run {
@@ -243,6 +261,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
   let stages = defaultStages;
   let vimKeys = ui.vimKeys ?? true;
   let vimEditor = ui.vimEditor ?? false;
+  let pinnedPanels = ui.pinnedPanels ?? [];
 
   function subProgress(sub: Summary, done: boolean) {
     const session = sessions.children(sub.addr).at(-1)?.addr.slice("session:".length) ?? "";
@@ -300,7 +319,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
     }
     if (kind === "workflow" && workflows[path]) return { addr, kind, title: path, fields: { steps: workflows[path] }, children: [], actions: [] };
     if (addr === "ui:settings")
-      return { addr, kind: "ui", title: "settings", fields: { ...ui, vimKeys, vimEditor, stages }, children: [], actions: [actions["set-stages"], actions["set-vim-keys"], actions["set-vim-editor"]] };
+      return { addr, kind: "ui", title: "settings", fields: { ...ui, vimKeys, vimEditor, stages, pinnedPanels }, children: [], actions: [actions["set-stages"], actions["set-vim-keys"], actions["set-vim-editor"], actions["pin-panel"]] };
     if (addr === "usage") return { addr, kind: "usage", title: "usage", fields: mockUsage(), children: [], actions: [] };
     const session = kind === "session" ? sessions.get(addr) : undefined;
     if (session) return session;
@@ -329,6 +348,9 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
             .filter((s) => s.slug.startsWith(t.slug + "--") && mockPRs[s.slug])
             .sort((a, b) => a.slug.localeCompare(b.slug))
             .map((s) => ({ addr: addrOf(s.slug), title: s.title, pr: mockPRs[s.slug] })),
+          linkedPrs: [...tasks.values()]
+            .filter((s) => s.slug === t.slug || s.slug.startsWith(t.slug + "--"))
+            .flatMap((s) => (mockLinkedPRs[s.slug] ?? []).map((pr) => ({ addr: addrOf(s.slug), title: pr.title ?? s.title, pr }))),
           ...(r && { workflow: workflowField(addr, r, subs) }),
         },
         children: [...subs, ...sessions.children(addr), ...(t.slug === root ? artifactList(root) : [])],
@@ -481,6 +503,11 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
         if (typeof args.on !== "boolean") return { ok: false, addr: n.addr, message: "set-vim-editor: args.on is required" };
         vimEditor = args.on;
         return ok(vimEditor ? "vim mode in the message box turned on" : "vim mode in the message box turned off");
+      case "pin-panel":
+        if (!args.panel || typeof args.on !== "boolean") return { ok: false, addr: n.addr, message: "pin-panel: args.panel and args.on are required" };
+        if (!args.on) pinnedPanels = pinnedPanels.filter((id) => id !== args.panel);
+        else if (!pinnedPanels.includes(args.panel)) pinnedPanels = [...pinnedPanels, args.panel];
+        return ok(`${args.on ? "pinned" : "unpinned"} ${args.panel}`);
       case "refresh-pr":
         return mockPRs[t!.slug] ? ok(`refreshed PR #${mockPRs[t!.slug].number}`) : ok(`no pull request from ${t!.branch}`);
       case "open":

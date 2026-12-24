@@ -35,7 +35,7 @@ func TestOpenMigratesOnceAndReopens(t *testing.T) {
 func TestPastDefaultsOnExistingRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "layer8.db")
 	all := migrations
-	migrations = all[:len(all)-1]
+	migrations = all[:7]
 	db, err := Open(path)
 	migrations = all
 	if err != nil {
@@ -87,7 +87,7 @@ func TestOpenSetsALegacyDatabaseAside(t *testing.T) {
 func TestTasksOutliveTheirProject(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "layer8.db")
 	all := migrations
-	migrations = all[:len(all)-1]
+	migrations = all[:10]
 	db, err := Open(path)
 	migrations = all
 	if err != nil {
