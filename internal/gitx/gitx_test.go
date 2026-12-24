@@ -67,3 +67,63 @@ func TestWorktrees(t *testing.T) {
 		t.Fatalf("worktree not pruned: %s", out)
 	}
 }
+
+func TestRemoveWorktreeFinishesAfterAFailedAttempt(t *testing.T) {
+	repo := Repo(t)
+	wt := filepath.Join(t.TempDir(), "feat")
+	if err := gitx.AddWorktree(t.Context(), repo, wt, "feat", "trunk"); err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(wt, "cache")
+	os.Mkdir(locked, 0o755)
+	os.WriteFile(filepath.Join(locked, "a"), nil, 0o644)
+	os.Chmod(locked, 0o555)
+	t.Cleanup(func() { os.Chmod(locked, 0o755) })
+	if err := gitx.RemoveWorktree(t.Context(), repo, wt); err == nil {
+		t.Fatal("removing a read-only folder must fail")
+	}
+	os.Chmod(locked, 0o755)
+	if err := gitx.RemoveWorktree(t.Context(), repo, wt); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Fatal("worktree still on disk")
+	}
+}
+
+func TestRemoveWorktreeKeepsWhatARecloneDoesNotKnow(t *testing.T) {
+	repo := Repo(t)
+	wt := filepath.Join(t.TempDir(), "feat")
+	if err := gitx.AddWorktree(t.Context(), repo, wt, "feat", "trunk"); err != nil {
+		t.Fatal(err)
+	}
+	draft := filepath.Join(wt, "draft.go")
+	os.WriteFile(draft, []byte("uncommitted"), 0o644)
+	os.RemoveAll(filepath.Join(repo, ".git"))
+	if _, err := gitx.Run(t.Context(), repo, "init", "-q", "-b", "trunk"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := gitx.RemoveWorktree(t.Context(), repo, wt); err == nil {
+		t.Fatal("removing a worktree the repository does not know must fail")
+	}
+	if b, _ := os.ReadFile(draft); string(b) != "uncommitted" {
+		t.Fatal("uncommitted work was deleted")
+	}
+}
+
+func TestRemoveWorktreeFinishesWithoutItsGitFile(t *testing.T) {
+	repo := Repo(t)
+	wt := filepath.Join(t.TempDir(), "feat")
+	if err := gitx.AddWorktree(t.Context(), repo, wt, "feat", "trunk"); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(wt, "a.txt"), nil, 0o644)
+	os.Remove(filepath.Join(wt, ".git"))
+	if err := gitx.RemoveWorktree(t.Context(), repo, wt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(wt); !os.IsNotExist(err) {
+		t.Fatal("worktree still on disk")
+	}
+}

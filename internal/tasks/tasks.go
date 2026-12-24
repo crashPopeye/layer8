@@ -116,6 +116,7 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 			{Name: "done", Help: "Mark the task done; its worktree stays", When: statusIn("active"), Run: s.setStatus("done")},
 			{Name: "reopen", Help: "Make the task active again, restoring its worktree", When: reopenable, Run: s.reopen},
 			{Name: "archive", Help: "Archive the task and its sub-tasks, removing their worktrees and keeping branches and artifacts", When: statusIn("active", "done"), Run: s.archive},
+			{Name: "remove", Help: "Delete the task and its sub-tasks from layer8 for good, stopping their sessions and removing their worktrees; branches and artifacts stay", Run: s.remove},
 			{Name: "open", Help: "Open the worktree in the terminal, the editor or Finder", When: statusIn("active", "done"), Run: s.open("worktree"),
 				Args: json.RawMessage(`{"type":"object","required":["target"],"properties":{"target":{"enum":["terminal","editor","finder"]}}}`)},
 			{Name: "open-folder", Help: "Open the task folder, where artifacts are stored, in the terminal, the editor or Finder", When: statusIn("active", "done"), Run: s.open("artifacts"),
@@ -698,6 +699,60 @@ func (s *Service) archive(ctx context.Context, n tree.Node, _ json.RawMessage, _
 		Message: fmt.Sprintf("archived %d task(s); branches and artifacts kept", len(done)),
 		Data:    map[string][]archived{"archived": done},
 	}, nil
+}
+
+// remove archives the task and its sub-tasks, then deletes every row about them.
+func (s *Service) remove(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
+	t, err := s.Lookup(ctx, n.Addr)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	list, err := s.subtree(ctx, t.Slug)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	if _, err := s.archive(ctx, n, args, by); err != nil {
+		return tree.Result{}, err
+	}
+	if err := s.deleteRows(ctx, t.Slug); err != nil {
+		return tree.Result{}, err
+	}
+	removed := make([]tree.Addr, len(list))
+	for i, sub := range list {
+		removed[i] = sub.Addr()
+	}
+	s.tree.Changed(append([]tree.Addr{t.parent()}, removed...)...)
+	return tree.Result{
+		Message: fmt.Sprintf("removed %d task(s); branches and artifacts kept", len(removed)),
+		Data:    map[string][]tree.Addr{"removed": removed},
+	}, nil
+}
+
+// deleteRows deletes the task slug, its sub-tasks and everything recorded about them, or nothing on error.
+func (s *Service) deleteRows(ctx context.Context, slug string) error {
+	const (
+		inTasks    = ` IN (SELECT id FROM tasks WHERE slug = ?1 OR slug LIKE ?1 || '--%')`
+		inSessions = ` IN (SELECT id FROM sessions WHERE task_id` + inTasks + `)`
+	)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, rows := range []string{
+		`session_events WHERE session_id` + inSessions,
+		`approvals WHERE session_id` + inSessions,
+		`sessions WHERE task_id` + inTasks,
+		`comments WHERE task_id` + inTasks,
+		`workflow_runs WHERE task_id` + inTasks,
+		`task_prs WHERE task_id` + inTasks,
+		`tasks WHERE id` + inTasks,
+	} {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM `+rows, slug); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // open returns an action that opens the folder in the task's field with the target app.

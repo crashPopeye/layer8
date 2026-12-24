@@ -199,7 +199,7 @@ it("shows a task's whole menu at once, even while the daemon does not answer", a
     </ClientProvider>,
   );
   fireEvent.contextMenu(await screen.findByText("pr2-middleware"));
-  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Open", "done", "archive", "rename", "Status"]);
+  expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Open", "done", "archive", "rename", "Status", "remove"]);
 });
 
 const dragRow = (from: string, to: string, clientY: number) => {

@@ -65,6 +65,10 @@ const actions: Record<string, Action> = {
     name: "archive",
     help: "Archive the task and its sub-tasks, removing their worktrees and keeping branches and artifacts",
   },
+  "remove-task": {
+    name: "remove",
+    help: "Delete the task and its sub-tasks from layer8 for good, stopping their sessions and removing their worktrees; branches and artifacts stay",
+  },
   rename: {
     name: "rename",
     help: "Change the task's title; its slug, branch and worktree stay",
@@ -179,9 +183,9 @@ const setStage = (stages: string[]): Action => ({
 });
 
 const taskActions: Record<string, string[]> = {
-  active: ["create-subtask", "done", "archive", "open", "open-folder", "rename", "move", "set-stage", "refresh-pr"],
-  done: ["reopen", "archive", "open", "open-folder", "rename", "move", "set-stage"],
-  archived: ["reopen"],
+  active: ["create-subtask", "done", "archive", "remove-task", "open", "open-folder", "rename", "move", "set-stage", "refresh-pr"],
+  done: ["reopen", "archive", "remove-task", "open", "open-folder", "rename", "move", "set-stage"],
+  archived: ["reopen", "remove-task"],
 };
 
 const mediaTypes: Record<string, string> = {
@@ -464,6 +468,11 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
         const archived = subtree.map((s) => ({ addr: addrOf(s.slug), status: s.status }));
         subtree.forEach((s) => (s.status = "archived"));
         return { ...ok(`archived ${subtree.length} task(s); branches and artifacts kept`), data: { archived } };
+      }
+      case "remove": {
+        const removed = [...tasks.keys()].filter((slug) => slug === t!.slug || slug.startsWith(t!.slug + "--"));
+        removed.forEach((slug) => tasks.delete(slug));
+        return { ...ok(`removed ${removed.length} task(s); branches and artifacts kept`), data: { removed: removed.map(addrOf) } };
       }
       case "rename": {
         const title = String(args.title ?? "").trim();

@@ -118,6 +118,7 @@ Address: `task:<slug>`, and `task:<slug>/<child>` for a sub-task, at any depth. 
 | `done` | none | active | marks it done; the worktree stays |
 | `reopen` | none | done or archived, when its project still exists | makes it active again and restores its worktree |
 | `archive` | none | active, done | archives it and its sub-tasks and removes their worktrees. Branches and artifacts stay |
+| `remove` | none | always | stops the sessions and closes the terminals of the task and its sub-tasks, then deletes them all from layer8 with their comments and worktrees. Can't be undone, and only the window asks first. Branches and artifacts stay |
 
 ### Links and opening
 

@@ -156,7 +156,7 @@ steps:
     action: done
 ```
 
-The actions that drive workflows (`run-workflow`, `advance`, `next-step`, `set-autopilot`, `stop-workflow`) can't be steps.
+The actions that drive workflows (`run-workflow`, `advance`, `next-step`, `set-autopilot`, `stop-workflow`) can't be steps. Neither can `remove`, which deletes the task the step runs on.
 
 ### Use your own skill
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -73,6 +74,7 @@ func Register(t *tree.Tree, o Options) *Service {
 		When: func(n tree.Node) bool { return n.Fields["status"] == "active" || n.Fields["status"] == "done" },
 	})
 	t.AddChildren("task", s.children)
+	t.Wrap("task", "remove", s.closeFirst)
 	return s
 }
 
@@ -157,6 +159,11 @@ func (s *Service) closeAction(_ context.Context, n tree.Node, _ json.RawMessage,
 	if t == nil {
 		return tree.Result{}, fmt.Errorf("%w: %s", tree.ErrNotFound, n.Addr)
 	}
+	s.close(t)
+	return tree.Result{Message: "closed " + string(n.Addr)}, nil
+}
+
+func (s *Service) close(t *term) {
 	s.remove(t)
 	t.mu.Lock()
 	if t.pty != nil {
@@ -165,8 +172,32 @@ func (s *Service) closeAction(_ context.Context, n tree.Node, _ json.RawMessage,
 		t.end(-1)
 	}
 	t.mu.Unlock()
-	s.tree.Changed(n.Addr, t.task)
-	return tree.Result{Message: "closed " + string(n.Addr)}, nil
+	s.tree.Changed(addr(t.id), t.task)
+}
+
+// closeFirst makes remove close the terminals of the task and its sub-tasks before it runs.
+func (s *Service) closeFirst(remove tree.Action) tree.Action {
+	run := remove.Run
+	remove.Run = func(ctx context.Context, n tree.Node, args json.RawMessage, by tree.Actor) (tree.Result, error) {
+		for _, t := range s.under(n.Addr) {
+			s.close(t)
+		}
+		return run(ctx, n, args, by)
+	}
+	return remove
+}
+
+// under returns the terminals of task and its sub-tasks.
+func (s *Service) under(task tree.Addr) []*term {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var list []*term
+	for _, t := range s.terms {
+		if t.task == task || strings.HasPrefix(string(t.task), string(task)+"/") {
+			list = append(list, t)
+		}
+	}
+	return list
 }
 
 // remove takes t out of the service's terminals and order; it does nothing when t is already gone.
