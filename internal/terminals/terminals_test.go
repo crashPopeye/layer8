@@ -77,6 +77,20 @@ func TestCloseRunning(t *testing.T) {
 	f.assertGone(t, a)
 }
 
+func TestRemoveTaskClosesItsTerminals(t *testing.T) {
+	f := setup(t)
+	own, sub := f.do("task:eng-482", "open-terminal").Addr, f.do("task:eng-482/pr1", "open-terminal").Addr
+	other := f.do("task:eng-4820", "open-terminal").Addr
+	if res := f.do("task:eng-482", "remove"); !res.OK {
+		t.Fatalf("remove = %+v", res)
+	}
+	f.assertGone(t, own)
+	f.assertGone(t, sub)
+	if _, err := f.tree.Get(t.Context(), tree.Actor{Kind: "user"}, other, 0); err != nil {
+		t.Fatalf("another task's terminal: %v", err)
+	}
+}
+
 func TestExitAnyCodeRemoves(t *testing.T) {
 	for _, cmd := range []string{"exit 0", "exit 1"} {
 		t.Run(cmd, func(t *testing.T) {
@@ -155,7 +169,9 @@ func setup(t *testing.T) *fixture {
 	f.dir, _ = filepath.EvalSymlinks(t.TempDir())
 	f.tree.Register(tree.Kind{Name: "task", Get: func(context.Context, tree.Addr) (tree.Node, error) {
 		return tree.Node{Fields: map[string]any{"status": "active", "worktree": f.dir}}, nil
-	}})
+	}, Actions: []tree.Action{{Name: "remove", Run: func(context.Context, tree.Node, json.RawMessage, tree.Actor) (tree.Result, error) {
+		return tree.Result{}, nil
+	}}}})
 	svc := terminals.Register(f.tree, terminals.Options{Publish: func(name string, data any) {
 		raw, _ := json.Marshal(data)
 		f.ui = append(f.ui, name+" "+string(raw))

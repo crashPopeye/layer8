@@ -37,7 +37,7 @@ A task's dot also reflects its sub-tasks, so a collapsed task still tells you wh
 
 | On | You can |
 |---|---|
-| a task | **Open**, **done**, **reopen**, **archive**, **rename**, and set its **Status** |
+| a task | **Open**, **done**, **reopen**, **archive**, **rename**, **remove**, and set its **Status** |
 | a session | open it and apply any of its current actions, such as **interrupt**, **fork** or **close** |
 | a project | create a task, rename it or remove it |
 
@@ -180,5 +180,7 @@ Archiving deletes the worktree, including changes you haven't committed. Commit 
 :::
 
 A notice offers **Undo** right after you archive from the menu. Later, click **Archived tasks** above the tree, then **Open** to read a task or **Unarchive** to bring it back. layer8 checks its branch out again in a fresh worktree. Unarchiving a task doesn't bring back its sub-tasks: they then appear in the archived list, to unarchive one by one. **Undo** restores them all.
+
+**remove** deletes a task for good instead: the task, its sub-tasks, their sessions, comments and worktrees leave layer8, and it doesn't appear in the archived list. layer8 first stops their running sessions and closes their terminals. A confirmation names the task, counts its sub-tasks and warns about uncommitted changes. Files git ignores, such as `.env`, go with the worktree without a warning, and the sessions' tokens leave today's usage. The git branches and the artifacts folder stay on disk.
 
 Removing a project archives its live tasks. Your repository isn't touched. The tasks stay readable in the archived list under **No project**, but can't be reopened.

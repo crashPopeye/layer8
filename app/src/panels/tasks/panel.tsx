@@ -14,7 +14,7 @@ import {
 import { newDraft, openPanel, show } from "@/dock/Dock";
 import { taskOf, useFocus } from "@/lib/focus";
 import { useClient, useNode } from "@/lib/react";
-import { usePending } from "@/lib/pending";
+import { takesAway, usePending } from "@/lib/pending";
 import { runAction } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -123,20 +123,20 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
   const renameOnClose = useRef(false);
   const client = useClient();
   const pending = usePending(item.addr);
-  const archiving = pending === "archive";
+  const leaving = takesAway(pending);
   const stages = useStages();
-  const reorder = useReorder(item.addr, renaming || archiving ? [] : siblings);
+  const reorder = useReorder(item.addr, renaming || leaving ? [] : siblings);
   const rename = (title: string) =>
     client.doOps([{ target: item.addr, action: "rename", args: { title } }]).then(([r]) => !r.ok && toast("error", r.message ?? "rename failed"));
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild disabled={archiving}>
+      <ContextMenuTrigger asChild disabled={leaving}>
         <div
           role="treeitem"
           data-nav-item
           tabIndex={-1}
           aria-selected={selected}
-          aria-disabled={archiving}
+          aria-disabled={leaving}
           {...reorder.props}
           onClick={() => show(item.addr)}
           onMouseEnter={() => setHover(true)}
@@ -146,7 +146,7 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
             "group relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted outline-none focus-visible:ring-1 focus-visible:ring-ring",
             project && "mt-2 text-[11px] text-muted-foreground",
             selected && "bg-muted text-foreground",
-            archiving && "pointer-events-none opacity-60",
+            leaving && "pointer-events-none opacity-60",
           )}
         >
           <button
@@ -208,18 +208,18 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
 function SessionRow({ session, task, depth }: { session: Summary; task: Addr; depth: number }) {
   const selected = useFocus() === session.addr;
   const [hover, setHover] = useState(false);
-  const archiving = usePending(task) === "archive";
+  const leaving = takesAway(usePending(task));
   const pending = usePending(session.addr);
   const unread = useUnread().has(session.addr);
   return (
     <ContextMenu>
-      <ContextMenuTrigger asChild disabled={archiving}>
+      <ContextMenuTrigger asChild disabled={leaving}>
         <div
           role="treeitem"
           data-nav-item
           tabIndex={-1}
           aria-selected={selected}
-          aria-disabled={archiving}
+          aria-disabled={leaving}
           onClick={() => show(session.addr, task)}
           onMouseEnter={() => setHover(true)}
           onMouseLeave={() => setHover(false)}
@@ -227,11 +227,11 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
           className={cn(
             "flex cursor-default items-center gap-1.5 rounded-md py-1 pr-1.5 hover:bg-muted outline-none focus-visible:ring-1 focus-visible:ring-ring",
             selected && "bg-muted text-foreground",
-            archiving && "pointer-events-none opacity-60",
+            leaving && "pointer-events-none opacity-60",
           )}
         >
           <span className="size-4 shrink-0" />
-          <span className="grid size-4 place-items-center">{archiving || pending ? <Spinner /> : dot(unread ? "unread" : session.status)}</span>
+          <span className="grid size-4 place-items-center">{leaving || pending ? <Spinner /> : dot(unread ? "unread" : session.status)}</span>
           <span className={cn("truncate", unread ? "font-medium text-foreground" : "text-muted-foreground")}>{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
             {hover && <ShortcutIcons addr={session.addr} go={() => show(session.addr, task)} />}

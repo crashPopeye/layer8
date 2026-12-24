@@ -126,7 +126,7 @@ func TestTaskLifecycle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.home, "tasks", "eng-482")); err != nil {
 		t.Fatal("artifacts folder missing")
 	}
-	if got := names(root); got != "create-subtask done archive open open-folder rename set-link move set-stage add-shortcut" {
+	if got := names(root); got != "create-subtask done archive remove open open-folder rename set-link move set-stage add-shortcut" {
 		t.Fatalf("actions = %q", got)
 	}
 	if p := e.get("project:api-gateway"); len(p.Children) != 1 || p.Children[0].Addr != "task:eng-482" || !slices.ContainsFunc(p.Actions, func(a tree.Action) bool { return a.Name == "create-task" }) {
@@ -180,7 +180,7 @@ func TestTaskLifecycle(t *testing.T) {
 	}
 
 	e.ok("task:eng-482/pr1-store", "done", "")
-	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive open open-folder rename set-link move set-stage add-shortcut" {
+	if got := names(e.get("task:eng-482/pr1-store")); got != "reopen archive remove open open-folder rename set-link move set-stage add-shortcut" {
 		t.Fatalf("done actions = %q", got)
 	}
 	r = e.ok("task:eng-482", "archive", "")
@@ -198,13 +198,83 @@ func TestTaskLifecycle(t *testing.T) {
 	if git(t, e.repo, "branch", "--list", "eng-482-pr1-store") == "" {
 		t.Fatal("archive must keep branches")
 	}
-	if got := names(e.get("task:eng-482/pr2-middleware")); got != "reopen" {
+	if got := names(e.get("task:eng-482/pr2-middleware")); got != "reopen remove" {
 		t.Fatalf("archived actions = %q", got)
 	}
 
 	e.ok("task:eng-482", "reopen", "")
 	if git(t, wt, "rev-parse", "--abbrev-ref", "HEAD") != "eng-482" || e.get("task:eng-482").Fields["status"] != "active" {
 		t.Fatal("reopen did not restore the worktree")
+	}
+}
+
+func TestRemoveDeletesTheTreeOfATask(t *testing.T) {
+	e := newEnv(t)
+	for _, slug := range []string{"eng-1", "eng-10"} {
+		e.ok("project:api-gateway", "create-task", `{"title":"Task","slug":"`+slug+`"}`)
+		e.ok(tree.Addr("task:"+slug), "create-subtask", `{"name":"pr1"}`)
+		e.ok(tree.Addr("task:"+slug), "create-subtask", `{"name":"pr2"}`)
+	}
+	e.ok("task:eng-1/pr1", "create-subtask", `{"name":"deep"}`)
+	e.ok("task:eng-1/pr2", "archive", "")
+	e.ok("artifact:eng-1/plan.md", "write", `{"content":"kept"}`)
+	if _, err := e.db.Exec(`
+		INSERT INTO sessions (id, id8, task_id, harness, title, created_by) SELECT slug, slug, id, 'claude', 'S', 'user' FROM tasks;
+		INSERT INTO session_events (session_id, type, data) SELECT id, 'text', '{}' FROM sessions;
+		INSERT INTO approvals (session_id, request) SELECT id, '{}' FROM sessions;
+		INSERT INTO workflow_runs (task_id, workflow, steps, status, created_by) SELECT id, 'w', '[]', 'done', 'user' FROM tasks;
+		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/1', '{"number":1,"url":"u/1"}' FROM tasks;
+		INSERT INTO artifact_sessions (task_id, path, session_id) SELECT root_id, 'plan.md', slug FROM tasks;
+		INSERT INTO comments (id8, task_id, target, path, body, author) SELECT slug, id, 'diff', 'a.go', 'b', 'user' FROM tasks`); err != nil {
+		t.Fatal(err)
+	}
+	assertLeft := func(want int) {
+		t.Helper()
+		for _, table := range []string{"tasks", "sessions", "session_events", "approvals", "workflow_runs", "comments", "task_prs", "artifact_sessions"} {
+			var n int
+			if err := e.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil || n != want {
+				t.Fatalf("%s has %d rows, want %d (%v)", table, n, want, err)
+			}
+		}
+	}
+	assertLeft(7)
+	worktree := func(slug string) string { return filepath.Join(e.home, "worktrees", "api-gateway", slug) }
+	os.WriteFile(filepath.Join(worktree("eng-1--pr1"), "draft.go"), []byte("uncommitted"), 0o644)
+
+	e.ok("task:eng-1/pr1", "remove", "")
+	assertLeft(5)
+	if kids := e.get("task:eng-1").Children; len(kids) != 2 || kids[0].Addr != "task:eng-1/pr2" {
+		t.Fatalf("children after removing a sub-task = %+v", kids)
+	}
+
+	if _, err := e.db.Exec(`INSERT INTO artifact_sessions (task_id, path, session_id) SELECT id, 'brief.md', 'eng-10' FROM tasks WHERE slug = 'eng-1'`); err != nil {
+		t.Fatal(err)
+	}
+	r := e.ok("task:eng-1", "remove", "")
+	if got, _ := json.Marshal(r.Data); string(got) != `{"removed":["task:eng-1","task:eng-1/pr2"]}` {
+		t.Fatalf("remove data = %s", got)
+	}
+	assertLeft(3)
+	if kids := e.get("project:api-gateway").Children; len(kids) != 1 || kids[0].Addr != "task:eng-10" {
+		t.Fatalf("project children = %+v", kids)
+	}
+
+	trees := git(t, e.repo, "worktree", "list")
+	for _, slug := range []string{"eng-1", "eng-1--pr1", "eng-1--pr1--deep", "eng-1--pr2"} {
+		if _, err := os.Stat(worktree(slug)); !os.IsNotExist(err) || strings.Contains(trees, worktree(slug)+" ") {
+			t.Fatalf("worktree of %s is left (%v):\n%s", slug, err, trees)
+		}
+	}
+	if _, err := os.Stat(worktree("eng-10--pr1")); err != nil {
+		t.Fatal("remove touched another task's worktree")
+	}
+	for _, branch := range []string{"eng-1", "eng-1-pr1", "eng-1-pr1-deep", "eng-1-pr2"} {
+		if git(t, e.repo, "branch", "--list", branch) == "" {
+			t.Fatalf("remove must keep branch %s", branch)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(e.home, "tasks", "eng-1", "plan.md")); string(b) != "kept" {
+		t.Fatal("remove must keep artifacts")
 	}
 }
 
@@ -246,7 +316,7 @@ func TestRemoveProjectUnlinksArchivedTasks(t *testing.T) {
 	if old.Fields["status"] != "archived" || old.Fields["parent"] != tree.Addr("app") || old.Title != "Old" {
 		t.Fatalf("old = %v", old.Fields)
 	}
-	if got := names(old); got != "" {
+	if got := names(old); got != "remove" {
 		t.Fatalf("project-less archived task actions = %q", got)
 	}
 	if e.get("task:old/pr1").Fields["parent"] != tree.Addr("task:old") {
@@ -267,6 +337,10 @@ func TestRemoveProjectUnlinksArchivedTasks(t *testing.T) {
 	e.ok("app", "add-project", `{"path":"`+e.repo+`"}`)
 	if kids := e.get("project:api-gateway").Children; len(kids) != 0 {
 		t.Fatalf("re-added project children = %+v", kids)
+	}
+	e.ok("task:old", "remove", "")
+	if slices.ContainsFunc(e.get("app").Children, func(c tree.Summary) bool { return c.Kind == "task" }) {
+		t.Fatal("an archived task without a project was not removed")
 	}
 }
 
@@ -536,6 +610,48 @@ func TestSubtaskPRs(t *testing.T) {
 		if got, _ := json.Marshal(e.get(addr).Fields["prs"]); string(got) != want {
 			t.Errorf("%s prs = %s", addr, got)
 		}
+	}
+}
+
+func TestLinkedPRs(t *testing.T) {
+	e := newEnv(t)
+	e.ok("project:api-gateway", "create-task", `{"title":"Rate limit","slug":"eng-482"}`)
+	e.ok("task:eng-482", "create-subtask", `{"name":"pr1"}`)
+	e.ok("task:eng-482", "create-subtask", `{"name":"pr2"}`)
+	if _, err := e.db.Exec(`UPDATE tasks SET pr = '{"number":40,"url":"u/40"}' WHERE slug = 'eng-482';
+		UPDATE tasks SET pr = '{"number":41,"url":"u/41"}' WHERE slug = 'eng-482--pr1';
+		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/40', '{"number":40,"url":"u/40"}' FROM tasks WHERE slug = 'eng-482';
+		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/41', '{"number":41,"url":"u/41"}' FROM tasks WHERE slug = 'eng-482';
+		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/44', '{"number":44,"title":"Fix flaky","url":"u/44"}' FROM tasks WHERE slug IN ('eng-482', 'eng-482--pr1');
+		INSERT INTO task_prs (task_id, url, pr) SELECT id, 'u/45', '{"number":45,"url":"u/45"}' FROM tasks WHERE slug = 'eng-482--pr1';
+		INSERT INTO task_prs (task_id, url) SELECT id, 'u/46' FROM tasks WHERE slug = 'eng-482'`); err != nil {
+		t.Fatal(err)
+	}
+
+	type refs = []struct {
+		Addr, Title string
+		PR          struct{ Number int }
+	}
+	read := func(addr tree.Addr, field string) (refs, string) {
+		data, _ := json.Marshal(e.get(addr).Fields[field])
+		var out refs
+		json.Unmarshal(data, &out)
+		return out, string(data)
+	}
+	linked, raw := read("task:eng-482", "linkedPrs")
+	if len(linked) != 2 || linked[0].PR.Number+linked[1].PR.Number != 44+45 {
+		t.Errorf("linkedPrs = %s", raw)
+	}
+	for _, l := range linked {
+		if want := map[int]string{44: "Fix flaky", 45: "pr1"}[l.PR.Number]; l.Title != want {
+			t.Errorf("title of #%d = %q, want %q", l.PR.Number, l.Title, want)
+		}
+	}
+	if prs, raw := read("task:eng-482", "prs"); len(prs) != 1 || prs[0].PR.Number != 41 {
+		t.Errorf("prs = %s", raw)
+	}
+	if _, raw := read("task:eng-482/pr2", "linkedPrs"); raw != "[]" {
+		t.Errorf("linkedPrs without any = %s", raw)
 	}
 }
 

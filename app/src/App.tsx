@@ -15,6 +15,7 @@ import { Sidebar } from "@/shell/Areas";
 import { Footer } from "@/shell/Footer";
 import { Palette, togglePalette } from "@/shell/Palette";
 import { SettingsDialog, setSettingsOpen } from "@/shell/Settings";
+import { RemoveTaskDialog } from "@/shell/RemoveTask";
 import { Toasts } from "@/shell/Toasts";
 import { TopBar } from "@/shell/TopBar";
 import { UpdatePrompt } from "@/shell/UpdatePrompt";
@@ -69,6 +70,7 @@ export function App() {
       <Footer />
       <Palette />
       <SettingsDialog />
+      <RemoveTaskDialog />
       <Toasts />
       <UpdatePrompt />
     </div>
