@@ -34,7 +34,10 @@ beforeEach(() => {
     return path.startsWith(shots) ? { name, mediaType: "image/png", data: btoa(name) } : null;
   });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 async function composer({ inert = false } = {}) {
   const client = mockClient([
@@ -110,16 +113,153 @@ const pasteImage = (name: string) =>
     clipboardData: { files: [new File(["pasted"], name, { type: "image/png" })], getData: () => "" },
   });
 
-it("sends once a dropped file is read, with the file", async () => {
+const message = () => screen.getByLabelText("Message") as HTMLTextAreaElement;
+const write = (value: string) => fireEvent.change(message(), { target: { value } });
+
+it("does not send while a dropped file is read, and keeps the message", async () => {
   const { drop, sent, doOps } = await composer();
   const finish = slowRead();
   await drop(`${shots}/slow.png`);
-  const args = sent();
-  await act(async () => {});
-  expect(doOps).not.toHaveBeenCalled();
+  write("Look");
+  fireEvent.keyDown(message(), { key: "Enter" });
   await finish(slow);
-  expect(await args).toEqual({ text: "Look", images: [{ mediaType: "image/png", data: slow.data }] });
+  expect(screen.getByAltText("slow.png")).toBeTruthy();
+  expect(doOps).not.toHaveBeenCalled();
+  expect(message().value).toBe("Look");
+  expect(await sent()).toEqual({ text: "Look", images: [{ mediaType: "image/png", data: slow.data }] });
   expect(doOps).toHaveBeenCalledTimes(1);
+});
+
+it("locks send before the next render", async () => {
+  const { doOps } = await composer();
+  const finish = slowRead();
+  write("Look");
+  // Without act, as the app gets it: nothing renders between the drop and the key unless the composer does it.
+  (tauri.drop as Drop)({ payload: { type: "drop", paths: [`${shots}/slow.png`] } });
+  fireEvent.keyDown(message(), { key: "Enter" });
+  await finish(slow);
+  expect(doOps).not.toHaveBeenCalled();
+});
+
+it("disables both send buttons while a file is read, and says why", async () => {
+  const { drop } = await composer();
+  await screen.findByTitle("Send now (⌘⏎)");
+  write("Look");
+  const finish = slowRead();
+  await drop(`${shots}/slow.png`);
+  const locked = screen.getAllByTitle("Reading image…") as HTMLButtonElement[];
+  expect(locked).toHaveLength(2);
+  for (const b of locked) {
+    expect(b.disabled).toBe(true);
+    // The shared button ignores the pointer when disabled, which would hide the title.
+    expect(b.classList.contains("disabled:pointer-events-auto")).toBe(true);
+    expect(b.classList.contains("disabled:pointer-events-none")).toBe(false);
+  }
+  await finish(slow);
+  expect(screen.queryByTitle("Reading image…")).toBeNull();
+  for (const title of ["Send now (⌘⏎)", "Send (⏎)"]) expect((screen.getByTitle(title) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("ignores ⌘⏎ while a file is read", async () => {
+  const { drop, doOps } = await composer();
+  await screen.findByTitle("Send now (⌘⏎)");
+  write("Look");
+  const finish = slowRead();
+  await drop(`${shots}/slow.png`);
+  fireEvent.keyDown(message(), { key: "Enter", metaKey: true });
+  await finish(slow);
+  expect(doOps).not.toHaveBeenCalled();
+});
+
+/** Runs a test on a clock that only moves when told to. */
+async function onFakeClock(test: (pass: (ms: number) => Promise<void>) => Promise<void>) {
+  vi.useFakeTimers();
+  try {
+    await test((ms) => act(async () => void vi.advanceTimersByTime(ms)));
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+it("shows a placeholder once a read takes 150 ms, then the image", async () => {
+  const { drop } = await composer();
+  await onFakeClock(async (pass) => {
+    const finish = slowRead();
+    await drop(`${shots}/slow.png`);
+    await pass(149);
+    expect(screen.queryByTitle("Reading slow.png…")).toBeNull();
+    await pass(1);
+    expect(screen.getByTitle("Reading slow.png…")).toBeTruthy();
+    await finish(slow);
+    expect(screen.queryByTitle("Reading slow.png…")).toBeNull();
+    expect(screen.getByAltText("slow.png")).toBeTruthy();
+  });
+});
+
+it("shows no placeholder for a fast read", async () => {
+  const { drop } = await composer();
+  await onFakeClock(async (pass) => {
+    const finish = slowRead();
+    await drop(`${shots}/slow.png`);
+    await pass(100);
+    await finish(slow);
+    await pass(200);
+    expect(screen.queryByTitle("Reading slow.png…")).toBeNull();
+    expect(screen.getByAltText("slow.png")).toBeTruthy();
+  });
+});
+
+it("shows no placeholder for a file that is not an image", async () => {
+  const { drop } = await composer();
+  await onFakeClock(async (pass) => {
+    const finish = slowRead();
+    await drop(`${shots}/slow.png`, "/Users/me/notes.txt");
+    await pass(150);
+    expect(screen.getAllByTitle(/^Reading .*\.\w+…$/).map((x) => x.title)).toEqual(["Reading slow.png…"]);
+    await finish(slow);
+    expect(screen.getByTitle("/Users/me/notes.txt")).toBeTruthy();
+  });
+});
+
+it("removes the placeholder of a failed read and unlocks send", async () => {
+  const { drop } = await composer();
+  await onFakeClock(async (pass) => {
+    write("Look");
+    const finish = slowRead();
+    await drop(`${shots}/slow.png`);
+    await pass(150);
+    expect(screen.getByTitle("Reading slow.png…")).toBeTruthy();
+    await finish(Promise.reject("read slow.png: gone"));
+    expect(screen.queryByTitle("Reading slow.png…")).toBeNull();
+    expect(screen.getByText(/^Could not attach slow\.png/)).toBeTruthy();
+    expect((screen.getByTitle("Send (⏎)") as HTMLButtonElement).disabled).toBe(false);
+  });
+});
+
+it.each([
+  ["pasted", pasteImage],
+  [
+    "picked",
+    (name: string) =>
+      fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [new File(["picked"], name, { type: "image/png" })] } }),
+  ],
+])("shows a placeholder and locks send for a %s image", async (_how, add) => {
+  const { doOps } = await composer();
+  let release!: () => void;
+  const read = vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (this: FileReader, file) {
+    release = () => {
+      read.mockRestore();
+      this.readAsDataURL(file);
+    };
+  });
+  write("Look");
+  add("held.png");
+  fireEvent.keyDown(message(), { key: "Enter" });
+  expect(await screen.findByTitle("Reading held.png…")).toBeTruthy();
+  release();
+  expect(await screen.findByAltText("held.png")).toBeTruthy();
+  expect(screen.queryByTitle("Reading held.png…")).toBeNull();
+  expect(doOps).not.toHaveBeenCalled();
 });
 
 it("does not send without a dropped file it could not read", async () => {
