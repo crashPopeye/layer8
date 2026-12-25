@@ -231,7 +231,7 @@ Limits appear once a session has reported them.
 
 | Group | Rows |
 |---|---|
-| `Session · …`, `Task · …`, `Project · …` | the actions of the focused node, then of its parents |
+| `Session · …`, `Task · …`, `Project · …` | the actions of the focused node, then of its parents; a session's **open-terminal** is only in its **…** menu |
 | **layer8** | app actions, and **Check for updates** |
 | **Workflows** | **Run quick-fix** and the others, on the focused task |
 | **Window** | the window commands, with their keys |
