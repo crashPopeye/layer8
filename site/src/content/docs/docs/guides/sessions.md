@@ -112,6 +112,15 @@ Only you can answer, and only in the window: the `layer8` command and agents can
 
 Claude Code can ask you to choose between options. The session shows a form: pick an option for each question, or type your own under **Other…**, then click **Answer**. **Skip** declines to answer.
 
+| Key | Does |
+|---|---|
+| `1` to `9` | picks an option of the current question |
+| `↑` `↓` | moves between the options and **Other…** |
+| `⏎` | takes the highlighted option, then goes to the next question or sends the answers. In a multiple choice with options picked, it keeps those |
+| `Esc` | leaves **Other…** |
+
+The form starts on the recommended option. It takes the keyboard from an empty message box; with text in the box, click outside it or press `Esc` first.
+
 ![An agent's question with options to choose from](../../../../assets/shots/question.png)
 
 ## Reading a session
