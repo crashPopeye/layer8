@@ -328,3 +328,15 @@ describe("Enter outside an input", () => {
     dialog.remove();
   });
 });
+
+it("focuses the composer of a draft that is already open when it is opened again", async () => {
+  act(() => newDraft("project:api"));
+  await waitFor(() => expect(active()).toBe("New task"));
+  await act(() => openTask("task:two"));
+  await waitFor(() => expect(active()).toMatch(/^Two/));
+  await new Promise(requestAnimationFrame);
+  (document.activeElement as HTMLElement | null)?.blur();
+
+  act(() => newDraft("project:api"));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getAllByPlaceholderText(/^Describe the task/).find(inSight)));
+});

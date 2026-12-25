@@ -207,9 +207,9 @@ async function liveSessionsOf(task: Addr): Promise<Summary[]> {
   );
 }
 
-function focusComposer(task: Addr) {
+function focusComposer(tab: string) {
   requestAnimationFrame(() => {
-    const boxes = dock?.getPanel(task)?.view.content.element.querySelectorAll<HTMLElement>('textarea[aria-label="Message"]') ?? [];
+    const boxes = dock?.getPanel(tab)?.view.content.element.querySelectorAll<HTMLElement>('textarea[aria-label="Message"]') ?? [];
     const box = [...boxes].find((t) => !t.closest("[inert]"));
     whenInSight(box, () => box?.focus());
   });
@@ -276,11 +276,12 @@ export function newSession(area: Area = "center") {
   openView(task, { kind: "new" }, area, from);
 }
 
-/** Opens the draft tab of a new task in a project. */
+/** Opens the draft tab of a new task in a project, with the focus in its composer. */
 export function newDraft(project: Addr) {
   const from = origin();
   setFocus(project);
   openContent(draftTab(project), "center", from);
+  focusComposer(draftTab(project).id);
 }
 
 /** Shows an artifact in its task's tab, opening the tab in the center unless another area is given. */

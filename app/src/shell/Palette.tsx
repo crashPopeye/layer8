@@ -2,7 +2,7 @@ import { Command } from "cmdk";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ActionForm } from "@/components/action-form";
 import { Loading } from "@/components/ui/spinner";
-import { flushLayout, openPanel, show } from "@/dock/Dock";
+import { flushLayout, newDraft, openPanel, show } from "@/dock/Dock";
 import { usePanels } from "@/dock/registry";
 import { useFocus } from "@/lib/focus";
 import { actionTitle, buildPalette, commands, paletteNodes, rank, scopeOf, type Item } from "@/lib/palette";
@@ -99,6 +99,7 @@ function Rows({ search, setSearch, selected }: { search: string; setSearch: (s: 
               client.doOps([op]).then(([r]) => !r.ok && toast("error", r.message ?? `${op.action} failed`)),
             savePreset: () => flushLayout().then(() => openAction("ui:layout", "save-preset")),
             deletePreset: () => openAction("ui:layout", "delete-preset"),
+            newTask: newDraft,
           },
         ),
       );

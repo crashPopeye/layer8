@@ -16,7 +16,7 @@ The sidebar has three parts: a menu, the tree, and the card of the focused task.
 | **Workflows** | the [workflow editor](workflows.md#the-workflow-editor) |
 | **New task** (⌘N) | a new task draft |
 
-The tree shows projects, then their tasks. Under each task come its sessions, then its sub-tasks. Two buttons sit above it: **Archived tasks** and **Quick session, outside any project**.
+The tree shows projects, then their tasks. Under each task come its sessions, then its sub-tasks. Two buttons sit above it: **Archived tasks** and **Quick task, outside any project**.
 
 ### What a row tells you
 
@@ -45,7 +45,7 @@ Everything else a task can do, such as linking an issue, is in ⌘K while the ta
 
 ## Create a task
 
-Press ⌘N, or hover a project and click **+**. A draft opens, and nothing is created until you send the first message.
+Press ⌘N, or hover a project and click **+**. From anywhere, ⌘K has a **New task in** row for each project. A draft opens, and nothing is created until you send the first message.
 
 ![A new task draft: the composer, with the base branch, workflow and options below it](../../../../assets/shots/new-task.png)
 
@@ -70,7 +70,7 @@ layer8 do project:billing-api create-task title="Fix invoice rounding" slug=fix-
 
 ### Quick tasks
 
-Use a quick task for a question or an experiment that belongs to no repository. Click the lightning button above the tree, or press ⌘⌥N. The task runs in a scratch repository that layer8 keeps in `~/.layer8/scratch`, and appears under **Quick sessions** at the top of the tree. It has a branch and a worktree like any other task, but no push and no pull request.
+Use a quick task for a question or an experiment that belongs to no repository. Click the lightning button above the tree, or press ⌘⌥N. The task runs in a scratch repository that layer8 keeps in `~/.layer8/scratch`, and appears under **Quick tasks** at the top of the tree. It has a branch and a worktree like any other task, but no push and no pull request.
 
 ### Names
 

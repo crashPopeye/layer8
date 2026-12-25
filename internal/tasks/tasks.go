@@ -155,7 +155,7 @@ func Register(t *tree.Tree, db *sql.DB, o Options) *Service {
 	t.Extend("app", tree.Action{
 		Name: "quick-task", Help: "Create a task outside any project, in a scratch repository", Run: s.quickTask,
 		Args: json.RawMessage(`{"type":"object","properties":{
-			"title":{"type":"string","description":"Defaults to Quick session"},
+			"title":{"type":"string","description":"Defaults to Quick task"},
 			"prompt":{"type":"string","description":"First message of the task; a short title and the branch name are generated from it unless given"},
 			"slug":{"type":"string"}}}`),
 	})
@@ -533,7 +533,7 @@ func (s *Service) quickTask(ctx context.Context, _ tree.Node, args json.RawMessa
 	}
 	title := strings.TrimSpace(a.Title)
 	if a.Prompt == "" {
-		title = cmp.Or(title, "Quick session")
+		title = cmp.Or(title, "Quick task")
 	}
 	args, _ = json.Marshal(map[string]string{"title": title, "prompt": a.Prompt, "slug": a.Slug})
 	return s.createTask(ctx, n, args, by)
