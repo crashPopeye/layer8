@@ -54,7 +54,7 @@ When the agent needs permission, the task's row says **approve** and the session
 
 ![A session asking to run a command, with Allow, Always and Deny](../../../../assets/shots/approval.png)
 
-Press `A` to allow or `D` to deny. **Always** stops the agent asking for the same kind of call. You can go on with other work meanwhile: layer8 plays a sound when a session finishes or needs you.
+Press `A` to allow or `D` to deny. **Always** (`⇧A`) stops the agent asking for the same kind of call. You can go on with other work meanwhile: layer8 plays a sound when a session finishes or needs you.
 
 ## 4. Review the diff
 

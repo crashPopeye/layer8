@@ -181,6 +181,35 @@ it("answers an approval with A only in a session in sight", async () => {
   }
 });
 
+it("allows with A, always allows with ⇧A and denies with D", async () => {
+  const node = { addr: "session:abcd1234", kind: "session", title: "Uploads", status: "waiting", fields: { status: "waiting", approvals: [{ id: 7, tool: "Bash" }] }, children: [], actions: [] };
+  const base = mockClient([]);
+  const doOps = vi.fn(async (ops: unknown[]) => ops.map(() => ({ ok: true })));
+  const client = {
+    ...base,
+    getNode: async (addr: string, depth: 0 | 1 | 2) => (addr === node.addr ? node : base.getNode(addr as "app", depth)),
+    getJSON: async () => ({ events: [] }),
+    doOps,
+  } as unknown as Client;
+  const { container } = render(
+    <ClientProvider client={client}>
+      <SessionTab session="session:abcd1234" task="task:uploads" />
+    </ClientProvider>,
+  );
+  await waitFor(() => expect(container.querySelector(".transcript")).toBeTruthy());
+
+  // Caps lock sends "A" without shift: it must stay a plain allow.
+  for (const init of [{ key: "a" }, { key: "A" }, { key: "A", shiftKey: true }, { key: "d" }]) await act(async () => void fireEvent.keyDown(window, init));
+
+  const sent = doOps.mock.calls.map(([[op]]) => op as { action: string; args: unknown });
+  expect(sent.map((op) => [op.action, op.args])).toEqual([
+    ["allow", { approval: 7 }],
+    ["allow", { approval: 7 }],
+    ["allow", { approval: 7, always: true }],
+    ["deny", { approval: 7 }],
+  ]);
+});
+
 it("catches up on events a dropped stream missed when it reconnects", async () => {
   const stored: SessionEvent[] = [{ id: 1, type: "user", data: { id: "m1", text: "Rate-limit uploads" } }];
   const listeners = new Set<(e: L8Event) => void>();

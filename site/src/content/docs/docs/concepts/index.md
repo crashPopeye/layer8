@@ -119,7 +119,7 @@ A message you send during a turn waits for the turn to end, unless you choose **
 
 ## Approvals
 
-When an agent wants to use a tool that its permission mode doesn't allow, the session becomes `waiting` and shows **Allow**, **Always** and **Deny**. Press A to allow or D to deny.
+When an agent wants to use a tool that its permission mode doesn't allow, the session becomes `waiting` and shows **Allow**, **Always** and **Deny**. Press A to allow, ⇧A to always allow or D to deny.
 
 Only you can answer. layer8 refuses `allow` and `deny` from agents, from plugins and from the command line:
 

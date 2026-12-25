@@ -286,7 +286,7 @@ function Approval({ item, answer, live }: { item: ApprovalItem; answer: Answer; 
           Allow <kbd className="font-mono opacity-70">A</kbd>
         </Button>
         <Button size="xs" variant="outline" onClick={() => answer(item.id, "allow", true)}>
-          Always
+          Always <kbd className="font-mono opacity-70">⇧A</kbd>
         </Button>
         <Button size="xs" variant="outline" onClick={() => answer(item.id, "deny")}>
           Deny <kbd className="font-mono opacity-70">D</kbd>
