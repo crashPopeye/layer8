@@ -1,6 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { ArrowUp, AtSign, ChevronDown, ImagePlus, Paperclip, Square, X, Zap } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type SyntheticEvent } from "react";
+import { flushSync } from "react-dom";
 import { AutopilotSwitch } from "@/components/autopilot-switch";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -37,6 +38,12 @@ interface Capabilities {
 
 /** How long after the first Esc a second one interrupts, in milliseconds. */
 const escWindow = 600;
+
+/** How long a read takes before its placeholder shows, in milliseconds: a fast one must not flash. */
+const tileDelay = 150;
+
+/** The dropped files that may come back as an image; the same list as `dropped_image` in main.rs. */
+const imageFile = /\.(png|jpe?g|gif|webp)$/i;
 
 /** The label the composer shows for each vim mode but insert. */
 const modeLabel: Record<Mode, string> = { insert: "", normal: "NORMAL", visual: "VISUAL", "visual-line": "VISUAL LINE" };
@@ -111,10 +118,10 @@ export function Composer({
   const [caret, setCaret] = useState(0);
   const [images, setImages] = useState<(Image & { name: string })[]>([]);
   const [files, setFiles] = useState<string[]>([]);
-  /** How many attachments are still being read. */
+  /** How many batches of attachments are being read; nothing is sent until it is 0. */
   const [reading, setReading] = useState(0);
-  /** A send that waits for them, with its `now`. */
-  const queued = useRef<{ now: boolean } | null>(null);
+  /** The names of the images to show a placeholder for, one list per batch. */
+  const [tiles, setTiles] = useState<string[][]>([]);
   const [held, setHeld] = useState<Held[]>([]);
   const pasteNo = useRef(0);
   const ui = useNode("ui:settings", 0).node?.fields as UiSettings | undefined;
@@ -239,10 +246,7 @@ export function Composer({
   }
 
   async function send(now = false) {
-    if (reading) {
-      queued.current = { now };
-      return;
-    }
+    if (reading) return;
     const { text: body, pastes } = expand(text.trim(), held);
     if (busy || (!body && !images.length && !files.length)) return;
     setBusy(true);
@@ -280,12 +284,6 @@ export function Composer({
     setHeld([]);
     pasteNo.current = 0;
   }
-  useEffect(() => {
-    const q = queued.current;
-    if (reading || !q) return;
-    queued.current = null;
-    send(q.now);
-  }, [reading]);
 
   async function createOnce(body: string) {
     if (created.current) return created.current;
@@ -414,7 +412,10 @@ export function Composer({
   /** Attaches each item as the image it reads, or by its path when it reads null. The drop listener keeps the first render's copy of this, so it must not read state. */
   async function attach(items: { name: string; path?: string; read: Promise<(Image & { name: string }) | null> }[]) {
     if (!items.length) return;
-    setReading((n) => n + 1);
+    // Rendered at once: a drop is not a React event, and an Enter right after it must find the lock.
+    flushSync(() => setReading((n) => n + 1));
+    const names = items.filter((x) => !x.path || imageFile.test(x.path)).map((x) => x.name);
+    const timer = setTimeout(() => setTiles((old) => [...old, names]), tileDelay);
     const imgs: (Image & { name: string })[] = [];
     const paths: string[] = [];
     const failed: string[] = [];
@@ -424,11 +425,11 @@ export function Composer({
       else if (r.value) imgs.push(r.value);
       else if (path) paths.push(path);
     });
+    clearTimeout(timer);
+    setTiles((old) => old.filter((b) => b !== names));
     setImages((old) => [...old, ...imgs]);
     setFiles((old) => [...new Set([...old, ...paths])]);
     setError(failed.length ? failed.join(" ") : null);
-    // The user decides whether to send without the file.
-    if (failed.length) queued.current = null;
     setReading((n) => n - 1);
   }
 
@@ -516,6 +517,8 @@ export function Composer({
   const harnesses = ((taskNode?.actions.find((a) => a.name === "start-session")?.args as any)?.properties?.harness?.enum ?? [draft.harness]) as string[];
   const running = !!live && ["running", "waiting"].includes(String(f.status));
   const empty = !text.trim() && !images.length && !files.length;
+  // A disabled button ignores the pointer, which would hide the title that says why it is.
+  const sendClass = cn("size-7 rounded-full", reading > 0 && "disabled:pointer-events-auto");
   const targetTitle = target ? (sessions.find((s) => s.addr === target)?.title ?? target) : "New session";
 
   return (
@@ -581,7 +584,7 @@ export function Composer({
         onCut={(e) => onCopy(e, true)}
         className="block max-h-60 min-h-11 w-full resize-none bg-transparent px-3.5 pt-3 pb-1 leading-relaxed outline-none placeholder:text-muted-foreground/70"
       />
-      {(images.length > 0 || files.length > 0) && (
+      {(images.length > 0 || files.length > 0 || tiles.some((b) => b.length > 0)) && (
         <div className="flex flex-wrap gap-1.5 px-3 pt-1 pb-1">
           {images.map((img, i) => (
             <span key={i} className="group relative">
@@ -593,6 +596,11 @@ export function Composer({
               >
                 <X className="size-2.5" />
               </button>
+            </span>
+          ))}
+          {tiles.flat().map((name, i) => (
+            <span key={`reading-${i}`} title={`Reading ${name}…`} className="flex size-12 items-center justify-center rounded-lg border bg-muted/50">
+              <Spinner className="size-4" />
             </span>
           ))}
           {files.map((p) => (
@@ -668,15 +676,22 @@ export function Composer({
             </Button>
           )}
           {running && (
-            <Button variant="outline" size="icon-sm" className="size-7 rounded-full" disabled={busy || empty} title="Send now (⌘⏎)" onClick={() => send(true)}>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              className={sendClass}
+              disabled={busy || reading > 0 || empty}
+              title={reading ? "Reading image…" : "Send now (⌘⏎)"}
+              onClick={() => send(true)}
+            >
               <Zap className="size-3.5" />
             </Button>
           )}
           <Button
             size="icon-sm"
-            className="size-7 rounded-full"
-            disabled={busy || empty}
-            title={target ? "Send (⏎)" : create ? "Start task (⏎)" : "Start session (⏎)"}
+            className={sendClass}
+            disabled={busy || reading > 0 || empty}
+            title={reading ? "Reading image…" : target ? "Send (⏎)" : create ? "Start task (⏎)" : "Start session (⏎)"}
             onClick={() => send()}
           >
             {busy ? <Spinner className="size-4 text-current" /> : <ArrowUp className="size-4" />}
