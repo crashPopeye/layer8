@@ -1,7 +1,9 @@
 import { Check, ChevronDown, ChevronRight, LoaderCircle, X, Zap } from "lucide-react";
-import { lazy, memo, Suspense, useState } from "react";
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { editable, overlayOpen } from "@/lib/editable";
+import { inSight, whenInSight } from "@/lib/sight";
 import { cn } from "@/lib/utils";
 import { Code } from "@/viewers/code";
 import { editDiff, toolLabel, toolSummary, type ApprovalItem, type Item, type ToolItem, type WorkItem } from "./model";
@@ -98,49 +100,159 @@ interface Question {
   options: { label: string; description?: string }[];
 }
 
-/** AskUserQuestion's questions as a form; submitting hands the agent the answers keyed by question. */
+/** What the user picked and typed under Other, keyed by question. */
+interface Picks {
+  picked: Record<string, string[]>;
+  other: Record<string, string>;
+}
+
+const chosen = (q: Question, { picked, other }: Picks) => [...(picked[q.question] ?? []), other[q.question]?.trim()].filter(Boolean);
+
+/** Picks an option: a single choice replaces the answer, a multiple one toggles the option. */
+function withPick(q: Question, label: string, { picked, other }: Picks): Picks {
+  if (!q.multiSelect) return { picked: { ...picked, [q.question]: [label] }, other: { ...other, [q.question]: "" } };
+  const cur = picked[q.question] ?? [];
+  return { picked: { ...picked, [q.question]: cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label] }, other };
+}
+
+/** The message box of form's session tab when it holds the focus and is empty. */
+function emptyMessageBox(form: HTMLElement): HTMLElement | null {
+  const el = document.activeElement;
+  return el instanceof HTMLTextAreaElement && !el.value && form.closest("[data-session-tab]")?.contains(el) ? el : null;
+}
+
+/** Whether nothing more specific than the transcript around form holds the focus. */
+const focusIsFree = (form: HTMLElement) => !document.activeElement || document.activeElement.contains(form);
+
+/**
+ * AskUserQuestion's questions as a form; submitting hands the agent the answers keyed by question.
+ * Keys: 1-9 pick an option, the arrows move, ⏎ confirms and goes on, Esc leaves the Other field.
+ */
 function Questions({ item, answer }: { item: ApprovalItem; answer: Answer }) {
   const questions: Question[] = item.input?.questions ?? [];
-  const [picked, setPicked] = useState<Record<string, string[]>>({});
-  const [other, setOther] = useState<Record<string, string>>({});
-  const chosen = (q: Question) => [...(picked[q.question] ?? []), other[q.question]?.trim()].filter(Boolean);
-  const pick = (q: Question, label: string) => {
-    const cur = picked[q.question] ?? [];
-    setPicked({ ...picked, [q.question]: q.multiSelect ? (cur.includes(label) ? cur.filter((l) => l !== label) : [...cur, label]) : [label] });
-    if (!q.multiSelect) setOther({ ...other, [q.question]: "" });
+  const [picks, setPicks] = useState<Picks>({ picked: {}, other: {} });
+  const form = useRef<HTMLDivElement>(null);
+  const write = (q: Question, text: string) =>
+    setPicks({ picked: q.multiSelect ? picks.picked : { ...picks.picked, [q.question]: [] }, other: { ...picks.other, [q.question]: text } });
+  const submit = (p: Picks) =>
+    answer(item.id, "allow", false, { ...item.input, answers: Object.fromEntries(questions.map((q) => [q.question, chosen(q, p).join(", ")])) });
+
+  /** Where the arrows stop: a question's options then its Other field, or those of every question. */
+  const stops = (qi?: number) => [...form.current!.querySelectorAll<HTMLElement>(`${qi === undefined ? "" : `[data-question="${qi}"] `}[data-stop]`)];
+
+  /** Focuses a question's picked option, else its recommended one, else its first. */
+  const enter = (qi: number, options?: FocusOptions) => {
+    const q = questions[qi];
+    if (!q) return;
+    const index = q.options.findIndex((o) => picks.picked[q.question]?.includes(o.label));
+    stops(qi)[index >= 0 ? index : Math.max(0, q.options.findIndex((o) => /\(recommended\)\s*$/i.test(o.label)))]?.focus(options);
   };
-  const write = (q: Question, text: string) => {
-    setOther({ ...other, [q.question]: text });
-    if (!q.multiSelect) setPicked({ ...picked, [q.question]: [] });
+
+  /** ⏎ on a question's stop: takes the option there, unless a multiple choice has its answer, then goes to the next question or submits. */
+  const confirm = (qi: number, stop: number) => {
+    const q = questions[qi];
+    const option = q.options[stop];
+    const next = option && !(q.multiSelect && chosen(q, picks).length) ? withPick(q, option.label, picks) : picks;
+    setPicks(next);
+    if (!chosen(q, next).length) return;
+    const to = qi + 1 < questions.length ? qi + 1 : questions.findIndex((x) => !chosen(x, next).length);
+    if (to >= 0) enter(to);
+    else submit(next);
   };
-  const submit = () =>
-    answer(item.id, "allow", false, { ...item.input, answers: Object.fromEntries(questions.map((q) => [q.question, chosen(q).join(", ")])) });
+
+  /** Runs a key on the form, and says whether it did anything. */
+  const press = (e: KeyboardEvent): boolean => {
+    const all = stops();
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const qi = Number(all[at]?.closest<HTMLElement>("[data-question]")?.dataset.question ?? 0);
+    const move = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (move) {
+      if (at < 0) enter(0);
+      else all[Math.min(Math.max(at + move, 0), all.length - 1)].focus();
+      return true;
+    }
+    if (editable(e.target) && e.key === "Escape") {
+      enter(qi);
+      return true;
+    }
+    if (e.key === "Enter") {
+      // A held ⏎, such as the one that sent a message, must not answer. Answer and Skip act on ⏎ themselves.
+      if (e.repeat) return true;
+      if (at >= 0) confirm(qi, stops(qi).indexOf(all[at]));
+      else if (focusIsFree(form.current!)) enter(0);
+      else return false;
+      return true;
+    }
+    const option = !editable(e.target) && /^[1-9]$/.test(e.key) && questions[qi]?.options[Number(e.key) - 1];
+    if (!option) return false;
+    setPicks(withPick(questions[qi], option.label, picks));
+    stops(qi)[Number(e.key) - 1].focus();
+    return true;
+  };
+  const pressNow = useRef(press);
+  pressNow.current = press;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = form.current;
+      if (!el || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.isComposing || overlayOpen() || !inSight(el)) return;
+      if (!el.contains(document.activeElement) && !focusIsFree(el)) return;
+      if (!pressNow.current(e)) return;
+      // Before the window's other keys: ⏎ goes to the message box, and Esc there interrupts.
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  // Takes the focus from an empty message box, and gives it back once answered.
+  useLayoutEffect(() => {
+    const el = form.current!;
+    let from: HTMLElement | null = null;
+    whenInSight(el, () => {
+      from = emptyMessageBox(el);
+      if (!overlayOpen() && (from || focusIsFree(el))) enter(0, { preventScroll: true });
+    });
+    return () => {
+      if (el.contains(document.activeElement)) from?.focus();
+    };
+  }, []);
+
   return (
-    <div className="my-2 grid gap-3 rounded-lg border border-wait/40 bg-wait/5 p-2.5" role="form" aria-label="Questions from the agent">
-      {questions.map((q) => (
-        <fieldset key={q.question} className="grid gap-1.5">
+    <div ref={form} className="my-2 grid gap-3 rounded-lg border border-wait/40 bg-wait/5 p-2.5" role="form" aria-label="Questions from the agent">
+      {questions.map((q, qi) => (
+        <fieldset key={q.question} data-question={qi} className="grid gap-1.5">
           <legend className="mb-1.5">
             {q.header && <span className="mr-1.5 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{q.header}</span>}
             <b>{q.question}</b>
           </legend>
-          {q.options.map((o) => (
+          {q.options.map((o, i) => (
             <button
               key={o.label}
               type="button"
-              aria-pressed={picked[q.question]?.includes(o.label) ?? false}
-              onClick={() => pick(q, o.label)}
-              className="rounded-md border px-2.5 py-1.5 text-left hover:bg-muted/50 aria-pressed:border-wait aria-pressed:bg-wait/10"
+              data-stop
+              aria-pressed={picks.picked[q.question]?.includes(o.label) ?? false}
+              onClick={() => setPicks(withPick(q, o.label, picks))}
+              className="flex gap-2 rounded-md border px-2.5 py-1.5 text-left outline-none hover:bg-muted/50 focus:ring-2 focus:ring-ring aria-pressed:border-wait aria-pressed:bg-wait/10"
             >
-              <span className="font-medium">{o.label}</span>
-              {o.description && <span className="block text-[12px] text-muted-foreground">{o.description}</span>}
+              {i < 9 && (
+                <kbd aria-hidden className="font-mono opacity-70">
+                  {i + 1}
+                </kbd>
+              )}
+              <span className="min-w-0">
+                <span className="font-medium">{o.label}</span>
+                {o.description && <span className="block text-[12px] text-muted-foreground">{o.description}</span>}
+              </span>
             </button>
           ))}
-          <Input placeholder="Other…" value={other[q.question] ?? ""} onChange={(e) => write(q, e.target.value)} />
+          <Input data-stop placeholder="Other…" value={picks.other[q.question] ?? ""} onChange={(e) => write(q, e.target.value)} />
         </fieldset>
       ))}
       <div className="flex gap-1.5">
-        <Button size="xs" disabled={!questions.every((q) => chosen(q).length)} onClick={submit}>
-          Answer
+        <Button size="xs" disabled={!questions.every((q) => chosen(q, picks).length)} onClick={() => submit(picks)}>
+          Answer <kbd aria-hidden className="font-mono opacity-70">⏎</kbd>
         </Button>
         <Button size="xs" variant="outline" onClick={() => answer(item.id, "deny")}>
           Skip

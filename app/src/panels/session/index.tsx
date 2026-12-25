@@ -325,7 +325,7 @@ export function SessionTab({ session, task }: { session: Addr | null; task: Addr
   const sessions = item?.sessions ?? [];
   const archived = item?.status === "archived";
   return (
-    <div className="flex h-full flex-col">
+    <div data-session-tab className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1 flex-col">
         {session ? (
           <SessionNode addr={session} task={task} />

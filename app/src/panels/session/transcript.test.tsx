@@ -69,6 +69,87 @@ it("asks the agent's questions and hands back the answers", () => {
   expect(answer).toHaveBeenCalledWith(9, "allow", false, { ...input, answers: { "Which workflow?": "Stacked PRs", "Which checks?": "Go, e2e" } });
 });
 
+const twoQuestions = {
+  questions: [
+    { question: "Which workflow?", options: [{ label: "Stacked PRs" }, { label: "Single PR (Recommended)" }] },
+    { question: "Which checks?", multiSelect: true, options: [{ label: "Go" }, { label: "Vitest" }] },
+  ],
+};
+
+/** A session tab with a message box holding text and the focus, before and after a question arrives. */
+function askWhileTyping(text = "") {
+  const answer = vi.fn();
+  const item = { kind: "approval" as const, key: "e4", id: 9, tool: "AskUserQuestion", input: twoQuestions, decision: "pending" };
+  const tab = (decision?: string) => (
+    <div data-session-tab>
+      {decision && <ItemView item={{ ...item, decision }} answer={answer} pending={new Set([9])} />}
+      <textarea aria-label="Message" defaultValue={text} />
+    </div>
+  );
+  const { rerender } = render(tab());
+  const box = screen.getByLabelText("Message");
+  box.focus();
+  rerender(tab("pending"));
+  const press = (key: string, init = {}) => fireEvent.keyDown(document.activeElement!, { key, ...init });
+  return { answer, box, press, settle: () => rerender(tab("allow")) };
+}
+
+const option = (name: string) => screen.getByRole("button", { name });
+
+it("answers questions with the keyboard, from the recommended option, and gives the focus back", () => {
+  const { answer, box, press, settle } = askWhileTyping();
+  expect(document.activeElement).toBe(option("Single PR (Recommended)"));
+  press("Enter", { repeat: true });
+  expect(document.activeElement).toBe(option("Single PR (Recommended)"));
+  press("Enter");
+  expect(document.activeElement).toBe(option("Go"));
+  press("2");
+  press("1");
+  press("Enter");
+  expect(answer).toHaveBeenCalledWith(9, "allow", false, {
+    ...twoQuestions,
+    answers: { "Which workflow?": "Single PR (Recommended)", "Which checks?": "Vitest, Go" },
+  });
+  settle();
+  expect(document.activeElement).toBe(box);
+});
+
+it("moves with the arrows into Other, where digits are text and Esc leaves", () => {
+  const { answer, press } = askWhileTyping();
+  const [other] = screen.getAllByPlaceholderText("Other…");
+  press("ArrowUp");
+  expect(document.activeElement).toBe(option("Stacked PRs"));
+  press("ArrowDown");
+  press("ArrowDown");
+  expect(document.activeElement).toBe(other);
+  press("1");
+  expect(option("Stacked PRs").getAttribute("aria-pressed")).toBe("false");
+  press("Enter");
+  expect(document.activeElement).toBe(other);
+  const onWindow = vi.fn();
+  window.addEventListener("keydown", onWindow);
+  press("Escape");
+  window.removeEventListener("keydown", onWindow);
+  expect(onWindow).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(option("Single PR (Recommended)"));
+  fireEvent.change(other, { target: { value: "Trunk" } });
+  other.focus();
+  press("Enter");
+  press("Enter");
+  expect(answer.mock.calls[0][3].answers).toEqual({ "Which workflow?": "Trunk", "Which checks?": "Go" });
+});
+
+it("leaves the focus and the keys to a message being typed", () => {
+  const { box, press } = askWhileTyping("half a mess");
+  expect(document.activeElement).toBe(box);
+  press("1");
+  press("Enter");
+  expect(option("Stacked PRs").getAttribute("aria-pressed")).toBe("false");
+  box.blur();
+  press("1");
+  expect(option("Stacked PRs").getAttribute("aria-pressed")).toBe("true");
+});
+
 it("says how long a turn worked in its largest unit", () => {
   expect([took(400), took(34_000), took(60_000), took(150_000), took(7_200_000)]).toEqual(["1 second", "34 seconds", "1 minute", "3 minutes", "2 hours"]);
 });
