@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { useCtrlBracketEscape } from "@/lib/escape";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider } from "@/lib/react";
 import { SettingsDialog, setSettingsOpen } from "./Settings";
@@ -49,4 +50,25 @@ it("turns vim mode in the message box on", async () => {
   fireEvent.click(box);
   expect(doOps).toHaveBeenCalledWith([{ target: "ui:settings", action: "set-vim-editor", args: { on: true } }]);
   await waitFor(() => expect(box.checked).toBe(true));
+});
+
+it("records ⌃[ as a shortcut instead of taking it as Escape", async () => {
+  const client = mockClient();
+  const doOps = vi.spyOn(client, "doOps");
+  const Keys = () => {
+    useCtrlBracketEscape();
+    return null;
+  };
+  render(
+    <ClientProvider client={client}>
+      <Keys />
+      <SettingsDialog />
+    </ClientProvider>,
+  );
+  act(() => setSettingsOpen(true, "Keyboard shortcuts"));
+  const button = await screen.findByRole("button", { name: "⌘N" });
+  // Like WebKit, and so the desktop app, fireEvent does not focus a button on click.
+  fireEvent.click(button);
+  fireEvent.keyDown(document.activeElement!, { key: "[", ctrlKey: true });
+  expect(doOps).toHaveBeenCalledWith([{ target: "ui:settings", action: "bind", args: { command: "new-task", key: "⌃[" } }]);
 });

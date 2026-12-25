@@ -5,6 +5,7 @@ import { quickProject } from "@/panels/tasks/tree";
 import { match, shortcuts, useKeys } from "@/lib/keymap";
 import { registerCommand } from "@/lib/palette";
 import { useClient } from "@/lib/react";
+import { useCtrlBracketEscape } from "@/lib/escape";
 import { useVimKeys } from "@/lib/nav";
 import { useTurnSound } from "@/lib/sound";
 import { useThemeSync } from "@/lib/theme";
@@ -27,6 +28,7 @@ export function App() {
   usePluginHost();
   useTurnSound();
   useVimKeys();
+  useCtrlBracketEscape();
   useUnreadTracker();
   const keys = useKeys();
   useEffect(() => client.subscribe((e) => e.type === "ui" && applyUi(e.data, client)), [client]);

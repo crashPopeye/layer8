@@ -49,6 +49,8 @@ When the message starts a workflow, these settings are not used. Each step takes
 | Esc | leave the message box (in [vim mode](#vim-mode), go to normal mode first) |
 | Esc Esc | interrupt the agent |
 
+⌃[ does the same as Esc while **Vim-style keys** or [vim mode](#vim-mode) is on.
+
 ⏎ anywhere outside a field or a button puts the cursor back in the message box. Paste or pick images, or drop files on the window to attach their paths. A screenshot dropped from its macOS thumbnail is attached as an image.
 
 Outside the message box, `j` and `k` scroll the conversation, ⌃d and ⌃u scroll it by half a page, and `gg` and `G` go to its top and its bottom. See [Move with the keyboard](panels.md#move-with-the-keyboard).
@@ -75,7 +77,7 @@ The box starts in insert mode each time it takes the focus, so you type as usual
 | visual, visual line | the moves above extend the selection; `d` or `x` deletes, `c` or `s` changes, `y` copies, `p` `P` replace the selection; `r` and a character, `~`, `u` (lower case), `U` (upper case), `J`, `>` `<` edit it; `o` goes to its other end; `v`, `V` switch or leave; Esc leaves |
 | insert | every key types, as before; Esc goes to normal mode |
 
-- ⌃[ is the same as Esc in vim mode.
+- ⌃[ is the same as Esc in vim mode, even with **Vim-style keys** off.
 - Esc in normal mode leaves the box. So from insert mode, Esc Esc Esc interrupts the agent.
 - ⏎ sends in insert and normal mode. ⌘⏎ sends now in every mode.
 - Keys with ⌘, ⌃ or ⌥ keep their meaning in every mode, except ⌃[ and ⌃r. So ⌘K, ⌘C and ⌘V work as before. In normal mode, ⌘V pastes before the cursor.
