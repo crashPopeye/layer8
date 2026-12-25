@@ -108,7 +108,7 @@ function VimKeys() {
         Vim-style keys
       </label>
       <p className="text-muted-foreground">
-        Outside a text field: j/k scroll or move down and up, h/l go to the pane on the left and right, H/L show the previous and next tab, gg/G go to the top and bottom, ⌃d/⌃u scroll half a page, ⏎ opens a row.
+        Outside a text field: j/k scroll or move down and up, h/l go to the pane on the left and right, H/L show the previous and next tab, gg/G go to the top and bottom, ⌃d/⌃u scroll half a page, ⏎ opens a row. ⌃[ is Esc everywhere, except in a terminal.
       </p>
     </div>
   );
@@ -164,7 +164,11 @@ function Shortcuts() {
             <button
               type="button"
               className={cn("min-w-20 rounded border border-b-2 px-2 py-0.5 font-mono", recording === s.id && "border-primary text-primary")}
-              onClick={() => setRecording(recording === s.id ? null : s.id)}
+              onClick={(e) => {
+                e.currentTarget.focus(); // WebKit does not focus a button on click, and the key goes to the focus.
+                setRecording(recording === s.id ? null : s.id);
+              }}
+              data-records-keys={recording === s.id || undefined}
               onKeyDown={record(s.id)}
               onBlur={() => recording === s.id && setRecording(null)}
             >
