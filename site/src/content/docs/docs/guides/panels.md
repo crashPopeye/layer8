@@ -231,6 +231,7 @@ Limits appear once a session has reported them.
 | **Workflows** | **Run quick-fix** and the others, on the focused task |
 | **Window** | the window commands, with their keys |
 | **Commands** | commands added by plugins, unless they name their own group |
+| **New task** | **New task in …** for each project; it opens a draft |
 | **Panels** | every panel; ⌘↵ opens it in the other column |
 | **Layout**, **Theme** | presets, themes, light and dark |
 | **Go to** | projects, tasks, sessions and artifacts |
