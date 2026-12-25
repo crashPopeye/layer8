@@ -89,6 +89,17 @@ it("lists every action before the nodes to go to, leaving archived tasks out", (
   expect(items.map((i) => i.title)).not.toContain("Old spike");
 });
 
+it("opens a terminal from the task only", () => {
+  const openTerminal = { name: "open-terminal", help: "Open a shell" };
+  const chain = [
+    node({ addr: "session:9c41e0aa", kind: "session", title: "Implement", actions: [openTerminal] }),
+    node({ addr: "task:eng-1", kind: "task", title: "Rate limits", actions: [openTerminal] }),
+  ];
+  const items = buildPalette({ ...input, chain }, build().deps);
+  const rows = items.filter((i) => i.id.endsWith(":open-terminal"));
+  expect(rows).toMatchObject([{ title: "Open terminal in worktree", group: "Task · Rate limits" }]);
+});
+
 it("offers a new task in each project, but not in the scratch one", () => {
   const { items, deps, pick } = build();
   expect(items.filter((i) => i.title.startsWith("New task in")).map((i) => i.title)).toEqual(["New task in api"]);

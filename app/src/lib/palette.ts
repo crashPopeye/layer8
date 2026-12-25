@@ -56,7 +56,7 @@ const labels: Record<string, string> = {
   allow: "Allow tool call",
   deny: "Deny tool call",
   fork: "Fork into a new session",
-  "open-terminal": "Open in terminal",
+  "open-terminal": "Open terminal in worktree",
   commit: "Commit changes",
   push: "Push branch",
   "send-comments": "Send comments to agent",
@@ -172,6 +172,8 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
 
   for (const n of [...input.chain, ...(input.app ? [input.app] : [])]) {
     for (const a of n.actions.filter((a) => !hidden.has(a.name))) {
+      // A session's open-terminal continues its conversation; only its … menu offers that.
+      if (n.kind === "session" && a.name === "open-terminal") continue;
       add({ id: `do:${n.addr}:${a.name}`, group: scopeOf(n), title: actionTitle(a.name), help: a.help, run: () => deps.act(n.addr, a) });
     }
   }
