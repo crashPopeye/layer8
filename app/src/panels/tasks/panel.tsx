@@ -25,7 +25,7 @@ import { dots, TaskCard, TitleInput } from "./card";
 import { SidebarMenu } from "./menu";
 import { StageChip, StageSubmenu, useStages } from "./stage";
 import { DropLine, useReorder } from "./reorder";
-import { collapsedSet, counts, liveStatus, quickProject, rows, taskMenu, walk, type TreeItem } from "./tree";
+import { attention, collapsedSet, counts, liveStatus, quickProject, rows, taskMenu, walk, type TreeItem } from "./tree";
 import { useTree } from "./use-tree";
 
 /** The right-click menu of a task: complete as soon as it opens; rename edits in place, set-stage opens a Status submenu. */
@@ -68,6 +68,8 @@ function MenuItems({ addr, actions, onSelect, stage, stages = [] }: MenuItemsPro
     </>
   );
 }
+
+const hiddenLabel = { waiting: "A task inside waits for approval", unread: "A task inside has a reply you have not read" };
 
 const indent = (depth: number) => ({ paddingLeft: 4 + depth * 14 });
 const dot = (status?: string) => <span className={cn("size-[7px] shrink-0 rounded-full bg-muted-foreground", dots[status ?? ""])} />;
@@ -114,7 +116,9 @@ interface TreeRowProps {
 function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
   const focus = useFocus();
   const project = item.kind === "project";
-  const status = liveStatus(item, useUnread());
+  const unread = useUnread();
+  const status = liveStatus(item, unread);
+  const hidden = project && !open ? attention(item, unread) : undefined;
   const Chevron = open ? ChevronDown : ChevronRight;
   const selected = focus === item.addr;
   const expandable = item.children.length > 0 || item.sessions.length > 0;
@@ -164,23 +168,30 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
           {renaming ? (
             <TitleInput title={item.title} onRename={rename} onClose={() => setRenaming(false)} className="font-normal" />
           ) : (
-            <span className={cn("truncate", status === "unread" && "font-medium")}>{item.title}</span>
+            <span className={cn("truncate", status === "unread" && "font-medium", hidden && "text-foreground")}>{item.title}</span>
           )}
           <StageChip stage={item.stage} known={!stages || stages.includes(item.stage ?? "")} />
           <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">
             {project ? (
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                title="New task"
-                className="opacity-0 group-hover:opacity-100"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  newDraft(item.addr);
-                }}
-              >
-                <Plus />
-              </Button>
+              <span className="flex items-center gap-1">
+                {hidden && (
+                  <span role="img" aria-label={hiddenLabel[hidden]} title={hiddenLabel[hidden]} className="flex">
+                    {dot(hidden)}
+                  </span>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  title="New task"
+                  className="opacity-0 group-hover:opacity-100"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    newDraft(item.addr);
+                  }}
+                >
+                  <Plus />
+                </Button>
+              </span>
             ) : (
               <span className="flex items-center gap-2.5">
                 {hover && <ShortcutIcons addr={item.addr} go={() => show(item.addr)} />}
