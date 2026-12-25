@@ -218,7 +218,8 @@ function SessionView({ node, task }: { node: Node; task: Addr }) {
       // Hidden tabs and kept views stay mounted: only a session in sight answers.
       if (!inSight(scroller.current)) return;
       e.preventDefault();
-      answer(approvals[0].id, key === "a" ? "allow" : "deny");
+      if (key === "a") answer(approvals[0].id, "allow", e.shiftKey);
+      else answer(approvals[0].id, "deny");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -101,7 +101,7 @@ When a tool call needs permission, the session pauses and shows the command or t
 | Button | Key | Does |
 |---|---|---|
 | **Allow** | `A` | runs this call |
-| **Always** | | runs it, and stops asking for calls like it |
+| **Always** | `⇧A` | runs it, and stops asking for calls like it |
 | **Deny** | `D` | refuses it; the agent carries on without |
 
 How far **Always** reaches depends on the agent. Claude Code suggests the rule, which can outlast the session; without a suggestion, it covers that tool for the session. Codex remembers it for the session.
