@@ -17,6 +17,7 @@ const input: PaletteInput = {
           { addr: "task:eng-2", kind: "task", title: "Old spike", status: "archived" },
         ],
       },
+      { addr: "project:quick", kind: "project", title: "quick" },
       { addr: "workflow:plan", kind: "workflow", title: "plan" },
       { addr: "workflow:broken", kind: "workflow", title: "broken", status: "invalid" },
       { addr: "ui:theme", kind: "ui", title: "theme" },
@@ -49,7 +50,7 @@ const input: PaletteInput = {
 };
 
 function build() {
-  const deps = { focus: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn() };
+  const deps = { focus: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn(), newTask: vi.fn() };
   const items = buildPalette(input, deps);
   const pick = (title: string, group?: string) => {
     const item = items.find((i) => i.title === title && (!group || i.group === group));
@@ -62,7 +63,7 @@ function build() {
 it("groups nodes, actions, workflows, layouts, themes, panels and commands", () => {
   const { items } = build();
   const by = (group: string) => items.filter((i) => i.group === group).map((i) => i.title);
-  expect(by("Go to")).toEqual(["api", "Rate limits", "Implement", "plan.md"]);
+  expect(by("Go to")).toEqual(["api", "Rate limits", "quick", "Implement", "plan.md"]);
   expect(by("Task · Rate limits")).toEqual(["Open pull request", "Link an issue or URL"]);
   expect(by("Project · api")).toEqual([]);
   expect(by("layer8")).toEqual(["Add project"]);
@@ -86,6 +87,18 @@ it("lists every action before the nodes to go to, leaving archived tasks out", (
   const groups = [...new Set(items.map((i) => i.group))];
   expect(groups.at(-1)).toBe("Go to");
   expect(items.map((i) => i.title)).not.toContain("Old spike");
+});
+
+it("offers a new task in each project, but not in the scratch one", () => {
+  const { items, deps, pick } = build();
+  expect(items.filter((i) => i.title.startsWith("New task in")).map((i) => i.title)).toEqual(["New task in api"]);
+  pick("New task in api", "New task");
+  expect(deps.newTask).toHaveBeenCalledWith("project:api");
+});
+
+it("finds a project's new task by a short search", () => {
+  const newTask = rank("new-task:project:layer8", "new lay", ["New task in layer8", "New task", ""]);
+  expect(newTask).toBeGreaterThan(rank("go:project:layer8", "new lay", ["layer8", "Go to", ""]));
 });
 
 it("ranks rows by how closely their title matches the search", () => {
@@ -141,7 +154,7 @@ it("runs each item through the right dependency", () => {
 it("offers no workflows, layouts or themes when their nodes are missing", () => {
   const items = buildPalette(
     { app: null, chain: [], layout: null, theme: null, prefersDark: false, panels: [], commands: [] },
-    { focus: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn() },
+    { focus: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn(), newTask: vi.fn() },
   );
   expect(items).toEqual([]);
 });
@@ -150,7 +163,7 @@ it("toggles to the scheme opposite the one showing, resolving system mode", () =
   const toggle = (mode: string, prefersDark: boolean) => {
     const run = vi.fn();
     const theme = { ...input.theme!, fields: { mode } };
-    buildPalette({ ...input, theme, prefersDark }, { focus: vi.fn(), act: vi.fn(), run, openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn() })
+    buildPalette({ ...input, theme, prefersDark }, { focus: vi.fn(), act: vi.fn(), run, openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn(), newTask: vi.fn() })
       .find((i) => i.id === "mode:toggle")!
       .run();
     return run.mock.calls[0][0].args.mode;
@@ -165,7 +178,7 @@ it("offers no other area for a panel restricted to one", () => {
   const welcome = { id: "welcome", title: "Welcome", icon: FileText, component: () => null, defaultPosition: "center" as const, areas: ["center" as const] };
   const items = buildPalette(
     { app: null, chain: [], layout: null, theme: null, prefersDark: false, panels: [welcome, { ...welcome, id: "artifacts", areas: undefined }], commands: [] },
-    { focus: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn() },
+    { focus: vi.fn(), act: vi.fn(), run: vi.fn(), openPanel: vi.fn(), savePreset: vi.fn(), deletePreset: vi.fn(), newTask: vi.fn() },
   );
   expect(items.find((i) => i.id === "panel:welcome")!.alt).toBeUndefined();
   expect(items.find((i) => i.id === "panel:artifacts")!.alt?.label).toBe("open on the right");

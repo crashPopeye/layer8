@@ -32,7 +32,7 @@ async function readApp(get: Get): Promise<{ app: Node; levels: number }> {
   }
 }
 
-/** Reads every project with its tasks and sub-tasks; quick tasks come first as Quick sessions, once there are some. */
+/** Reads every project with its tasks and sub-tasks; the scratch project comes first as Quick tasks, once it has some. */
 export async function loadTree(get: Get): Promise<Loaded> {
   const { app, levels } = await readApp(get);
   const projects = app.children.filter((c) => c.kind === "project" && (c.addr !== quickProject || c.children?.length));
@@ -41,7 +41,7 @@ export async function loadTree(get: Get): Promise<Loaded> {
     Promise.all(quickFirst.map((p) => expand(p, levels - 1, get))),
     Promise.all(app.children.filter((c) => c.kind === "task").map((t) => expand(t, levels - 2, get))),
   ]);
-  return { tree: items.map((i) => (i.addr === quickProject ? { ...i, title: "Quick sessions" } : i)), loose };
+  return { tree: items.map((i) => (i.addr === quickProject ? { ...i, title: "Quick tasks" } : i)), loose };
 }
 
 async function expand(s: Summary, known: number, get: Get): Promise<TreeItem> {

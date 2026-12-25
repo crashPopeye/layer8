@@ -285,7 +285,7 @@ func TestQuickTasks(t *testing.T) {
 		t.Fatalf("projects = %+v", projects)
 	}
 	q, err := e.Tree.Get(t.Context(), tree.Actor{Kind: "user"}, "project:quick", 1)
-	if err != nil || len(q.Children) != 2 || q.Children[1].Title != "Try regex" || q.Children[0].Title != "Quick session" {
+	if err != nil || len(q.Children) != 2 || q.Children[1].Title != "Try regex" || q.Children[0].Title != "Quick task" {
 		t.Fatalf("quick tasks = %+v, %v", q.Children, err)
 	}
 
