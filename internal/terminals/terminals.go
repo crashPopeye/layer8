@@ -79,12 +79,13 @@ func Register(t *tree.Tree, o Options) *Service {
 }
 
 // Shell returns the user's login shell command, running script when one is given.
+// The script runs in an interactive shell too: PATH is often set in ~/.zshrc, which only an interactive shell reads.
 func Shell(script string) []string {
 	sh := cmp.Or(os.Getenv("SHELL"), "/bin/zsh")
 	if script == "" {
 		return []string{sh, "-l"}
 	}
-	return []string{sh, "-l", "-c", script}
+	return []string{sh, "-ilc", script}
 }
 
 // locale returns LANG=en_US.UTF-8 when the environment sets no locale, so shells measure UTF-8 glyphs correctly.

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -128,6 +129,18 @@ func TestOpenSetsUTF8Locale(t *testing.T) {
 			c.Write(ctx, websocket.MessageBinary, []byte("echo lang=$LANG.\n"))
 			readUntil(t, ctx, c, "lang="+tc.want+".")
 		})
+	}
+}
+
+func TestShellRunsScriptInteractively(t *testing.T) {
+	t.Setenv("SHELL", "/bin/zsh")
+	for script, want := range map[string][]string{
+		"claude --resume 'x'": {"/bin/zsh", "-ilc", "claude --resume 'x'"},
+		"":                    {"/bin/zsh", "-l"},
+	} {
+		if got := terminals.Shell(script); !slices.Equal(got, want) {
+			t.Errorf("Shell(%q) = %q, want %q", script, got, want)
+		}
 	}
 }
 
