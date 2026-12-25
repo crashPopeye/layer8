@@ -1,7 +1,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { mockClient } from "./mock";
-import { items, movePane, moveItem, openItem, order, scrollerOf, scrollPane, step, useVimKeys, vimTarget } from "./nav";
+import { enterPane, items, movePane, moveItem, openItem, order, scrollerOf, scrollPane, step, useVimKeys, vimTarget } from "./nav";
 import { ClientProvider, useNode } from "./react";
 import type { Client } from "./types";
 
@@ -323,5 +323,20 @@ describe("movePane", () => {
     $("#a").focus();
     expect(movePane("right")).toBe(true);
     expect(document.activeElement).toBe($("#right"));
+  });
+});
+
+describe("enterPane", () => {
+  it("focuses the selected row before the first one", () => {
+    const $ = html(`<div id="pane"><div id="a" data-nav-item></div><div id="b" data-nav-item aria-selected="true"></div></div>`);
+    enterPane($("#pane"));
+    expect(document.activeElement).toBe($("#b"));
+  });
+
+  it("does not focus a text field that scrolls", () => {
+    const $ = html(`<div id="pane"><textarea id="t" style="overflow-y:auto"></textarea></div>`);
+    scrollable($("#t"));
+    enterPane($("#pane"));
+    expect(document.activeElement).toBe($("#pane"));
   });
 });

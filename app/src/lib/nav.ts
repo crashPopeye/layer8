@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { activePane, groupPanes } from "@/dock/Dock";
+import { activePane, cycleTab, groupPanes } from "@/dock/Dock";
 import { editable, overlayOpen } from "./editable";
 import { match, useKeys, type UiSettings } from "./keymap";
 import { useNode } from "./react";
-import { inSight } from "./sight";
+import { inSight, whenInSight } from "./sight";
 import { idle, vimKey, type VimCommand } from "./vim";
 
 /** How far j and k scroll, in px. */
@@ -118,7 +118,34 @@ export function openItem(target: EventTarget | null): boolean {
 /** Whether the pane's marked scroller holds the focus, so j and k scroll it even in a pane with rows. */
 const inScroller = (pane: Element) => !!document.activeElement?.closest("[data-nav-scroll]") && pane.contains(document.activeElement);
 
-/** Moves the focus to the pane left or right of the current one, if any: to its selected row, else its last focused row, else its first row, else its scroller, else the pane itself. Says whether it moved. */
+/** Notes the pane's focused row, if any, as the one to come back to. */
+function rememberRow(pane: Element) {
+  const rows = items(pane);
+  const row = rows[focusedRow(rows)];
+  if (row) lastRow.set(pane, row);
+}
+
+/** Moves the focus into the pane: to its selected row, else its last focused row, else its first row, else its scroller unless that takes text, else the pane itself. */
+export function enterPane(pane: HTMLElement): void {
+  const rows = items(pane);
+  const remembered = lastRow.get(pane);
+  const scroller = scrollerOf(pane);
+  focusOn(rows.find((r) => r.matches(selected)) ?? (remembered && rows.includes(remembered) ? remembered : rows[0]) ?? (editable(scroller) ? null : scroller) ?? pane);
+}
+
+/** Shows the next or previous tab of the current pane's group and moves the focus into it. Says whether there was one. */
+export function moveTab(by: 1 | -1): boolean {
+  const pane = currentPane();
+  if (!pane) return false;
+  rememberRow(pane);
+  const next = cycleTab(pane, by);
+  if (!next) return false;
+  // A tab comes in sight only in the frame after it is shown; by then another key may have moved on from it.
+  whenInSight(next, () => activePane() === next && enterPane(next));
+  return true;
+}
+
+/** Moves the focus to the pane left or right of the current one, if any. Says whether it moved. */
 export function movePane(dir: "left" | "right"): boolean {
   // A hidden sidebar or column has no size: it is not a pane to go to.
   const all = panes().filter((p) => {
@@ -131,14 +158,8 @@ export function movePane(dir: "left" | "right"): boolean {
   if (at < 0) return false;
   const to = all[dir === "left" ? at - 1 : at + 1];
   if (!to) return false;
-  const fromRows = items(all[at]);
-  const leaving = fromRows[focusedRow(fromRows)];
-  if (leaving) lastRow.set(all[at], leaving);
-  const rows = items(to);
-  const remembered = lastRow.get(to);
-  const target =
-    rows.find((r) => r.matches(selected)) ?? (remembered && rows.includes(remembered) ? remembered : rows[0]) ?? scrollerOf(to) ?? to;
-  focusOn(target);
+  rememberRow(all[at]);
+  enterPane(to);
   return true;
 }
 
@@ -156,6 +177,10 @@ function runCommand(pane: Element, command: VimCommand, target: EventTarget | nu
     case "left":
     case "right":
       return movePane(command);
+    case "previous-tab":
+      return moveTab(-1);
+    case "next-tab":
+      return moveTab(1);
     case "open":
       return openItem(target);
   }

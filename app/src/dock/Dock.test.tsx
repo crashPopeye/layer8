@@ -5,7 +5,8 @@ import { ClientProvider } from "@/lib/react";
 import { demoSeed, mockClient } from "@/lib/mock";
 import "@/panels";
 import type { Client } from "@/lib/types";
-import { applyPreset, closeActive, Dock, flushLayout, openPanel, Strip } from "./Dock";
+import { applyPreset, closeActive, cycleTab, Dock, flushLayout, groupPanes, openPanel, Strip } from "./Dock";
+import { useVimKeys } from "@/lib/nav";
 import { panel, registerPanel } from "./registry";
 
 beforeAll(() => {
@@ -217,4 +218,58 @@ it("moves a right-column tab dragged by dockview onto the strip into the center"
   for (const x of [5, 20, 40]) fireEvent.pointerMove(header, { clientX: x, clientY: 0, pointerId: 2, pointerType: "mouse", isPrimary: true });
   fireEvent.pointerUp(header, { clientX: 40, clientY: 0, pointerId: 2, pointerType: "mouse", isPrimary: true });
   expect(inStrip("Artifacts")).toBe(true);
+});
+
+/** The title of the tab shown in the right column's group. */
+const shownRight = () => document.querySelector('.dv-groupview .dv-active-tab')?.textContent ?? "";
+/** The shown pane of the group whose tab bar lists Artifacts. */
+const rightPane = () => {
+  const group = [...document.querySelectorAll(".dv-groupview")].find((g) => g.textContent?.includes("Artifacts"));
+  return groupPanes().find((p) => group?.contains(p)) ?? groupPanes().at(-1)!;
+};
+
+it("cycles through the tabs of a group", async () => {
+  await mount();
+  act(() => openPanel("artifacts"));
+  const first = rightPane();
+  const titles = [shownRight()];
+  let pane = first;
+  for (let i = 0; i < 4; i++) {
+    act(() => void (pane = cycleTab(pane, 1)!));
+    expect(groupPanes()).toContain(pane);
+    titles.push(shownRight());
+  }
+  expect(titles).toEqual(["Artifacts", "Changes", "PR", "Files", "Artifacts"]);
+  expect(pane).toBe(first);
+  act(() => void (pane = cycleTab(pane, -1)!));
+  expect(shownRight()).toBe("Files");
+  expect(cycleTab(document.createElement("div"), 1)).toBeNull();
+});
+
+it("moves on when L is pressed twice, and puts the focus in the tab shown", async () => {
+  cleanup();
+  const Keys = () => {
+    useVimKeys();
+    return null;
+  };
+  render(
+    <ClientProvider client={mockClient(demoSeed)}>
+      <Keys />
+      <Strip />
+      <Dock />
+    </ClientProvider>,
+  );
+  await screen.findAllByText("Artifacts");
+  act(() => openPanel("artifacts"));
+  const pane = rightPane();
+  pane.tabIndex = -1;
+  pane.focus();
+  const press = () => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "L", shiftKey: true, bubbles: true, cancelable: true }));
+  await waitFor(() => {
+    act(() => void press());
+    expect(shownRight()).toBe("Changes");
+  });
+  act(() => void press());
+  expect(shownRight()).toBe("PR");
+  await waitFor(() => expect(rightPane().contains(document.activeElement)).toBe(true));
 });

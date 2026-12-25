@@ -1,5 +1,5 @@
 /** What a vim key asks for. */
-export type VimCommand = "down" | "up" | "half-down" | "half-up" | "left" | "right" | "top" | "bottom" | "open";
+export type VimCommand = "down" | "up" | "half-down" | "half-up" | "left" | "right" | "previous-tab" | "next-tab" | "top" | "bottom" | "open";
 
 /** The keys typed so far: a first `g` waiting for its second one, and when it was typed. */
 export interface VimState {
@@ -12,7 +12,7 @@ export const gWait = 800;
 
 export const idle: VimState = { pending: null, at: 0 };
 
-const single: Record<string, VimCommand> = { j: "down", k: "up", h: "left", l: "right", G: "bottom", Enter: "open" };
+const single: Record<string, VimCommand> = { j: "down", k: "up", h: "left", l: "right", H: "previous-tab", L: "next-tab", G: "bottom", Enter: "open" };
 
 /** The keys that give a command with ⌃. */
 const control: Record<string, VimCommand> = { d: "half-down", u: "half-up" };

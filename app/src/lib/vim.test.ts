@@ -27,6 +27,8 @@ describe("vimKey", () => {
     expect(vimKey(key("h"), idle, 0).command).toBe("left");
     expect(vimKey(key("l"), idle, 0).command).toBe("right");
     expect(vimKey(key("G"), idle, 0).command).toBe("bottom");
+    expect(vimKey(key("H"), idle, 0).command).toBe("previous-tab");
+    expect(vimKey(key("L"), idle, 0).command).toBe("next-tab");
     expect(vimKey(key("Enter"), idle, 0).command).toBe("open");
   });
 
