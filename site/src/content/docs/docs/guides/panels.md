@@ -97,9 +97,10 @@ Outside a text field, vim-style keys move around the window. They act on the pan
 | `gg` / `G` | goes to the first or the last row | goes to the top or the bottom |
 | ⌃d / ⌃u | scrolls half a page down or up | the same |
 | `h` / `l` | goes to the pane on the left or the right | the same |
+| `H` / `L` | shows the previous or the next tab of the pane | the same |
 | ⏎ | opens the row | moves to the message box |
 
-The panes go in screen order: from left to right, and from top to bottom in a split column. `h` and `l` stop at the first and the last pane. ⏎ on a row that is already open moves to the message box, as before. In the conversation, `gg` goes to the first message shown: click **Show … earlier** for older ones. In a list, ⌃d and ⌃u leave the focus on its row. If you bind ⌃D or ⌃U to a command in [Keys](#keys), your shortcut wins.
+The panes go in screen order: from left to right, and from top to bottom in a split column. `h` and `l` stop at the first and the last pane. After the last tab, `L` goes to the first one, and `H` goes the other way round. In the sidebar, `H` and `L` do nothing. ⏎ on a row that is already open moves to the message box, as before. In the conversation, `gg` goes to the first message shown: click **Show … earlier** for older ones. In a list, ⌃d and ⌃u leave the focus on its row. If you bind ⌃D or ⌃U to a command in [Keys](#keys), your shortcut wins.
 
 The keys do nothing while a field, a dialog or a menu has the focus, in the terminal, or in an HTML artifact. Click outside to use them again. Turn them off in **Settings › Keyboard shortcuts › Vim-style keys**, or with `layer8 do ui:settings set-vim-keys on:=false`.
 
@@ -343,7 +344,7 @@ Write modifiers in the order ⌘ ⌃ ⌥ ⇧. These keys are fixed:
 |---|---|
 | A, D | allow or deny the oldest pending tool call of the open session |
 | ↵ | moves to the message box of the active task's tab |
-| `h` `j` `k` `l` `gg` `G` ⌃d ⌃u ↵ | outside a text field, move between panes and rows, and scroll: see [Move with the keyboard](#move-with-the-keyboard) |
+| `h` `j` `k` `l` `H` `L` `gg` `G` ⌃d ⌃u ↵ | outside a text field, move between panes, tabs and rows, and scroll: see [Move with the keyboard](#move-with-the-keyboard) |
 | Esc | leaves the message box; twice interrupts the turn |
 | C | comments on the selected text of an artifact, or on the code selected in the diff |
 

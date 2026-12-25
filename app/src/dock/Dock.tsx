@@ -412,6 +412,16 @@ export function activePane(): HTMLElement | null {
   return dock?.activePanel?.view.content.element ?? null;
 }
 
+/** Shows the next (1) or previous (-1) tab of the visible grid group that shows pane, going round at the ends, and returns its content element; null when pane is not the shown tab of one, or is alone in it. */
+export function cycleTab(pane: Element, by: 1 | -1): HTMLElement | null {
+  const group = dock?.groups.find((g) => g.api.location.type === "grid" && g.api.isVisible && g.activePanel?.view.content.element === pane);
+  if (!group?.activePanel || group.panels.length < 2) return null;
+  const at = group.panels.indexOf(group.activePanel);
+  const next = group.panels[(at + by + group.panels.length) % group.panels.length];
+  next.api.setActive();
+  return next.view.content.element;
+}
+
 /** Activates the n-th tab of the title-bar strip, counting from 1. */
 export function focusPanel(n: number) {
   if (strip[n - 1]) dock?.getPanel(strip[n - 1].id)?.api.setActive();
