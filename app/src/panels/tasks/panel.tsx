@@ -278,7 +278,7 @@ export function TasksPanel() {
           <Button variant="ghost" size="icon-xs" title="Archived tasks" onClick={() => openPanel("archived")}>
             <Archive />
           </Button>
-          <Button variant="ghost" size="icon-xs" title="Quick session, outside any project" onClick={() => newDraft(quickProject)}>
+          <Button variant="ghost" size="icon-xs" title="Quick task, outside any project" onClick={() => newDraft(quickProject)}>
             <Zap />
           </Button>
         </div>

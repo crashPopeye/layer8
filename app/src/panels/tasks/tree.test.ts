@@ -127,7 +127,7 @@ it("knows a task's menu from its status alone", () => {
   expect(names("archived")).toEqual(["reopen"]);
 });
 
-it("lists quick tasks first as Quick sessions, and hides the scratch project while it has none", async () => {
+it("lists the scratch project first as Quick tasks, and hides it while it has none", async () => {
   const project = (name: string, tasks: string[]): Summary => ({
     addr: `project:${name}`,
     kind: "project",
@@ -137,7 +137,7 @@ it("lists quick tasks first as Quick sessions, and hides the scratch project whi
   const app = (...children: Summary[]) => async (): Promise<Node> => ({ addr: "app", kind: "app", title: "layer8", children, actions: [] });
 
   const titles = (tree: TreeItem[]) => tree.map((i) => i.title);
-  expect(titles((await loadTree(app(project("api", ["a"]), project("quick", ["q"])))).tree)).toEqual(["Quick sessions", "api"]);
+  expect(titles((await loadTree(app(project("api", ["a"]), project("quick", ["q"])))).tree)).toEqual(["Quick tasks", "api"]);
   expect(titles((await loadTree(app(project("api", ["a"]), project("quick", [])))).tree)).toEqual(["api"]);
 });
 

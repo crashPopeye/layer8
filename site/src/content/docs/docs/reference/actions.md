@@ -49,7 +49,7 @@ Address: `app`. Children: projects, tasks whose project was removed, the five `u
 | Action | Arguments | Available | Does |
 |---|---|---|---|
 | `add-project` | **`path`** absolute path inside a git repository; `name` defaults to the folder name | always | adds a project |
-| `quick-task` | `title` (default `Quick session`), `prompt`, `slug` | always | creates a task outside your projects, in a scratch repository layer8 owns (`project:quick`) |
+| `quick-task` | `title` (default `Quick task`), `prompt`, `slug` | always | creates a task outside your projects, in a scratch repository layer8 owns (`project:quick`) |
 | `save-workflow` | **`name`** lowercase letters, digits and dashes; **`steps`** array; `description` | always | creates or replaces a user workflow. One named like a built-in replaces it |
 | `reload-workflows` | none | always | reads the workflow files again |
 

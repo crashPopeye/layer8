@@ -54,7 +54,7 @@ A project is a git repository on your Mac that you added with **Add project**. l
 
 Removing a project archives its live tasks and leaves the repository, branches and artifacts on disk.
 
-A **quick session** (⌘⌥N) needs no project. Its task lives in a scratch repository that layer8 creates.
+A **quick task** (⌘⌥N) needs no project. It lives in a scratch repository that layer8 creates.
 
 ## Tasks and sub-tasks
 

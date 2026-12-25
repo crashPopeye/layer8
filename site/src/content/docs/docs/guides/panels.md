@@ -34,7 +34,7 @@ The menu on top has **Projects**, **Search** (opens ⌘K), **Workflows** and **N
 
 - Click a row to open it. Right-click it for its actions; **rename** edits the title in place.
 - Hover a project and click **+** for a new task in it.
-- The buttons beside **Tasks** open the archived tasks and start a quick session outside any project.
+- The buttons beside **Tasks** open the archived tasks and start a quick task outside any project.
 - The card at the bottom shows the focused task's branch, status, pull request, shortcuts and workflow steps. Double-click the title to rename it.
 - Drag the sidebar's right edge to resize it.
 
@@ -328,7 +328,7 @@ layer8 do ui:settings bind command=toggle-terminal key=
 | ⌘K | Command palette | `palette` |
 | ⌘N | New task | `new-task` |
 | ⌘⇧N | New sub-task | `new-subtask` |
-| ⌘⌥N | Quick session | `quick-session` |
+| ⌘⌥N | Quick task | `quick-session` |
 | ⌘T | New session | `new-session` |
 | ⌘, | Settings | `settings` |
 | ⌃` | New terminal | `new-terminal` |

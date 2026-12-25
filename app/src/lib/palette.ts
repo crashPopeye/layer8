@@ -1,5 +1,6 @@
 import { areaOf, placeIn } from "@/dock/columns";
 import type { PanelDef, Slot } from "@/dock/registry";
+import { quickProject } from "@/panels/tasks/tree";
 import { resolveMode, type Mode } from "./theme";
 import type { Action, Addr, Client, Node, Op, Summary } from "./types";
 
@@ -154,11 +155,12 @@ export interface PaletteDeps {
   openPanel: (id: string, slot?: Slot) => void;
   savePreset: () => void;
   deletePreset: () => void;
+  newTask: (project: Addr) => void;
 }
 
 const navigable = new Set(["project", "task", "session", "artifact"]);
 
-/** Builds the palette rows: actions of the focused node and its parents grouped by node, workflows, commands, panels, presets and themes, then nodes to focus, archived ones left out. */
+/** Builds the palette rows: actions of the focused node and its parents grouped by node, workflows, commands, a new task in each project, panels, presets and themes, then nodes to focus, archived ones left out. */
 export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
   const items: Item[] = [];
   const seen = new Set<string>();
@@ -184,6 +186,10 @@ export function buildPalette(input: PaletteInput, deps: PaletteDeps): Item[] {
 
   for (const c of input.commands) {
     add({ id: `cmd:${c.id}`, group: c.group ?? "Commands", title: c.title, hint: c.key, help: c.plugin && `From the ${c.plugin} plugin`, run: c.run });
+  }
+
+  for (const p of input.app?.children.filter((c) => c.kind === "project" && c.addr !== quickProject) ?? []) {
+    add({ id: `new-task:${p.addr}`, group: "New task", title: `New task in ${p.title}`, help: `Start a task in ${p.title}`, run: () => deps.newTask(p.addr) });
   }
 
   for (const p of input.panels) {
