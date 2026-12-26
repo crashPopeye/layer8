@@ -365,7 +365,7 @@ Panel ids are listed in [The window](../guides/panels.md#built-in-panels). Two m
 | `sound` | `{on, name}` |
 | `vimKeys` | whether the vim-style keys work outside text fields |
 | `vimEditor` | whether the message box has vim mode |
-| `labelMode` | whether ⌘; and `f` show labels that press things |
+| `labelMode` | whether ⌘;, `f` and `y` show labels that press things and copy from the chat |
 | `pinnedPanels` | ids of the panels pinned to the sidebar menu, in order, null when there are none |
 
 | Action | Arguments | Does |
@@ -378,7 +378,7 @@ Panel ids are listed in [The window](../guides/panels.md#built-in-panels). Two m
 | `set-sound` | `on` boolean; `name` `chime`, `ding`, `pop` or `bell` | changes the end-of-turn sound |
 | `set-vim-keys` | **`on`** boolean | turns the vim-style keys outside text fields on or off |
 | `set-vim-editor` | **`on`** boolean | turns vim mode in the message box on or off |
-| `set-label-mode` | **`on`** boolean | turns the [labels](../guides/panels.md#press-with-labels) that press things on or off |
+| `set-label-mode` | **`on`** boolean | turns the labels that [press things](../guides/panels.md#press-with-labels) and [copy from the chat](../guides/sessions.md#copy-with-labels) on or off |
 | `pin-panel` | **`panel`** id; **`on`** boolean | pins a panel to the sidebar menu, or unpins it |
 
 ### ui:marketplace

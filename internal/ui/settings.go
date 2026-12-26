@@ -21,8 +21,8 @@ type StatusBar struct {
 // Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
 // the task Shortcuts rules, the ordered task Stages, the turn Sound, whether the VimKeys (j, k, h, l, gg, G, ⌃d,
 // ⌃u, ⏎ outside text fields) are on, whether the VimEditor (vim mode in the message box) is on, whether the
-// LabelMode (labels that press things from the keyboard) is on, the ids of the PinnedPanels in the sidebar menu,
-// in order, the marketplace Sources, and the plugins Installed from them by id.
+// LabelMode (labels that press and copy things from the keyboard) is on, the ids of the PinnedPanels in the sidebar
+// menu, in order, the marketplace Sources, and the plugins Installed from them by id.
 type Settings struct {
 	Defaults     map[string]string    `json:"defaults,omitempty"`
 	Keys         map[string]string    `json:"keys,omitempty"`
@@ -117,7 +117,7 @@ func (s *Service) settingsActions() []tree.Action {
 			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},
 		{Name: "set-vim-editor", Help: "Turn vim mode in the message box on or off", When: when, Run: s.setVimEditor,
 			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},
-		{Name: "set-label-mode", Help: "Turn the keyboard labels (⌘;, and f outside text fields) that press things on or off", When: when, Run: s.setLabelMode,
+		{Name: "set-label-mode", Help: "Turn the keyboard labels (⌘;, and f or y outside text fields) that press things and copy from the chat on or off", When: when, Run: s.setLabelMode,
 			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},
 		{Name: "pin-panel", Help: "Pin a panel to the menu at the top of the sidebar, or unpin it", When: when, Run: s.pinPanel,
 			Args: json.RawMessage(`{"type":"object","required":["panel","on"],"properties":{

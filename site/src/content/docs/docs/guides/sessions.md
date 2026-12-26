@@ -134,6 +134,23 @@ The form starts on the recommended option. It takes the keyboard from an empty m
 
 The header shows the harness, the model, the status and the cost. For Claude Code, **MCP · plugins** lists what the session loaded and which servers failed to connect.
 
+### Copy with labels
+
+Labels copy from the conversation without the mouse. They are off by default, and one setting turns them on together with the [labels that press things](panels.md#press-with-labels): **Settings › Keyboard shortcuts › Labels**.
+
+1. Press `y` outside a text field. In the message box or in a terminal, press ⌘; and then `y`.
+2. A label shows on each thing in sight that you can copy.
+3. Type the label. **Copied** shows, and the cursor stays where it was.
+
+| Label on | Copies |
+|---|---|
+| a code block | the code |
+| a command that ran, or that waits for approval | the whole command, also when only its first line shows |
+| the output of a tool | all of it, also the part scrolled away |
+| an answer | the whole answer, as Markdown |
+
+An answer that contains code blocks has its own label, and so has each block. What is in a closed section has no label: open the section first. An answer that is still being written has none either. Esc closes the labels.
+
 ## Sound and unread
 
 layer8 plays a sound when a session finishes its turn or needs an approval. Choose chime, ding, pop or bell, or turn it off, in **Settings → Sound**. A session that finishes while you're elsewhere is marked unread in the sidebar until you open it.

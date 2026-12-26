@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { layout } from "@/test-layout";
-import { find, press, spot, type Spot } from "./label-targets";
+import { copyable, copyText, find, press, spot, type Spot } from "./label-targets";
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -25,7 +25,7 @@ function html(markup: string) {
   return (selector: string) => document.querySelector<HTMLElement>(selector)!;
 }
 
-const found = () => find().map((t) => t.el.id);
+const found = () => find("press").map((t) => t.el.id);
 
 describe("find", () => {
   it("finds controls, rows and fields in document order, and nothing else", () => {
@@ -53,7 +53,7 @@ describe("find", () => {
 
   it("keeps a target of which only a corner shows, and gives that corner", () => {
     html(`<button id="b" data-box="0 0 100 100"></button><div data-box="0 0 90 100"></div><div data-box="0 10 100 90"></div>`);
-    expect(find().map(spot)).toEqual([{ left: 0, top: 0, x: 98, y: 2 }]);
+    expect(find("press").map(spot)).toEqual([{ left: 0, top: 0, x: 98, y: 2 }]);
   });
 
   it("cuts a target at the ancestors that clip it", () => {
@@ -64,7 +64,7 @@ describe("find", () => {
       <button id="absolute" style="position:absolute" data-box="0 30 50 10"></button>
     </div>`);
     expect(found()).toEqual(["partly", "fixed", "absolute"]);
-    expect(spot(find()[0])).toEqual({ left: 0, top: 100, x: 25, y: 130 });
+    expect(spot(find("press")[0])).toEqual({ left: 0, top: 100, x: 25, y: 130 });
   });
 
   it("looks only in the open dialog or menu that is last", () => {
@@ -84,7 +84,7 @@ describe("find", () => {
 
 it("has no spot once the target is gone", () => {
   const $ = html(`<button id="b" data-box="0 0 50 20"></button>`);
-  const [t] = find();
+  const [t] = find("press");
   $("#b").remove();
   expect(spot(t)).toBeNull();
 });
@@ -162,5 +162,29 @@ describe("press", () => {
     press(item, at);
     expect(run).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByRole("menuitem")).toBeNull());
+  });
+});
+
+describe("copy", () => {
+  it("finds only the marks of the chat, an answer and its code block apart", () => {
+    html(`<div data-copy id="artifact" data-box="0 0 50 20"></div>
+      <div class="transcript"><button data-box="0 20 50 20"></button>
+        <div data-copy id="answer" data-box="0 40 200 100"><div data-copy id="block" data-box="0 60 200 20"></div></div>
+      </div>`);
+    expect(find("copy").map((t) => t.el.id)).toEqual(["answer", "block"]);
+  });
+
+  it("puts the label of an answer whose start is scrolled away where the chat starts", () => {
+    html(`<div class="transcript" style="overflow:auto" data-box="0 100 200 300"><div data-copy data-box="0 -500 200 700"></div></div>`);
+    expect(find("copy").map(spot)).toMatchObject([{ left: 0, top: 100 }]);
+  });
+
+  it("gives the text of the last render", () => {
+    const view = render(<p {...copyable("old")}>x</p>);
+    const el = screen.getByText("x");
+    expect(copyText(el)).toBe("old");
+    view.rerender(<p {...copyable("new")}>x</p>);
+    expect(screen.getByText("x")).toBe(el);
+    expect(copyText(el)).toBe("new");
   });
 });

@@ -141,7 +141,8 @@ function LabelMode() {
         Labels
       </label>
       <p className="text-muted-foreground">
-        Press things from the keyboard: {keys.labels} anywhere, or f outside a text field, then type the label. Esc closes the labels.
+        Press things from the keyboard: {keys.labels} anywhere, or f outside a text field, then type the label. Copy from the chat: y outside a
+        text field, or {keys.labels} and then y. Esc closes the labels.
       </p>
     </div>
   );

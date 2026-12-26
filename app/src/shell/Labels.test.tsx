@@ -1,14 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockClient } from "@/lib/mock";
 import { ClientProvider, useNode } from "@/lib/react";
 import { Composer } from "@/panels/session/composer";
 import { SessionTab } from "@/panels/session";
 import { ItemView } from "@/panels/session/transcript";
+import { copyable } from "@/lib/label-targets";
 import { layout } from "@/test-layout";
 import { Labels, useLabelling } from "./Labels";
 import { SettingsDialog, setSettingsOpen } from "./Settings";
+import { Toasts } from "./Toasts";
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -23,7 +25,7 @@ beforeEach(() => {
   // Every element has its own place, one under the other, so nothing covers anything.
   const places = new Map<Element, number>();
   restore = layout((el) => {
-    if (!el.matches("button, input, textarea, a, [role=tab]")) return null;
+    if (!el.matches("button, input, textarea, a, [role=tab], [data-copy]")) return null;
     if (!places.has(el)) places.set(el, places.size);
     const i = places.get(el)!;
     return [(i % 10) * 100, Math.floor(i / 10) * 20, 90, 18];
@@ -307,4 +309,131 @@ it("keeps its keys from the questions form, also when both mount at once", async
   open();
   typeLabel(screen.getByRole("button", { name: /Two/ }));
   expect(screen.getByRole("button", { name: /Two/ }).getAttribute("aria-pressed")).toBe("true");
+});
+
+describe("copy", () => {
+  const clipboard = (writeText: (text: string) => Promise<void>) => {
+    const spy = vi.fn(writeText);
+    Object.assign(navigator, { clipboard: { writeText: spy } });
+    return spy;
+  };
+  const Chat = () => (
+    <>
+      <textarea aria-label="field" defaultValue="Also add" />
+      <button>Go</button>
+      <div className="transcript">
+        <p {...copyable("one\ntwo")}>one</p>
+        <p {...copyable("three")}>three</p>
+      </div>
+      <Toasts />
+    </>
+  );
+  const dismiss = () => screen.queryAllByLabelText("Dismiss").forEach((b) => fireEvent.click(b));
+  afterEach(() => {
+    delete (navigator as { clipboard?: unknown }).clipboard;
+  });
+
+  it("copies with ⌘; and y from a field, whose text, selection and focus stay", async () => {
+    const writeText = clipboard(() => Promise.resolve());
+    await setup(<Chat />);
+    const field = screen.getByLabelText<HTMLTextAreaElement>("field");
+    field.focus();
+    field.setSelectionRange(2, 4);
+    open();
+    expect(document.documentElement.dataset.labels).toBe("press");
+    expect(key("y")).toBe(false);
+    expect(document.documentElement.dataset.labels).toBe("copy");
+    expect(tags()).toEqual(["a", "s"]);
+    expect(key("y")).toBe(false);
+    expect(tags()).toEqual(["a", "s"]);
+    expect(key("a")).toBe(false);
+    // Held a little too long: its repeats do not go into the field.
+    expect(key("a", { repeat: true })).toBe(false);
+    // Within the key press, as WebKit wants.
+    expect(writeText.mock.calls).toEqual([["one\ntwo"]]);
+    expect(tags()).toEqual([]);
+    expect(document.documentElement.dataset.labels).toBeUndefined();
+    expect(document.activeElement).toBe(field);
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Also add", 2, 4]);
+    expect(await screen.findByText("Copied")).toBeTruthy();
+    dismiss();
+  });
+
+  it("opens with y outside a field, and types it in one", async () => {
+    const writeText = clipboard(() => Promise.resolve());
+    await setup(<Chat />);
+    screen.getByLabelText("field").focus();
+    expect(key("y")).toBe(true);
+    expect(tags()).toEqual([]);
+    screen.getByText("Go").focus();
+    expect(key("y")).toBe(false);
+    key("s");
+    expect(writeText.mock.calls).toEqual([["three"]]);
+    await screen.findByText("Copied");
+    dismiss();
+  });
+
+  it("says why a copy failed", async () => {
+    clipboard(() => Promise.reject(new Error("not allowed")));
+    await setup(<Chat />);
+    key("y");
+    key("a");
+    expect(await screen.findByText("Copy failed: not allowed")).toBeTruthy();
+    expect(screen.queryByText("Copied")).toBeNull();
+    dismiss();
+  });
+
+  it("says there is nothing to copy", async () => {
+    await setup(
+      <>
+        <textarea aria-label="field" />
+        <Toasts />
+      </>,
+    );
+    screen.getByLabelText("field").focus();
+    open();
+    key("y");
+    // Held: the labels are closed already, and its repeats still do not go into the field.
+    expect(key("y", { repeat: true })).toBe(false);
+    expect(screen.getByText("Nothing to copy in sight")).toBeTruthy();
+    expect(document.documentElement.dataset.labels).toBeUndefined();
+    dismiss();
+  });
+
+  it("does not show what waits for a hover", async () => {
+    clipboard(() => Promise.resolve());
+    const Row = () => (useLabelling() ? <button>Icon</button> : null);
+    await setup(
+      <>
+        <Chat />
+        <Row />
+      </>,
+    );
+    open();
+    expect(screen.getByText("Icon")).toBeTruthy();
+    key("y");
+    expect(screen.queryByText("Icon")).toBeNull();
+  });
+
+  it("does nothing while the setting is off", async () => {
+    await setup(<Chat />, { client: mockClient() });
+    expect(key("y")).toBe(true);
+    expect(tags()).toEqual([]);
+  });
+
+  it("copies the command that waits for an approval without answering it", async () => {
+    const writeText = clipboard(() => Promise.resolve());
+    const { client, session } = await waiting();
+    await setup(<SessionTab session={session} task="task:uploads" />, { client });
+    const card = await screen.findByRole("alertdialog", {}, { timeout: 5000 });
+    const doOps = vi.spyOn(client, "doOps");
+    const command = card.querySelector<HTMLElement>("[data-copy]")!;
+    (document.activeElement as HTMLElement).blur();
+    key("y");
+    typeLabel(command);
+    expect(writeText.mock.calls).toEqual([[command.textContent]]);
+    // Held a little too long, as when the label is a.
+    expect(key("a", { repeat: true })).toBe(false);
+    expect(doOps).not.toHaveBeenCalled();
+  });
 });

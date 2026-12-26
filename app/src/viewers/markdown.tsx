@@ -4,6 +4,7 @@ import Markdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Lines } from "@/comments/model";
 import { Button } from "@/components/ui/button";
+import { copyable } from "@/lib/label-targets";
 import { cn } from "@/lib/utils";
 import { Code } from "./code";
 
@@ -69,7 +70,7 @@ function CodeBlock({ text, lang }: { text: string; lang: string }) {
   }, [copied]);
   const copy = () => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {});
   return (
-    <div className="group relative">
+    <div {...copyable(text)} className="group relative">
       <Code text={text} lang={lang} />
       <Button
         size="xs"
