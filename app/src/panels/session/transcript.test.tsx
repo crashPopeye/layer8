@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { ItemView, took } from "./transcript";
@@ -137,6 +139,24 @@ it("moves with the arrows into Other, where digits are text and Esc leaves", () 
   press("Enter");
   press("Enter");
   expect(answer.mock.calls[0][3].answers).toEqual({ "Which workflow?": "Trunk", "Which checks?": "Go" });
+});
+
+// jsdom does not paint, so this checks which transcript entries index.css lets the browser skip.
+it("never lets the browser skip painting a question, which loses the click on it", () => {
+  const css = readFileSync(path.resolve(import.meta.dirname, "../../index.css"), "utf8");
+  const [, skipped] = /([^{}]+)\{\s*content-visibility: auto;/.exec(css)!;
+  const item = { kind: "approval" as const, key: "e4", id: 9, tool: "AskUserQuestion", input: twoQuestions, decision: "pending" };
+  render(
+    <div className="transcript">
+      <div>
+        <ItemView item={{ kind: "user", key: "e1", text: "go" }} answer={vi.fn()} pending={new Set([9])} />
+        <ItemView item={item} answer={vi.fn()} pending={new Set([9])} />
+      </div>
+    </div>,
+  );
+  const card = screen.getByRole("form", { name: "Questions from the agent" });
+  expect(card.previousElementSibling!.matches(skipped.trim())).toBe(true);
+  expect(card.matches(skipped.trim())).toBe(false);
 });
 
 it("leaves the focus and the keys to a message being typed", () => {
