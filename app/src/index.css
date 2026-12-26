@@ -193,7 +193,8 @@
   padding: 0;
   margin: 6px 0;
 }
-.transcript > div > * {
+/* Not the question card: it takes the focus, and WebKit stops painting it when a click takes the focus away, losing the click. */
+.transcript > div > :not([role="form"]) {
   content-visibility: auto;
   contain-intrinsic-size: auto 40px;
 }
