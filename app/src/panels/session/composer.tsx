@@ -592,7 +592,7 @@ export function Composer({
               <button
                 title="Remove"
                 onClick={() => setImages(images.filter((_, j) => j !== i))}
-                className="absolute -top-1.5 -right-1.5 hidden size-4 items-center justify-center rounded-full border bg-background group-hover:flex"
+                className="absolute -top-1.5 -right-1.5 hidden size-4 items-center justify-center rounded-full border bg-background group-hover:flex labelling:flex"
               >
                 <X className="size-2.5" />
               </button>

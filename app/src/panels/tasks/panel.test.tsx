@@ -10,6 +10,8 @@ import { tracked } from "@/lib/pending";
 import { useVimKeys } from "@/lib/nav";
 import { ClientProvider } from "@/lib/react";
 import { drag } from "@/test-drag";
+import { Labels } from "@/shell/Labels";
+import { layout } from "@/test-layout";
 import { registerBadge } from "./badges";
 import { TasksPanel } from "./panel";
 
@@ -232,4 +234,22 @@ it("does not drop a row outside its siblings", async () => {
   dragRow("pr3-docs", "ENG-470 Retry webhooks", -1);
   dragRow("ENG-470 Retry webhooks", "web-app", -1);
   expect(doOps).not.toHaveBeenCalledWith([expect.objectContaining({ action: "move" })]);
+});
+
+it("shows the shortcut icons of every row while labels show", async () => {
+  const restore = layout((el) => (el.matches("[data-nav-item]") ? [0, 0, 100, 20] : null));
+  const client = mockClient(demoSeed, { labelMode: true, shortcuts: [{ label: "Spec", on: "task", url: "https://example.com/spec" }] });
+  render(
+    <ClientProvider client={client}>
+      <Labels />
+    </ClientProvider>,
+  );
+  await renderPanel(client);
+  await screen.findByText("Implement");
+  expect(screen.queryByTitle("Spec")).toBeNull();
+  fireEvent.keyDown(document.body, { key: ";", metaKey: true });
+  expect((await screen.findAllByTitle("Spec")).length).toBeGreaterThan(1);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(screen.queryByTitle("Spec")).toBeNull();
+  restore();
 });

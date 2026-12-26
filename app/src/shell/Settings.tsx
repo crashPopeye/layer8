@@ -129,6 +129,24 @@ function VimEditor() {
   );
 }
 
+/** The keyboard labels: on or off, and how to use them. */
+function LabelMode() {
+  const run = useRun();
+  const keys = useKeys();
+  const on = (useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.labelMode ?? false;
+  return (
+    <div className="mb-2 grid gap-1">
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={on} onChange={(e) => run("set-label-mode", { on: e.target.checked })} />
+        Labels
+      </label>
+      <p className="text-muted-foreground">
+        Press things from the keyboard: {keys.labels} anywhere, or f outside a text field, then type the label. Esc closes the labels.
+      </p>
+    </div>
+  );
+}
+
 /** Every window shortcut with its key: click a key to record a new one, reset to go back to the built-in one. */
 function Shortcuts() {
   const run = useRun();
@@ -153,6 +171,7 @@ function Shortcuts() {
     <div className="grid content-start gap-1 text-[12px]">
       <VimKeys />
       <VimEditor />
+      <LabelMode />
       {shortcuts.map((s) => {
         const clash = shortcuts.find((o) => o.id !== s.id && keys[o.id] === keys[s.id]);
         return (

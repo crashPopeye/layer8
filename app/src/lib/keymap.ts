@@ -24,6 +24,8 @@ export const shortcuts: Shortcut[] = [
   { id: "close-tab", title: "Close tab", key: "⌘W" },
   { id: "reopen-tab", title: "Reopen closed tab", key: "⌘⇧T" },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => ({ id: `tab-${n}`, title: `Go to tab ${n}`, key: `⌘${n}` })),
+  // Last, so an older command the user bound to ⌘; keeps it: match takes the first.
+  { id: "labels", title: "Show labels", key: "⌘;" },
 ];
 
 const modifiers = new Set(["Meta", "Control", "Alt", "Shift"]);
@@ -59,6 +61,7 @@ export interface UiSettings {
   sound?: Sound;
   vimKeys?: boolean;
   vimEditor?: boolean;
+  labelMode?: boolean;
   pinnedPanels?: string[] | null;
 }
 

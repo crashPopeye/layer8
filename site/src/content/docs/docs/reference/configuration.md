@@ -52,6 +52,7 @@ Change these in the window or with `layer8 do`, rather than in the file. They ap
 | `settings.sound` | `{"on": true, "name": "chime"}` | `layer8 do ui:settings set-sound name=bell` |
 | `settings.vimKeys` | `true` | `layer8 do ui:settings set-vim-keys on:=false` |
 | `settings.vimEditor` | `false` | `layer8 do ui:settings set-vim-editor on:=true` |
+| `settings.labelMode` | `false` | `layer8 do ui:settings set-label-mode on:=true` |
 | `settings.pinnedPanels` | `[]` | `layer8 do ui:settings pin-panel panel=pr on:=true` |
 | `settings.sources` | `[]` | `layer8 do ui:marketplace add-source source=owner/repo` |
 | `settings.installed` | `{}` | `layer8 do ui:marketplace install source=owner/repo id=<plugin id>` |

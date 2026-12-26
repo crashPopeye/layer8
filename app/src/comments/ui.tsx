@@ -92,7 +92,7 @@ export function CommentCard({ comment: c }: { comment: Comment }) {
         <span className={statusTone[c.status]}>{c.status}</span>
         {c.target === "diff" && <span className="truncate font-mono">{c.path}</span>}
         {c.line ? <span className="font-mono">{lineLabel(c)}</span> : null}
-        <span className="ml-auto flex gap-0.5 opacity-0 group-hover:opacity-100">
+        <span className="ml-auto flex gap-0.5 opacity-0 group-hover:opacity-100 labelling:opacity-100">
           {c.status !== "resolved" && (
             <>
               <Button variant="ghost" size="icon-xs" title="Resolve" onClick={() => action.run("resolve")}>

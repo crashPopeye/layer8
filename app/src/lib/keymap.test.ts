@@ -23,6 +23,11 @@ it("matches events against built-in keys and overrides", () => {
   expect(match(keys, press("k"))).toBeUndefined();
 });
 
+it("gives ⌘; to an older command bound to it rather than to the labels", () => {
+  expect(match(resolve(), press(";", { metaKey: true }))).toBe("labels");
+  expect(match(resolve({ "tab-9": "⌘;" }), press(";", { metaKey: true }))).toBe("tab-9");
+});
+
 it("falls back to built-in keys when the daemon sends no bindings", () => {
   expect(resolve(null).palette).toBe("⌘K");
   expect(resolve(undefined).palette).toBe("⌘K");

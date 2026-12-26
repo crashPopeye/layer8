@@ -52,6 +52,23 @@ it("turns vim mode in the message box on", async () => {
   await waitFor(() => expect(box.checked).toBe(true));
 });
 
+it("turns the labels on and names their key", async () => {
+  const client = mockClient([], { keys: { labels: "⌘⇧L" } });
+  const doOps = vi.spyOn(client, "doOps");
+  render(
+    <ClientProvider client={client}>
+      <SettingsDialog />
+    </ClientProvider>,
+  );
+  act(() => setSettingsOpen(true, "Keyboard shortcuts"));
+  const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Labels" });
+  expect(box.checked).toBe(false);
+  expect(await screen.findByText(/⌘⇧L anywhere/)).toBeTruthy();
+  fireEvent.click(box);
+  expect(doOps).toHaveBeenCalledWith([{ target: "ui:settings", action: "set-label-mode", args: { on: true } }]);
+  await waitFor(() => expect(box.checked).toBe(true));
+});
+
 it("records ⌃[ as a shortcut instead of taking it as Escape", async () => {
   const client = mockClient();
   const doOps = vi.spyOn(client, "doOps");
