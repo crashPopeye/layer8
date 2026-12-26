@@ -347,6 +347,8 @@ describe("copy", () => {
     expect(key("y")).toBe(false);
     expect(tags()).toEqual(["a", "s"]);
     expect(key("a")).toBe(false);
+    // Held a little too long: its repeats do not go into the field.
+    expect(key("a", { repeat: true })).toBe(false);
     // Within the key press, as WebKit wants.
     expect(writeText.mock.calls).toEqual([["one\ntwo"]]);
     expect(tags()).toEqual([]);
@@ -384,12 +386,15 @@ describe("copy", () => {
   it("says there is nothing to copy", async () => {
     await setup(
       <>
-        <button>Go</button>
+        <textarea aria-label="field" />
         <Toasts />
       </>,
     );
+    screen.getByLabelText("field").focus();
     open();
     key("y");
+    // Held: the labels are closed already, and its repeats still do not go into the field.
+    expect(key("y", { repeat: true })).toBe(false);
     expect(screen.getByText("Nothing to copy in sight")).toBeTruthy();
     expect(document.documentElement.dataset.labels).toBeUndefined();
     dismiss();
@@ -427,6 +432,8 @@ describe("copy", () => {
     key("y");
     typeLabel(command);
     expect(writeText.mock.calls).toEqual([[command.textContent]]);
+    // Held a little too long, as when the label is a.
+    expect(key("a", { repeat: true })).toBe(false);
     expect(doOps).not.toHaveBeenCalled();
   });
 });
