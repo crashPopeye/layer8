@@ -19,6 +19,7 @@ import { runAction } from "@/lib/run-action";
 import type { Action, Addr, Summary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useUnread } from "@/lib/unread";
+import { useLabelling } from "@/shell/Labels";
 import { toast } from "@/shell/Toasts";
 import { type Badge, useBadges } from "./badges";
 import { dots, TaskCard, TitleInput } from "./card";
@@ -119,6 +120,7 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
   const selected = focus === item.addr;
   const expandable = item.children.length > 0 || item.sessions.length > 0;
   const [hover, setHover] = useState(false);
+  const labelling = useLabelling();
   const [renaming, setRenaming] = useState(false);
   const renameOnClose = useRef(false);
   const client = useClient();
@@ -173,7 +175,7 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
                 variant="ghost"
                 size="icon-xs"
                 title="New task"
-                className="opacity-0 group-hover:opacity-100"
+                className="opacity-0 group-hover:opacity-100 labelling:opacity-100"
                 onClick={(e) => {
                   e.stopPropagation();
                   newDraft(item.addr);
@@ -183,7 +185,7 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
               </Button>
             ) : (
               <span className="flex items-center gap-2.5">
-                {hover && <ShortcutIcons addr={item.addr} go={() => show(item.addr)} />}
+                {(hover || labelling) && <ShortcutIcons addr={item.addr} go={() => show(item.addr)} />}
                 <Badges addr={item.addr} on="task" />
                 <TaskBadge item={item} status={status} open={open} />
               </span>
@@ -208,6 +210,7 @@ function TreeRow({ item, depth, siblings, open, onToggle }: TreeRowProps) {
 function SessionRow({ session, task, depth }: { session: Summary; task: Addr; depth: number }) {
   const selected = useFocus() === session.addr;
   const [hover, setHover] = useState(false);
+  const labelling = useLabelling();
   const leaving = takesAway(usePending(task));
   const pending = usePending(session.addr);
   const unread = useUnread().has(session.addr);
@@ -234,7 +237,7 @@ function SessionRow({ session, task, depth }: { session: Summary; task: Addr; de
           <span className="grid size-4 place-items-center">{leaving || pending ? <Spinner /> : dot(unread ? "unread" : session.status)}</span>
           <span className={cn("truncate", unread ? "font-medium text-foreground" : "text-muted-foreground")}>{session.title}</span>
           <span className="ml-auto flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
-            {hover && <ShortcutIcons addr={session.addr} go={() => show(session.addr, task)} />}
+            {(hover || labelling) && <ShortcutIcons addr={session.addr} go={() => show(session.addr, task)} />}
             <Badges addr={session.addr} on="session" />
             {session.status === "waiting" ? <span className="text-wait">approve</span> : session.status}
           </span>

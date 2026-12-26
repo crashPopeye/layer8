@@ -27,7 +27,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { editable, overlayOpen } from "@/lib/editable";
+import { editable, interactive, overlayOpen } from "@/lib/editable";
 import { useKeys } from "@/lib/keymap";
 import { getFocus, setFocus, taskOf, useFocus } from "@/lib/focus";
 import { lastSession, rememberSession } from "@/lib/last-session";
@@ -223,7 +223,6 @@ export function focusActiveComposer() {
   return true;
 }
 
-const interactive = "button, a, summary, [role=button], [role=menuitem], [role=option], [role=tab], [role=checkbox], [role=switch]";
 // A list row the vim keys moved to and that is not open yet: ⏎ opens it (lib/nav) instead.
 const unopenedRow = '[data-nav-item]:not([aria-selected="true"])';
 
@@ -626,7 +625,7 @@ function Tab({ panel, state, className, ...rest }: { panel: IDockviewPanel; stat
         >
           <TabLabel panel={panel} />
           <button
-            className={cn("shrink-0 rounded p-0.5 text-muted-foreground opacity-0 hover:bg-background hover:text-foreground group-hover:opacity-100", state === "active" && "opacity-100")}
+            className={cn("shrink-0 rounded p-0.5 text-muted-foreground opacity-0 hover:bg-background hover:text-foreground group-hover:opacity-100 labelling:opacity-100", state === "active" && "opacity-100")}
             title="Close"
             onClick={(e) => {
               e.stopPropagation();

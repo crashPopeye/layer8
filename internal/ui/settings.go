@@ -20,8 +20,9 @@ type StatusBar struct {
 // Settings are the user's preferences: Defaults for new sessions (harness, model, effort, permissionMode),
 // Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
 // the task Shortcuts rules, the ordered task Stages, the turn Sound, whether the VimKeys (j, k, h, l, gg, G, ⌃d,
-// ⌃u, ⏎ outside text fields) are on, whether the VimEditor (vim mode in the message box) is on, the ids of the PinnedPanels
-// in the sidebar menu, in order, the marketplace Sources, and the plugins Installed from them by id.
+// ⌃u, ⏎ outside text fields) are on, whether the VimEditor (vim mode in the message box) is on, whether the
+// LabelMode (labels that press things from the keyboard) is on, the ids of the PinnedPanels in the sidebar menu,
+// in order, the marketplace Sources, and the plugins Installed from them by id.
 type Settings struct {
 	Defaults     map[string]string    `json:"defaults,omitempty"`
 	Keys         map[string]string    `json:"keys,omitempty"`
@@ -31,6 +32,7 @@ type Settings struct {
 	Sound        *Sound               `json:"sound,omitempty"`
 	VimKeys      *bool                `json:"vimKeys,omitempty"`
 	VimEditor    bool                 `json:"vimEditor,omitempty"`
+	LabelMode    bool                 `json:"labelMode,omitempty"`
 	PinnedPanels []string             `json:"pinnedPanels,omitempty"`
 	Sources      []string             `json:"sources,omitempty"`
 	Installed    map[string]Installed `json:"installed,omitempty"`
@@ -114,6 +116,8 @@ func (s *Service) settingsActions() []tree.Action {
 		{Name: "set-vim-keys", Help: "Turn the vim-style keys (j, k, h, l, gg, G, ⌃d, ⌃u, ⏎ outside text fields) on or off", When: when, Run: s.setVimKeys,
 			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},
 		{Name: "set-vim-editor", Help: "Turn vim mode in the message box on or off", When: when, Run: s.setVimEditor,
+			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},
+		{Name: "set-label-mode", Help: "Turn the keyboard labels (⌘;, and f outside text fields) that press things on or off", When: when, Run: s.setLabelMode,
 			Args: json.RawMessage(`{"type":"object","required":["on"],"properties":{"on":{"type":"boolean"}}}`)},
 		{Name: "pin-panel", Help: "Pin a panel to the menu at the top of the sidebar, or unpin it", When: when, Run: s.pinPanel,
 			Args: json.RawMessage(`{"type":"object","required":["panel","on"],"properties":{
@@ -285,6 +289,21 @@ func (s *Service) setVimEditor(_ context.Context, _ tree.Node, args json.RawMess
 		return tree.Result{Message: "vim mode in the message box turned on"}, err
 	}
 	return tree.Result{Message: "vim mode in the message box turned off"}, err
+}
+
+func (s *Service) setLabelMode(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {
+	a, err := decode[struct{ On bool }](args)
+	if err != nil {
+		return tree.Result{}, err
+	}
+	err = s.update(func(st *state) error {
+		st.Settings.LabelMode = a.On
+		return nil
+	})
+	if a.On {
+		return tree.Result{Message: "keyboard labels turned on"}, err
+	}
+	return tree.Result{Message: "keyboard labels turned off"}, err
 }
 
 func (s *Service) pinPanel(_ context.Context, _ tree.Node, args json.RawMessage, _ tree.Actor) (tree.Result, error) {

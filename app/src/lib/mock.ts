@@ -55,6 +55,11 @@ const actions: Record<string, Action> = {
     help: "Turn vim mode in the message box on or off",
     args: { type: "object", required: ["on"], properties: { on: { type: "boolean" } } },
   },
+  "set-label-mode": {
+    name: "set-label-mode",
+    help: "Turn the keyboard labels (⌘;, and f outside text fields) that press things on or off",
+    args: { type: "object", required: ["on"], properties: { on: { type: "boolean" } } },
+  },
   "pin-panel": {
     name: "pin-panel",
     help: "Pin a panel to the menu at the top of the sidebar, or unpin it",
@@ -261,6 +266,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
   let stages = defaultStages;
   let vimKeys = ui.vimKeys ?? true;
   let vimEditor = ui.vimEditor ?? false;
+  let labelMode = ui.labelMode ?? false;
   let pinnedPanels = ui.pinnedPanels ?? [];
 
   function subProgress(sub: Summary, done: boolean) {
@@ -319,7 +325,7 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
     }
     if (kind === "workflow" && workflows[path]) return { addr, kind, title: path, fields: { steps: workflows[path] }, children: [], actions: [] };
     if (addr === "ui:settings")
-      return { addr, kind: "ui", title: "settings", fields: { ...ui, vimKeys, vimEditor, stages, pinnedPanels }, children: [], actions: [actions["set-stages"], actions["set-vim-keys"], actions["set-vim-editor"], actions["pin-panel"]] };
+      return { addr, kind: "ui", title: "settings", fields: { ...ui, vimKeys, vimEditor, labelMode, stages, pinnedPanels }, children: [], actions: [actions["set-stages"], actions["set-vim-keys"], actions["set-vim-editor"], actions["set-label-mode"], actions["pin-panel"]] };
     if (addr === "usage") return { addr, kind: "usage", title: "usage", fields: mockUsage(), children: [], actions: [] };
     const session = kind === "session" ? sessions.get(addr) : undefined;
     if (session) return session;
@@ -503,6 +509,10 @@ export function mockClient(seed: Op[] = [], ui: Omit<UiSettings, "stages"> = {},
         if (typeof args.on !== "boolean") return { ok: false, addr: n.addr, message: "set-vim-editor: args.on is required" };
         vimEditor = args.on;
         return ok(vimEditor ? "vim mode in the message box turned on" : "vim mode in the message box turned off");
+      case "set-label-mode":
+        if (typeof args.on !== "boolean") return { ok: false, addr: n.addr, message: "set-label-mode: args.on is required" };
+        labelMode = args.on;
+        return ok(labelMode ? "keyboard labels turned on" : "keyboard labels turned off");
       case "pin-panel":
         if (!args.panel || typeof args.on !== "boolean") return { ok: false, addr: n.addr, message: "pin-panel: args.panel and args.on are required" };
         if (!args.on) pinnedPanels = pinnedPanels.filter((id) => id !== args.panel);

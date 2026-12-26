@@ -108,6 +108,24 @@ The keys do nothing while a field, a dialog or a menu has the focus, in the term
 
 Turn these keys off in **Settings › Keyboard shortcuts › Vim-style keys**, or with `layer8 do ui:settings set-vim-keys on:=false`.
 
+## Press with labels
+
+Labels press anything in the window without the mouse. They are off by default: turn them on in **Settings › Keyboard shortcuts › Labels**, or with `layer8 do ui:settings set-label-mode on:=true`.
+
+1. Press ⌘; anywhere, also in the message box or in a terminal. Outside a text field, `f` does the same.
+2. A label of one or more letters shows on each button, link, tab, row, menu and field in sight. Buttons that wait for the mouse, such as the ✕ of a tab, show too.
+3. Type the label. layer8 does what a click there does. In a text field, it moves the focus there.
+
+| Key | While labels show |
+|---|---|
+| a letter | keeps the labels that start with it, and presses the one it completes |
+| Backspace | takes the last letter back |
+| Esc, ⌃[ or ⌘; | closes the labels |
+
+No other key does anything while labels show, so a letter cannot answer an approval or go into a field. A click, or a change to another window, also closes them. With a dialog or a menu open, only its own items get labels.
+
+⌘; is the command `labels` in [Keys](#keys), and you can bind another key to it. It does nothing while an HTML artifact has the focus: click outside first. The text in a terminal and the lines of a diff get no labels.
+
 ## Built-in panels
 
 Open a panel from **+**, from ⌘K, or with `layer8 do ui:layout open-panel panel=<id>`.
@@ -266,7 +284,7 @@ When a workflow has the same name as the project, new tasks there start with it 
 
 ### Keyboard shortcuts
 
-Every command in [Keys](#keys). Click a key and press the new one, which must include ⌘, ⌃ or ⌥. Two commands on the same key are flagged, and **reset** restores the built-in key. **Vim-style keys** turns the [vim-style keys](#move-with-the-keyboard) on or off, and **Vim mode in the message box** turns on [vim editing](sessions.md#vim-mode) in the composer.
+Every command in [Keys](#keys). Click a key and press the new one, which must include ⌘, ⌃ or ⌥. Two commands on the same key are flagged, and **reset** restores the built-in key. **Vim-style keys** turns the [vim-style keys](#move-with-the-keyboard) on or off, and **Vim mode in the message box** turns on [vim editing](sessions.md#vim-mode) in the composer. **Labels** turns on the [labels](#press-with-labels) that press things.
 
 ### Task shortcuts
 
@@ -342,6 +360,7 @@ layer8 do ui:settings bind command=toggle-terminal key=
 | ⌘W | Close tab | `close-tab` |
 | ⌘⇧T | Reopen closed tab | `reopen-tab` |
 | ⌘1 to ⌘9 | Go to tab 1 to 9 | `tab-1` to `tab-9` |
+| ⌘; | Show labels, when they are on: see [Press with labels](#press-with-labels) | `labels` |
 
 Write modifiers in the order ⌘ ⌃ ⌥ ⇧. These keys are fixed:
 
@@ -350,6 +369,7 @@ Write modifiers in the order ⌘ ⌃ ⌥ ⇧. These keys are fixed:
 | A, D | allow or deny the oldest pending tool call of the open session |
 | ↵ | moves to the message box of the active task's tab |
 | `h` `j` `k` `l` `H` `L` `gg` `G` ⌃d ⌃u ↵ | outside a text field, move between panes, tabs and rows, and scroll: see [Move with the keyboard](#move-with-the-keyboard) |
+| `f` | outside a text field, shows the labels, when they are on: see [Press with labels](#press-with-labels) |
 | Esc or ⌃[ | leaves the message box; twice interrupts the turn. For ⌃[, see [Move with the keyboard](#move-with-the-keyboard) |
 | C | comments on the selected text of an artifact, or on the code selected in the diff |
 

@@ -14,6 +14,7 @@ import { applyUi } from "@/lib/ui";
 import { usePluginHost } from "@/plugins/host";
 import { Sidebar } from "@/shell/Areas";
 import { Footer } from "@/shell/Footer";
+import { Labels } from "@/shell/Labels";
 import { Palette, togglePalette } from "@/shell/Palette";
 import { SettingsDialog, setSettingsOpen } from "@/shell/Settings";
 import { RemoveTaskDialog } from "@/shell/RemoveTask";
@@ -49,11 +50,12 @@ export function App() {
     };
     const onKey = (e: KeyboardEvent) => {
       const id = match(keys, e);
-      if (!id) return;
+      // The labels take their own key, and only while they are on.
+      if (!id || !run[id]) return;
       e.preventDefault();
       run[id]();
     };
-    const off = shortcuts.filter((s) => s.id !== "palette" && !s.id.startsWith("tab-")).map((s) => registerCommand({ id: s.id, title: s.title, group: "Window", key: keys[s.id], run: run[s.id] }));
+    const off = shortcuts.filter((s) => run[s.id] && s.id !== "palette" && !s.id.startsWith("tab-")).map((s) => registerCommand({ id: s.id, title: s.title, group: "Window", key: keys[s.id], run: run[s.id] }));
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
@@ -62,6 +64,8 @@ export function App() {
   }, [client, keys]);
   return (
     <div className="flex h-full flex-col">
+      {/* First, so its key listener runs before those of everything below. */}
+      <Labels />
       <TopBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar />

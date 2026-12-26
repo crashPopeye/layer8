@@ -3,6 +3,8 @@
 @import "dockview-react/dist/styles/dockview.css";
 
 @custom-variant dark (&:is([data-theme="dark"] *));
+/* While keyboard labels show, buttons that wait for a hover show too. */
+@custom-variant labelling (html[data-labels="press"] &);
 
 :root,
 [data-theme="dark"] {

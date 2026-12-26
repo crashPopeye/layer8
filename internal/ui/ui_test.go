@@ -328,6 +328,7 @@ func TestSettings(t *testing.T) {
 	delete(fields, "sound")
 	delete(fields, "vimKeys")
 	delete(fields, "vimEditor")
+	delete(fields, "labelMode")
 	delete(fields, "pinnedPanels")
 	b, _ := json.Marshal(fields)
 	want := `{"defaults":{"autopilot":"true","harness":"claude","model":"opus","permissionMode":"plan"},"keys":{"new-task":"⌘⇧M"},"statusBar":null}`
@@ -485,6 +486,23 @@ func TestVimEditor(t *testing.T) {
 		t.Fatalf("vimEditor after off = %v", got)
 	}
 	e.fails("ui:settings", "set-vim-editor", `{}`, "on")
+}
+
+func TestLabelMode(t *testing.T) {
+	e := newEnv(t)
+	labelMode := func() any { return e.fields("ui:settings")["labelMode"] }
+	if got := labelMode(); got != false {
+		t.Fatalf("default labelMode = %v", got)
+	}
+	e.ok("ui:settings", "set-label-mode", `{"on":true}`)
+	if got := labelMode(); got != true {
+		t.Fatalf("labelMode after on = %v", got)
+	}
+	e.ok("ui:settings", "set-label-mode", `{"on":false}`)
+	if got := labelMode(); got != false {
+		t.Fatalf("labelMode after off = %v", got)
+	}
+	e.fails("ui:settings", "set-label-mode", `{}`, "on")
 }
 
 func TestPinPanel(t *testing.T) {
