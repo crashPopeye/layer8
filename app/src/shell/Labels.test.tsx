@@ -152,6 +152,22 @@ it("closes on Esc, on its shortcut, on a real click and when the window loses th
   }
 });
 
+it("puts a label beside the one it would cover, inside the window", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(24);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(18);
+  await setup(
+    <>
+      <button data-box="0 0 20 20" />
+      <button data-box="20 0 20 20" />
+      <button data-box={`${innerWidth - 42} 0 20 20`} />
+      <button data-box={`${innerWidth - 20} 0 20 20`} />
+    </>,
+  );
+  open();
+  const lefts = [...document.querySelectorAll<HTMLElement>("[data-label-layer] kbd")].map((k) => parseFloat(k.style.transform.slice("translate(".length)));
+  expect(lefts).toEqual([0, 25, innerWidth - 42, innerWidth - 67]);
+});
+
 it("does not open with nothing to press, and closes once nothing is left", async () => {
   await setup(<p>text</p>);
   open();
@@ -242,6 +258,8 @@ it("does not let a and d answer an approval", async () => {
   key("d");
   key("a");
   expect(elsewhere).toHaveBeenCalledTimes(1);
+  // Held a little too long: the labels are closed, and the approval still waits.
+  expect(key("a", { repeat: true })).toBe(false);
   expect(answers()).toEqual([]);
 
   // The same key answers once the labels are closed, so the test would see it.
@@ -258,6 +276,9 @@ it("does not arm the interrupt with the Esc that closes it", async () => {
   box.focus();
   open();
   key("Escape");
+  // Held: its repeats neither leave the box nor interrupt.
+  key("Escape", { repeat: true });
+  key("Escape", { repeat: true });
   expect(document.activeElement).toBe(box);
   key("Escape");
   expect(document.activeElement).not.toBe(box);

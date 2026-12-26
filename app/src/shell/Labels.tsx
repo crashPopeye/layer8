@@ -83,15 +83,20 @@ export function Labels() {
   const shown = useSyncExternalStore(subscribe, () => open);
 
   useLayoutEffect(() => {
+    // The last key went to the labels: while it is held, its repeats must not answer an approval or interrupt.
+    let spent = false;
     const onKeyFirst = (e: KeyboardEvent) => {
       const { on, keys } = now.current;
       const own = match(keys, e) === "labels" && !e.repeat;
       if (open) {
+        spent = true;
         swallow(e);
         if (own) close();
         else type(e, open);
         return;
       }
+      if (spent && e.repeat) return swallow(e);
+      spent = false;
       if (!on || !own || e.isComposing || (e.target instanceof Element && e.target.closest("[data-records-keys]"))) return;
       swallow(e);
       show();
@@ -149,10 +154,16 @@ function Layer({ typed, targets, labels }: { typed: string; targets: Target[]; l
       if (!s || !labels[i].startsWith(typedNow.current)) return null;
       const { w, h } = sizes.current![i];
       const box = { left: Math.max(0, Math.min(s.left, innerWidth - w)), top: Math.max(0, Math.min(s.top, innerHeight - h)), w, h };
-      // To the right of the labels it would cover, such as a chevron's on its row.
+      // Beside the labels it would cover, such as a chevron's on its row: to their right, or to their left at the window's edge.
       const beside = placed.filter((p) => box.top < p.top + p.h && p.top < box.top + h);
-      const under = () => beside.find((p) => box.left < p.left + p.w && p.left < box.left + w);
-      for (let p = under(); p; p = under()) box.left = p.left + p.w + 1;
+      const clear = (next: (p: (typeof placed)[number]) => number) => {
+        let left = box.left;
+        const under = () => beside.find((p) => left < p.left + p.w && p.left < left + w);
+        for (let p = under(); p; p = under()) left = next(p);
+        return left;
+      };
+      const right = clear((p) => p.left + p.w + 1);
+      box.left = right + w <= innerWidth ? right : clear((p) => p.left - w - 1);
       placed.push(box);
       return box;
     });

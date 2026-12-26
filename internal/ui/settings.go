@@ -21,7 +21,8 @@ type StatusBar struct {
 // Keys, the key bound to a window command when it differs from the built-in one, the StatusBar layout,
 // the task Shortcuts rules, the ordered task Stages, the turn Sound, whether the VimKeys (j, k, h, l, gg, G, ⌃d,
 // ⌃u, ⏎ outside text fields) are on, whether the VimEditor (vim mode in the message box) is on, whether the
-// LabelMode (labels that press things from the keyboard) is on, the ids of the PinnedPanels in the sidebar menu, in order, the marketplace Sources, and the plugins Installed from them by id.
+// LabelMode (labels that press things from the keyboard) is on, the ids of the PinnedPanels in the sidebar menu,
+// in order, the marketplace Sources, and the plugins Installed from them by id.
 type Settings struct {
 	Defaults     map[string]string    `json:"defaults,omitempty"`
 	Keys         map[string]string    `json:"keys,omitempty"`
