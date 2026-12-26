@@ -3,6 +3,7 @@ import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } fr
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { editable, overlayOpen } from "@/lib/editable";
+import { copyable } from "@/lib/label-targets";
 import { inSight, whenInSight } from "@/lib/sight";
 import { cn } from "@/lib/utils";
 import { Code } from "@/viewers/code";
@@ -23,6 +24,9 @@ function Markdown({ text }: { text: string }) {
     </Suspense>
   );
 }
+
+/** The mark that lets a label copy the whole command of a tool call that runs one: toolSummary shows its first line. */
+const command = (input: any) => (typeof input?.command === "string" && input.command ? copyable(input.command) : {});
 
 function MiniDiff({ name, input, max }: { name: string; input: unknown; max: number }) {
   const diff = editDiff(name, input);
@@ -58,7 +62,9 @@ function Tool({ item, answer, pending }: { item: ToolItem; answer: Answer; pendi
       <button className="flex w-full min-w-0 items-center gap-1.5 text-left text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)}>
         <Chevron className="size-3 shrink-0" />
         <b className="shrink-0 font-medium text-foreground">{toolLabel(item.name)}</b>
-        <span className="truncate">{toolSummary(item.name, item.input)}</span>
+        <span {...command(item.input)} className="truncate">
+          {toolSummary(item.name, item.input)}
+        </span>
         {diff && (
           <span className="shrink-0">
             <span className="text-ok">+{diff.added}</span> <span className="text-bad">−{diff.deleted}</span>
@@ -83,7 +89,10 @@ function Tool({ item, answer, pending }: { item: ToolItem; answer: Answer; pendi
           )}
           {item.children.length > 0 && <Items items={item.children} answer={answer} pending={pending} />}
           {item.result && (
-            <pre className={cn("max-h-72 overflow-auto rounded-md bg-muted/50 px-2 py-1 whitespace-pre-wrap select-text", item.result.isError && "text-bad")}>
+            <pre
+              {...(item.result.text && copyable(item.result.text))}
+              className={cn("max-h-72 overflow-auto rounded-md bg-muted/50 px-2 py-1 whitespace-pre-wrap select-text", item.result.isError && "text-bad")}
+            >
               {item.result.text || "(no output)"}
             </pre>
           )}
@@ -279,7 +288,9 @@ function Approval({ item, answer, live }: { item: ApprovalItem; answer: Answer; 
       <div className="mb-1.5">
         <b>Allow {toolLabel(item.tool)}?</b> {item.description && <span className="text-muted-foreground">{item.description}</span>}
       </div>
-      <code className="block max-h-40 overflow-auto font-mono text-[12px] whitespace-pre-wrap">{toolSummary(item.tool, item.input)}</code>
+      <code {...command(item.input)} className="block max-h-40 overflow-auto font-mono text-[12px] whitespace-pre-wrap">
+        {toolSummary(item.tool, item.input)}
+      </code>
       <MiniDiff name={item.tool} input={item.input} max={20} />
       <div className="mt-2 flex gap-1.5">
         <Button size="xs" onClick={() => answer(item.id, "allow")}>
@@ -405,7 +416,13 @@ export const ItemView = memo(function ItemView({
         </div>
       );
     case "text":
-      return item.streaming ? <p className="my-1.5 whitespace-pre-wrap select-text">{item.text}</p> : <Markdown text={item.text} />;
+      return item.streaming ? (
+        <p className="my-1.5 whitespace-pre-wrap select-text">{item.text}</p>
+      ) : (
+        <div {...copyable(item.text)} className="my-1.5">
+          <Markdown text={item.text} />
+        </div>
+      );
     case "thinking":
       return (
         <details className="my-1 text-[12px] text-muted-foreground">

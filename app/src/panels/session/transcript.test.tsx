@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { copyText } from "@/lib/label-targets";
+import type { Item } from "./model";
 import { ItemView, took } from "./transcript";
 
 afterEach(cleanup);
@@ -152,4 +154,43 @@ it("leaves the focus and the keys to a message being typed", () => {
 
 it("says how long a turn worked in its largest unit", () => {
   expect([took(400), took(34_000), took(60_000), took(150_000), took(7_200_000)]).toEqual(["1 second", "34 seconds", "1 minute", "3 minutes", "2 hours"]);
+});
+
+describe("what labels can copy", () => {
+  const view = (item: Item) => <ItemView item={item} answer={vi.fn()} pending={new Set([9])} />;
+  const copies = () => [...document.querySelectorAll("[data-copy]")].map(copyText);
+  const input = { command: "git add .\ngit push", description: "Push" };
+  const tool = (result?: { text: string; isError: boolean }) => ({ kind: "tool", key: "e1", id: "t1", name: "Bash", input, children: [], result }) as Item;
+
+  it("is every line of a command, when it ran and when it waits", () => {
+    render(view(tool({ text: "done", isError: false })));
+    expect(copies()).toEqual([input.command]);
+    cleanup();
+    render(view({ kind: "approval", key: "e2", id: 9, tool: "Bash", input, decision: "pending" }));
+    expect(copies()).toEqual([input.command]);
+  });
+
+  it("is the output of an open tool call, unless it is empty", () => {
+    const { rerender } = render(view(tool({ text: "line 1\nline 2", isError: false })));
+    fireEvent.click(screen.getByRole("button"));
+    expect(copies()).toEqual([input.command, "line 1\nline 2"]);
+    rerender(view(tool({ text: "", isError: false })));
+    expect(screen.getByText("(no output)")).toBeTruthy();
+    expect(copies()).toEqual([input.command]);
+  });
+
+  it("is not a tool call without a command", () => {
+    render(view({ ...tool(), name: "Read", input: { file_path: "a.ts" } } as Item));
+    expect(copies()).toEqual([]);
+  });
+
+  it("is the Markdown of an answer and each code block in it, once it is written", async () => {
+    const text = "Run **this**:\n\n```sh\nmake test\n```";
+    const item = { kind: "text", key: "e3", text, streaming: true } as Item;
+    const { rerender } = render(view(item));
+    expect(copies()).toEqual([]);
+    rerender(view({ ...item, streaming: false } as Item));
+    await screen.findByTitle("Copy code");
+    expect(copies()).toEqual([text, "make test"]);
+  });
 });

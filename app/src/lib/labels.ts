@@ -16,18 +16,23 @@ export function labels(n: number): string[] {
 /** The fields of a keyboard event that step reads. */
 export type Key = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "repeat">;
 
-/** What a key does: nothing, close the labels, change the letters typed so far, or pick a target. */
-export type Step = { do: "none" } | { do: "close" } | { do: "type"; typed: string } | { do: "pick"; index: number };
+/** What the labels do to their targets. */
+export type Mode = "press" | "copy";
+
+/** What a key does: nothing, close the labels, change to copy labels, change the letters typed so far, or pick a target. */
+export type Step = { do: "none" } | { do: "close" } | { do: "copy" } | { do: "type"; typed: string } | { do: "pick"; index: number };
 
 /** What a key does while labels show, after the letters typed so far. shown[i] is null when target i is gone or out of sight. */
-export function step(e: Key, typed: string, shown: (string | null)[]): Step {
+export function step(e: Key, mode: Mode, typed: string, shown: (string | null)[]): Step {
   const none: Step = { do: "none" };
   if (e.repeat || e.metaKey || e.altKey) return none;
   if (e.ctrlKey) return e.key === "[" ? { do: "close" } : none;
   if (e.key === "Escape") return { do: "close" };
   if (e.key === "Backspace") return typed ? { do: "type", typed: typed.slice(0, -1) } : none;
   if (e.key.length !== 1) return none;
-  const next = typed + e.key.toLowerCase();
+  const letter = e.key.toLowerCase();
+  if (letter === "y") return mode === "press" ? { do: "copy" } : none;
+  const next = typed + letter;
   const index = shown.indexOf(next);
   if (index >= 0) return { do: "pick", index };
   return shown.some((label) => label?.startsWith(next)) ? { do: "type", typed: next } : none;

@@ -193,7 +193,7 @@
 
 .transcript .markdown {
   padding: 0;
-  margin: 6px 0;
+  margin: 0;
 }
 .transcript > div > * {
   content-visibility: auto;

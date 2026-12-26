@@ -57,7 +57,7 @@ const actions: Record<string, Action> = {
   },
   "set-label-mode": {
     name: "set-label-mode",
-    help: "Turn the keyboard labels (⌘;, and f outside text fields) that press things on or off",
+    help: "Turn the keyboard labels (⌘;, and f or y outside text fields) that press things and copy from the chat on or off",
     args: { type: "object", required: ["on"], properties: { on: { type: "boolean" } } },
   },
   "pin-panel": {

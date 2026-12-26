@@ -2,12 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react"
 import { createPortal } from "react-dom";
 import { editable } from "@/lib/editable";
 import { match, useKeys, type UiSettings } from "@/lib/keymap";
-import { find, press, spot, type Target } from "@/lib/label-targets";
-import { labels, step } from "@/lib/labels";
+import { copyText, find, press, spot, type Target } from "@/lib/label-targets";
+import { labels, step, type Mode } from "@/lib/labels";
 import { useNode } from "@/lib/react";
+import { toast } from "./Toasts";
 
 /** The labels that show; targets is null until the render that shows the hover-only buttons is done. */
 interface Open {
+  mode: Mode;
   typed: string;
   targets: Target[] | null;
   labels: string[];
@@ -18,7 +20,7 @@ const subscribers = new Set<() => void>();
 
 function set(next: Open | null) {
   open = next;
-  if (next) document.documentElement.dataset.labels = "press";
+  if (next) document.documentElement.dataset.labels = next.mode;
   else delete document.documentElement.dataset.labels;
   subscribers.forEach((s) => s());
 }
@@ -28,12 +30,12 @@ const subscribe = (s: () => void) => {
   return () => subscribers.delete(s);
 };
 
-const show = () => set({ typed: "", targets: null, labels: [] });
+const show = (mode: Mode) => set({ mode, typed: "", targets: null, labels: [] });
 const close = () => open && set(null);
 
 /** Whether press labels show, so what waits for a hover must show too. */
 export function useLabelling(): boolean {
-  return useSyncExternalStore(subscribe, () => !!open);
+  return useSyncExternalStore(subscribe, () => open?.mode === "press");
 }
 
 function swallow(e: KeyboardEvent) {
@@ -52,16 +54,29 @@ function spotsOf(targets: Target[]) {
   }
 }
 
+/** Copies text and says whether it worked. The write starts at once: WebKit only takes it from the key press itself. */
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("success", "Copied");
+  } catch (e) {
+    toast("error", `Copy failed: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
 /** Runs a key on the open labels. */
-function type(e: KeyboardEvent, { typed, targets, labels }: Open) {
+function type(e: KeyboardEvent, { mode, typed, targets, labels }: Open) {
   if (!targets || e.isComposing) return;
   const spots = spotsOf(targets);
-  const s = step(e, typed, labels.map((l, i) => (spots[i] ? l : null)));
+  const s = step(e, mode, typed, labels.map((l, i) => (spots[i] ? l : null)));
   if (s.do === "close") close();
-  else if (s.do === "type") set({ typed: s.typed, targets, labels });
+  else if (s.do === "type") set({ mode, typed: s.typed, targets, labels });
+  else if (s.do === "copy") show("copy");
   else if (s.do === "pick") {
+    const { el } = targets[s.index];
     try {
-      press(targets[s.index].el, spots[s.index]!);
+      if (mode === "copy") copy(copyText(el)!);
+      else press(el, spots[s.index]!);
     } finally {
       // Not before: closing takes away the buttons that wait for a hover.
       close();
@@ -71,8 +86,9 @@ function type(e: KeyboardEvent, { typed, targets, labels }: Open) {
 
 /**
  * Keyboard labels, while ui:settings.labelMode is on: the `labels` shortcut (⌘;) anywhere, or f outside a field, puts a
- * label on everything that can be pressed, and typing a label presses it. While they show, no key reaches the rest of
- * the window. Mounted once, first in the window, so its capture listener runs before every other one.
+ * label on everything that can be pressed, and typing a label presses it. y, outside a field or while those labels show,
+ * puts them on what can be copied from the chat instead. While labels show, no key reaches the rest of the window.
+ * Mounted once, first in the window, so its capture listener runs before every other one.
  */
 export function Labels() {
   const on = !!(useNode("ui:settings", 0).node?.fields as UiSettings | undefined)?.labelMode;
@@ -99,14 +115,15 @@ export function Labels() {
       spent = false;
       if (!on || !own || e.isComposing || (e.target instanceof Element && e.target.closest("[data-records-keys]"))) return;
       swallow(e);
-      show();
+      show("press");
     };
     const onKey = (e: KeyboardEvent) => {
       const { on, keys } = now.current;
-      if (!on || open || e.key.toLowerCase() !== "f" || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const mode = ({ f: "press", y: "copy" } as const)[e.key.toLowerCase()];
+      if (!on || open || !mode || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (e.defaultPrevented || e.isComposing || e.repeat || editable(e.target) || match(keys, e)) return;
       e.preventDefault();
-      show();
+      show(mode);
     };
     // A label's own press is not trusted, and must not close the labels before it is done.
     const onPointer = (e: PointerEvent) => e.isTrusted && close();
@@ -125,9 +142,10 @@ export function Labels() {
 
   useLayoutEffect(() => {
     if (!shown || shown.targets) return;
-    const targets = find();
-    if (targets.length) set({ ...shown, targets, labels: labels(targets.length) });
-    else close();
+    const targets = find(shown.mode);
+    if (targets.length) return set({ ...shown, targets, labels: labels(targets.length) });
+    close();
+    if (shown.mode === "copy") toast("info", "Nothing to copy in sight");
   }, [shown]);
 
   return shown?.targets ? createPortal(<Layer typed={shown.typed} targets={shown.targets} labels={shown.labels} />, document.body) : null;
@@ -147,7 +165,7 @@ function Layer({ typed, targets, labels }: { typed: string; targets: Target[]; l
     // Read everything, then write: a write between two reads would lay the window out again for each label.
     sizes.current ??= tags.map((t) => ({ w: t.offsetWidth, h: t.offsetHeight }));
     const spots = spotsOf(targets);
-    // Nothing left to press: labels nobody sees must not keep the keyboard.
+    // Nothing left in sight: labels nobody sees must not keep the keyboard.
     if (!spots.some(Boolean)) return close();
     const placed: { left: number; top: number; w: number; h: number }[] = [];
     const at = spots.map((s, i) => {

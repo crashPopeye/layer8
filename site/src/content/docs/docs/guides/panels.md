@@ -120,6 +120,7 @@ Labels press anything in the window without the mouse. They are off by default: 
 |---|---|
 | a letter | keeps the labels that start with it, and presses the one it completes |
 | Backspace | takes the last letter back |
+| `y` | changes to the labels that [copy from the chat](sessions.md#copy-with-labels) |
 | Esc, ⌃[ or ⌘; | closes the labels |
 
 No other key does anything while labels show, so a letter cannot answer an approval or go into a field. A click, or a change to another window, also closes them. With a dialog or a menu open, only its own items get labels.
@@ -284,7 +285,7 @@ When a workflow has the same name as the project, new tasks there start with it 
 
 ### Keyboard shortcuts
 
-Every command in [Keys](#keys). Click a key and press the new one, which must include ⌘, ⌃ or ⌥. Two commands on the same key are flagged, and **reset** restores the built-in key. **Vim-style keys** turns the [vim-style keys](#move-with-the-keyboard) on or off, and **Vim mode in the message box** turns on [vim editing](sessions.md#vim-mode) in the composer. **Labels** turns on the [labels](#press-with-labels) that press things.
+Every command in [Keys](#keys). Click a key and press the new one, which must include ⌘, ⌃ or ⌥. Two commands on the same key are flagged, and **reset** restores the built-in key. **Vim-style keys** turns the [vim-style keys](#move-with-the-keyboard) on or off, and **Vim mode in the message box** turns on [vim editing](sessions.md#vim-mode) in the composer. **Labels** turns on the labels that [press things](#press-with-labels) and [copy from the chat](sessions.md#copy-with-labels).
 
 ### Task shortcuts
 
@@ -370,6 +371,7 @@ Write modifiers in the order ⌘ ⌃ ⌥ ⇧. These keys are fixed:
 | ↵ | moves to the message box of the active task's tab |
 | `h` `j` `k` `l` `H` `L` `gg` `G` ⌃d ⌃u ↵ | outside a text field, move between panes, tabs and rows, and scroll: see [Move with the keyboard](#move-with-the-keyboard) |
 | `f` | outside a text field, shows the labels, when they are on: see [Press with labels](#press-with-labels) |
+| `y` | outside a text field, shows the labels that copy from the chat, when labels are on: see [Copy with labels](sessions.md#copy-with-labels) |
 | Esc or ⌃[ | leaves the message box; twice interrupts the turn. For ⌃[, see [Move with the keyboard](#move-with-the-keyboard) |
 | C | comments on the selected text of an artifact, or on the code selected in the diff |
 

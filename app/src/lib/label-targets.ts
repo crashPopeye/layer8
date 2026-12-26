@@ -1,7 +1,8 @@
 import { interactive, overlay } from "./editable";
+import type { Mode } from "./labels";
 import { inSight } from "./sight";
 
-/** Something a label can press, and the ancestors that clip it, read once when the labels open. */
+/** Something a label can press or copy, and the ancestors that clip it, read once when the labels open. */
 export interface Target {
   el: HTMLElement;
   clips: Element[];
@@ -16,6 +17,9 @@ export interface Spot {
 }
 
 const pressable = `${interactive}, [role=radio], [data-nav-item], input, textarea, select, [contenteditable=true]`;
+
+// A Markdown viewer outside the chat marks its code blocks too.
+const copies = ".transcript [data-copy]";
 
 // dockview wraps each tab of ours in a tab of its own, and a terminal is a hidden textarea.
 const skipped = ".dv-tab, .xterm *";
@@ -74,9 +78,9 @@ export function spot(t: Target): Spot | null {
   return hit ? { left, top, x: hit[0], y: hit[1] } : null;
 }
 
-/** What a label can press in sight, in document order. */
-export function find(): Target[] {
-  return [...scope().querySelectorAll<HTMLElement>(pressable)]
+/** What a label can press or copy in sight, in document order. */
+export function find(mode: Mode): Target[] {
+  return [...scope().querySelectorAll<HTMLElement>(mode === "press" ? pressable : copies)]
     .filter((el) => !el.matches(skipped) && visible({ el, clips: [] }))
     .map((el) => ({ el, clips: clipsOf(el) }))
     .filter(spot);
@@ -103,3 +107,14 @@ export function press(el: HTMLElement, { x, y }: Spot): void {
   if (mouse) release(new MouseEvent("mouseup", { ...init, detail: 1 }));
   if (el.isConnected) el.click();
 }
+
+const texts = new WeakMap<Element, string>();
+
+/** Props that let a label copy text from an element of the chat: `<div {...copyable(text)}>`. */
+export function copyable(text: string): { "data-copy": ""; ref: (el: HTMLElement | null) => void } {
+  // A new ref on each render, so React calls it again and the map has the current text.
+  return { "data-copy": "", ref: (el) => void (el && texts.set(el, text)) };
+}
+
+/** The text a label copies from an element marked with copyable. */
+export const copyText = (el: Element): string | undefined => texts.get(el);

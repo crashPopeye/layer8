@@ -29,36 +29,44 @@ describe("step", () => {
   const shown = ["a", "s", "na", "ns", null];
 
   it("picks a whole label and narrows to the ones that start with the letters", () => {
-    expect(step(key("s"), "", shown)).toEqual({ do: "pick", index: 1 });
-    expect(step(key("n"), "", shown)).toEqual({ do: "type", typed: "n" });
-    expect(step(key("s"), "n", shown)).toEqual({ do: "pick", index: 3 });
+    expect(step(key("s"), "press", "", shown)).toEqual({ do: "pick", index: 1 });
+    expect(step(key("n"), "press", "", shown)).toEqual({ do: "type", typed: "n" });
+    expect(step(key("s"), "press", "n", shown)).toEqual({ do: "pick", index: 3 });
   });
 
   it("takes capitals, as Caps Lock gives", () => {
-    expect(step(key("N"), "", shown)).toEqual({ do: "type", typed: "n" });
-    expect(step(key("A"), "n", shown)).toEqual({ do: "pick", index: 2 });
+    expect(step(key("N"), "press", "", shown)).toEqual({ do: "type", typed: "n" });
+    expect(step(key("A"), "press", "n", shown)).toEqual({ do: "pick", index: 2 });
   });
 
   it("takes a letter back with Backspace", () => {
-    expect(step(key("Backspace"), "n", shown)).toEqual({ do: "type", typed: "" });
-    expect(step(key("Backspace"), "", shown)).toEqual({ do: "none" });
+    expect(step(key("Backspace"), "press", "n", shown)).toEqual({ do: "type", typed: "" });
+    expect(step(key("Backspace"), "press", "", shown)).toEqual({ do: "none" });
   });
 
   it("ignores letters that match no label in sight", () => {
-    expect(step(key("q"), "", shown)).toEqual({ do: "none" });
-    expect(step(key("d"), "n", shown)).toEqual({ do: "none" });
-    expect(step(key("d"), "", ["a", "s", null])).toEqual({ do: "none" });
-    expect(step(key("n"), "", ["a", null, null])).toEqual({ do: "none" });
+    expect(step(key("q"), "press", "", shown)).toEqual({ do: "none" });
+    expect(step(key("d"), "press", "n", shown)).toEqual({ do: "none" });
+    expect(step(key("d"), "press", "", ["a", "s", null])).toEqual({ do: "none" });
+    expect(step(key("n"), "press", "", ["a", null, null])).toEqual({ do: "none" });
   });
 
   it("closes on Esc and ⌃[", () => {
-    expect(step(key("Escape"), "n", shown)).toEqual({ do: "close" });
-    expect(step(key("[", { ctrlKey: true }), "", shown)).toEqual({ do: "close" });
+    expect(step(key("Escape"), "press", "n", shown)).toEqual({ do: "close" });
+    expect(step(key("[", { ctrlKey: true }), "press", "", shown)).toEqual({ do: "close" });
   });
 
   it("ignores a held key, a key with a modifier and keys that are no letter", () => {
-    expect(step(key("a", { repeat: true }), "", shown)).toEqual({ do: "none" });
-    for (const mod of ["metaKey", "ctrlKey", "altKey"] as const) expect(step(key("a", { [mod]: true }), "", shown)).toEqual({ do: "none" });
-    for (const k of ["Shift", "Enter", "Tab", "ArrowDown", " "]) expect(step(key(k), "", shown)).toEqual({ do: "none" });
+    expect(step(key("a", { repeat: true }), "press", "", shown)).toEqual({ do: "none" });
+    for (const mod of ["metaKey", "ctrlKey", "altKey"] as const) expect(step(key("a", { [mod]: true }), "press", "", shown)).toEqual({ do: "none" });
+    for (const k of ["Shift", "Enter", "Tab", "ArrowDown", " "]) expect(step(key(k), "press", "", shown)).toEqual({ do: "none" });
+  });
+
+  it("changes to copy labels with y, which does nothing there", () => {
+    expect(step(key("y"), "press", "", shown)).toEqual({ do: "copy" });
+    expect(step(key("Y"), "press", "n", shown)).toEqual({ do: "copy" });
+    expect(step(key("y"), "copy", "", shown)).toEqual({ do: "none" });
+    expect(step(key("y", { repeat: true }), "press", "", shown)).toEqual({ do: "none" });
+    expect(step(key("s"), "copy", "", shown)).toEqual({ do: "pick", index: 1 });
   });
 });
