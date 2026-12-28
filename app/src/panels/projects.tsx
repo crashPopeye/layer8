@@ -24,7 +24,7 @@ function ProjectRow({ item, siblings }: { item: TreeItem; siblings: Addr[] }) {
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const pending = usePending(item.addr);
-  const reorder = useReorder(item.addr, renaming || removing || pending ? [] : siblings);
+  const reorder = useReorder(item.addr, item.title, renaming || removing || pending ? [] : siblings);
   const live = walk(item.children).filter((t) => t.status !== "archived").length;
   if (removing)
     return (
@@ -46,8 +46,9 @@ function ProjectRow({ item, siblings }: { item: TreeItem; siblings: Addr[] }) {
     <div
       aria-disabled={pending === "remove"}
       {...reorder.props}
-      className={cn("relative flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted", pending === "remove" && "pointer-events-none opacity-60")}
+      className={cn("relative flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted", pending === "remove" && "pointer-events-none opacity-60", reorder.dragging && "opacity-50")}
     >
+      {reorder.ghost}
       {reorder.side && <DropLine side={reorder.side} />}
       {pending ? <Spinner /> : <FolderGit2 className="size-3.5 shrink-0 text-muted-foreground" />}
       {renaming ? (
